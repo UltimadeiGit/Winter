@@ -1,0 +1,845 @@
+//! Finds matches and applies rules.
+
+use std::{collections::HashMap, fmt, sync::Arc};
+
+use crate::{
+    EdgeId, Graph, NodeId, Program, Value,
+    code::{Kind, Later, Op, Part, Pattern, Rule, Slot},
+    graph::NONE,
+    plan::{Bind, Plan, Step},
+};
+
+/// Something a rule tried to do that makes no sense, such as reading an
+/// attribute of null.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RuntimeError(pub String);
+
+impl fmt::Display for RuntimeError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for RuntimeError {}
+
+/// One use of a rule: what it was, what it matched and what it made. Following
+/// these back from an element says why it exists.
+#[derive(Clone, Debug)]
+pub struct Firing {
+    pub rule: Arc<str>,
+    pub matched: Vec<Value>,
+    pub made: Vec<Value>,
+}
+
+/// Runs a program on graphs.
+pub struct Engine {
+    pub(crate) program: Arc<Program>,
+    /// The variables of everything in progress, one frame after another.
+    pub(crate) values: Vec<Value>,
+    /// Where the current frame starts.
+    pub(crate) base: usize,
+    /// For each node and edge, the last search that used it. Two parts of a
+    /// pattern may not match the same thing.
+    stamps: [Vec<u32>; 2],
+    scope: u32,
+    last_scope: u32,
+    trail: Vec<(Kind, u32, u32)>,
+    /// Set once enough matches are found, to the frame whose searches should
+    /// remember where they stopped.
+    resume: Option<usize>,
+    parts: Vec<(u16, Vec<Arc<Found>>)>,
+    rule_plans: Vec<Option<Arc<Plan>>>,
+    subpattern_plans: Vec<Option<Arc<Plan>>>,
+    pub(crate) seen: Vec<bool>,
+    pub(crate) error: Option<String>,
+    /// What rules have emitted, until it is taken.
+    pub output: String,
+    pub(crate) history: Option<Vec<Firing>>,
+    pub(crate) made: Vec<Value>,
+}
+
+/// Matches of nested patterns: what belongs to each site.
+pub(crate) type Parts = Vec<(u16, Vec<Arc<Found>>)>;
+
+/// A match of a subpattern, or one repetition of an iterated pattern.
+#[derive(Debug)]
+pub(crate) struct Found {
+    pub values: Vec<Value>,
+    pub parts: Parts,
+}
+
+/// All the matches of a rule, packed together.
+#[derive(Default)]
+pub(crate) struct Matches {
+    pub count: usize,
+    pub values: Vec<Value>,
+    pub parts: Vec<Parts>,
+}
+
+/// A match seen from outside, by the names in the rule.
+#[derive(Clone, Debug)]
+pub struct Match {
+    names: Arc<HashMap<Arc<str>, Slot>>,
+    values: Vec<Value>,
+}
+
+impl Match {
+    /// # Panics
+    /// If the rule has nothing with this name.
+    pub fn get(&self, name: &str) -> &Value {
+        let slot = self
+            .names
+            .get(name)
+            .unwrap_or_else(|| panic!("the rule matches nothing called '{name}'"));
+        &self.values[*slot as usize]
+    }
+}
+
+type Continue<'a> = &'a mut dyn FnMut(&mut Engine, &mut Graph) -> bool;
+
+impl Engine {
+    pub fn new(program: Arc<Program>) -> Self {
+        Self {
+            values: Vec::new(),
+            base: 0,
+            stamps: [Vec::new(), Vec::new()],
+            scope: 0,
+            last_scope: 0,
+            trail: Vec::new(),
+            resume: None,
+            parts: Vec::new(),
+            rule_plans: vec![None; program.rules.len()],
+            subpattern_plans: vec![None; program.subpatterns.len()],
+            seen: Vec::new(),
+            error: None,
+            output: String::new(),
+            history: None,
+            made: Vec::new(),
+            program,
+        }
+    }
+
+    /// Starts or stops keeping a record of every rule applied.
+    pub fn record(&mut self, on: bool) {
+        self.history = on.then(Vec::new);
+    }
+
+    /// The record since it was started or last taken.
+    pub fn take_history(&mut self) -> Vec<Firing> {
+        self.history
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
+    /// Applies a rule to the first match found, and returns what it returns.
+    /// None if nothing matched.
+    pub fn apply(
+        &mut self,
+        graph: &mut Graph,
+        rule: &str,
+        arguments: &[Value],
+    ) -> Result<Option<Vec<Value>>, RuntimeError> {
+        self.outside(rule, arguments, |engine, program, number| {
+            engine
+                .apply_rule(program, graph, number, arguments, 1)
+                .pop()
+        })
+    }
+
+    /// Applies a rule to every match, found before anything changes. Returns
+    /// how many there were.
+    pub fn apply_all(
+        &mut self,
+        graph: &mut Graph,
+        rule: &str,
+        arguments: &[Value],
+    ) -> Result<usize, RuntimeError> {
+        self.outside(rule, arguments, |engine, program, number| {
+            engine
+                .apply_rule(program, graph, number, arguments, usize::MAX)
+                .len()
+        })
+    }
+
+    /// Finds every match of a rule without applying it.
+    pub fn find(
+        &mut self,
+        graph: &mut Graph,
+        rule: &str,
+        arguments: &[Value],
+    ) -> Result<Vec<Match>, RuntimeError> {
+        self.outside(rule, arguments, |engine, program, number| {
+            let rule = &program.rules[number];
+            let found = engine.matches(program, graph, number, arguments, usize::MAX);
+            let names = Arc::new(rule.names.clone());
+            let frames = found.values.chunks(rule.frame.max(1));
+            frames
+                .map(|values| Match {
+                    names: names.clone(),
+                    values: values.to_vec(),
+                })
+                .collect()
+        })
+    }
+
+    fn outside<T>(
+        &mut self,
+        rule: &str,
+        arguments: &[Value],
+        work: impl FnOnce(&mut Self, &Program, usize) -> T,
+    ) -> Result<T, RuntimeError> {
+        let program = self.program.clone();
+        let number = *program
+            .rule_names
+            .get(rule)
+            .ok_or_else(|| RuntimeError(format!("there is no rule '{rule}'")))?;
+        let wanted = program.rules[number].parameters.len();
+        if arguments.len() != wanted {
+            return Err(RuntimeError(format!(
+                "{rule} takes {wanted} arguments, not {}",
+                arguments.len()
+            )));
+        }
+        let result = work(self, &program, number);
+        match self.error.take() {
+            None => Ok(result),
+            Some(problem) => Err(RuntimeError(format!("in {rule}: {problem}"))),
+        }
+    }
+
+    pub(crate) fn fail(&mut self, problem: impl Into<String>) {
+        if self.error.is_none() {
+            self.error = Some(problem.into());
+        }
+    }
+
+    // Frames
+
+    #[inline]
+    pub(crate) fn get(&self, slot: Slot) -> &Value {
+        &self.values[self.base + slot as usize]
+    }
+
+    #[inline]
+    pub(crate) fn set(&mut self, slot: Slot, value: Value) {
+        self.values[self.base + slot as usize] = value;
+    }
+
+    /// Runs something with a new frame, which is then dropped.
+    pub(crate) fn with_frame<T>(
+        &mut self,
+        size: usize,
+        start: &[Value],
+        work: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let (outer, base) = (self.base, self.values.len());
+        self.values.extend_from_slice(start);
+        self.values.resize(base + size, Value::Null);
+        self.base = base;
+        let result = work(self);
+        self.values.truncate(base);
+        self.base = outer;
+        result
+    }
+
+    #[inline]
+    fn index(&self, slot: Slot) -> u32 {
+        match self.get(slot) {
+            Value::Node(node) => node.index,
+            Value::Edge(edge) => edge.index,
+            _ => NONE,
+        }
+    }
+
+    // Matching
+
+    /// Whether a value can be passed to a parameter. Anything but an element
+    /// always can, as the checker has made sure of it.
+    fn accepts(rule: &Rule, graph: &Graph, arguments: &[Value]) -> bool {
+        rule.parameters
+            .iter()
+            .zip(arguments)
+            .all(|(parameter, value)| match (&parameter.accepts, value) {
+                (Some((Kind::Node, set)), Value::Node(node)) => {
+                    graph.has_node(*node) && set.has(graph.nodes.get(node.index).class)
+                }
+                (Some((Kind::Edge, set)), Value::Edge(edge)) => {
+                    graph.has_edge(*edge) && set.has(graph.edges.get(edge.index).class)
+                }
+                (Some(_), _) => false,
+                (None, _) => true,
+            })
+    }
+
+    pub(crate) fn matches(
+        &mut self,
+        program: &Program,
+        graph: &mut Graph,
+        number: usize,
+        arguments: &[Value],
+        limit: usize,
+    ) -> Matches {
+        let rule = &program.rules[number];
+        let mut matches = Matches::default();
+        if self.error.is_some() || !Self::accepts(rule, graph, arguments) {
+            return matches;
+        }
+        for (stamps, needed) in self
+            .stamps
+            .iter_mut()
+            .zip([graph.nodes.len(), graph.edges.len()])
+        {
+            stamps.resize(stamps.len().max(needed as usize), 0);
+        }
+        let plan = match &self.rule_plans[number] {
+            Some(plan) if plan.still_suits(graph) => plan.clone(),
+            _ => {
+                let plan = Arc::new(Plan::new(
+                    &rule.pattern,
+                    0..rule.parameters.len() as Slot,
+                    graph,
+                ));
+                self.rule_plans[number] = Some(plan.clone());
+                plan
+            }
+        };
+        let outer_scope = self.enter_scope();
+        let (trail, parts) = (self.trail.len(), self.parts.len());
+        self.with_frame(rule.frame, arguments, |engine| {
+            let distinct = arguments.iter().enumerate().all(|(slot, argument)| {
+                let hom = rule
+                    .pattern
+                    .given_may_equal
+                    .iter()
+                    .filter(|(s, _)| *s as usize == slot);
+                let may_equal: Vec<Slot> = hom.map(|(_, other)| *other).collect();
+                match argument {
+                    Value::Node(node) => engine.lock(Kind::Node, node.index, &may_equal),
+                    Value::Edge(edge) => engine.lock(Kind::Edge, edge.index, &may_equal),
+                    _ => true,
+                }
+            });
+            if distinct {
+                engine.run(program, graph, &plan.steps, &mut |engine, _| {
+                    let base = engine.base;
+                    matches
+                        .values
+                        .extend_from_slice(&engine.values[base..base + rule.frame]);
+                    matches.parts.push(engine.parts[parts..].to_vec());
+                    matches.count += 1;
+                    let enough = matches.count == limit;
+                    if enough {
+                        engine.resume = Some(base);
+                    }
+                    enough
+                });
+                engine.resume = None;
+            }
+        });
+        self.unlock_to(trail);
+        self.scope = outer_scope;
+        matches
+    }
+
+    /// Begins a search in which nothing has been used yet.
+    fn enter_scope(&mut self) -> u32 {
+        if self.last_scope == u32::MAX {
+            self.stamps.iter_mut().for_each(|stamps| stamps.fill(0));
+            self.last_scope = 0;
+        }
+        self.last_scope += 1;
+        std::mem::replace(&mut self.scope, self.last_scope)
+    }
+
+    /// Marks an element as used, unless it already is by something it may not
+    /// be the same as.
+    #[inline]
+    fn lock(&mut self, kind: Kind, index: u32, may_equal: &[Slot]) -> bool {
+        let old = self.stamps[kind as usize][index as usize];
+        if old == self.scope && !may_equal.iter().any(|&slot| self.index(slot) == index) {
+            return false;
+        }
+        self.stamps[kind as usize][index as usize] = self.scope;
+        self.trail.push((kind, index, old));
+        true
+    }
+
+    #[inline]
+    fn unlock_to(&mut self, length: usize) {
+        while self.trail.len() > length {
+            let (kind, index, old) = self.trail.pop().expect("checked above");
+            self.stamps[kind as usize][index as usize] = old;
+        }
+    }
+
+    /// Tries to make a node of a match be this one.
+    #[inline]
+    fn bind_node(&mut self, graph: &Graph, bind: &Bind, index: u32) -> bool {
+        if bind.known {
+            return self.index(bind.slot) == index;
+        }
+        let slot = graph.nodes.get(index);
+        if !bind.accepts.has(slot.class) || !self.lock(Kind::Node, index, &bind.may_equal) {
+            return false;
+        }
+        self.set(
+            bind.slot,
+            Value::Node(NodeId {
+                index,
+                generation: slot.generation,
+            }),
+        );
+        true
+    }
+
+    /// Goes through every way of completing the steps, calling `done` for each,
+    /// until it returns true.
+    fn run(
+        &mut self,
+        program: &Program,
+        graph: &mut Graph,
+        steps: &[Step],
+        done: Continue,
+    ) -> bool {
+        let Some((step, rest)) = steps.split_first() else {
+            return done(self, graph);
+        };
+        let trail = self.trail.len();
+        match step {
+            Step::Lookup {
+                kind,
+                slot,
+                classes,
+                may_equal,
+            } => {
+                for class in classes {
+                    for step in 0..graph.list(*kind, *class).len() {
+                        let list = graph.list(*kind, *class);
+                        let place = list.place(step);
+                        let index = list.get(place);
+                        if !self.lock(*kind, index, may_equal) {
+                            continue;
+                        }
+                        self.set(
+                            *slot,
+                            match kind {
+                                Kind::Node => graph.node_id(index).into(),
+                                Kind::Edge => graph.edge_id(index).into(),
+                            },
+                        );
+                        let stop = self.run(program, graph, rest, done);
+                        self.unlock_to(trail);
+                        if stop {
+                            if self.resume == Some(self.base) {
+                                graph.list_mut(*kind, *class).resume_after(place);
+                            }
+                            return true;
+                        }
+                    }
+                }
+                false
+            }
+            Step::Follow {
+                from,
+                ends,
+                edge,
+                to,
+            } => {
+                let near = self.index(*from);
+                for (pass, &end) in ends.iter().enumerate() {
+                    let mut next = graph.nodes.get(near).first[end];
+                    while next != NONE {
+                        let index = next;
+                        let slot = *graph.edges.get(index);
+                        next = slot.next[end];
+                        // A loop is in both lists, but is only one edge.
+                        if !edge.accepts.has(slot.class)
+                            || pass == 1 && slot.ends[0] == slot.ends[1]
+                        {
+                            continue;
+                        }
+                        if !self.lock(Kind::Edge, index, &edge.may_equal) {
+                            continue;
+                        }
+                        self.set(
+                            edge.slot,
+                            Value::Edge(EdgeId {
+                                index,
+                                generation: slot.generation,
+                            }),
+                        );
+                        let fits = to
+                            .as_ref()
+                            .is_none_or(|to| self.bind_node(graph, to, slot.ends[1 - end]));
+                        let stop = fits && self.run(program, graph, rest, done);
+                        self.unlock_to(trail);
+                        if stop {
+                            if self.resume == Some(self.base) {
+                                graph.resume_after(near, end, index);
+                            }
+                            return true;
+                        }
+                    }
+                }
+                false
+            }
+            Step::Ends {
+                edge,
+                either_way,
+                nodes,
+            } => {
+                let ends = graph.edges.get(self.index(*edge)).ends;
+                let ways = if *either_way && ends[0] != ends[1] && nodes.iter().any(Option::is_some)
+                {
+                    2
+                } else {
+                    1
+                };
+                for way in 0..ways {
+                    let ends = if way == 0 { ends } else { [ends[1], ends[0]] };
+                    let fits = nodes.iter().zip(ends).all(|(node, index)| {
+                        node.as_ref()
+                            .is_none_or(|node| self.bind_node(graph, node, index))
+                    });
+                    let stop = fits && self.run(program, graph, rest, done);
+                    self.unlock_to(trail);
+                    if stop {
+                        return true;
+                    }
+                }
+                false
+            }
+            Step::Take { kind, bind, value } => {
+                let value = self.eval(program, graph, value);
+                let (alive, class, index) = match value {
+                    Value::Node(n) if *kind == Kind::Node && graph.has_node(n) => {
+                        (true, graph.nodes.get(n.index).class, n.index)
+                    }
+                    Value::Edge(e) if *kind == Kind::Edge && graph.has_edge(e) => {
+                        (true, graph.edges.get(e.index).class, e.index)
+                    }
+                    _ => return false,
+                };
+                if !alive || !bind.accepts.has(class) || !self.lock(*kind, index, &bind.may_equal) {
+                    return false;
+                }
+                self.set(bind.slot, value);
+                let stop = self.run(program, graph, rest, done);
+                self.unlock_to(trail);
+                stop
+            }
+            Step::Cast {
+                kind,
+                slot,
+                from,
+                accepts,
+            } => {
+                let index = self.index(*from);
+                let class = match kind {
+                    Kind::Node => graph.nodes.get(index).class,
+                    Kind::Edge => graph.edges.get(index).class,
+                };
+                if !accepts.has(class) {
+                    return false;
+                }
+                self.set(*slot, self.get(*from).clone());
+                self.run(program, graph, rest, done)
+            }
+            Step::Like { kind, slot, like } => {
+                let (a, b) = (self.index(*slot), self.index(*like));
+                let fits = match kind {
+                    Kind::Node => program
+                        .model
+                        .nodes
+                        .is_a(graph.nodes.get(a).class, graph.nodes.get(b).class),
+                    Kind::Edge => program
+                        .model
+                        .edges
+                        .is_a(graph.edges.get(a).class, graph.edges.get(b).class),
+                };
+                fits && self.run(program, graph, rest, done)
+            }
+            Step::Check(check) => {
+                self.truth(program, graph, check) && self.run(program, graph, rest, done)
+            }
+            Step::Define(slot, value) => {
+                let value = self.eval(program, graph, value);
+                self.set(*slot, value);
+                self.run(program, graph, rest, done)
+            }
+            Step::Absence {
+                steps,
+                mentioned,
+                wanted,
+            } => {
+                let outer = self.enter_scope();
+                for &(kind, slot) in mentioned {
+                    // The same thing may be mentioned twice.
+                    let index = self.index(slot);
+                    if self.stamps[kind as usize][index as usize] != self.scope {
+                        self.lock(kind, index, &[]);
+                    }
+                }
+                let parts = self.parts.len();
+                let found = self.run(program, graph, steps, &mut |_, _| true);
+                self.parts.truncate(parts);
+                self.unlock_to(trail);
+                self.scope = outer;
+                found == *wanted && self.run(program, graph, rest, done)
+            }
+            Step::Alternative { slot, cases } => cases.iter().enumerate().any(|(i, case)| {
+                self.set(*slot, Value::Int(i as i32));
+                let slot = *slot;
+                self.run(program, graph, case, &mut |engine, graph| {
+                    engine.set(slot, Value::Int(i as i32));
+                    engine.run(program, graph, rest, done)
+                })
+            }),
+            Step::Iterate {
+                site,
+                slots,
+                least,
+                most,
+                steps,
+            } => {
+                let slots = slots.map(|slot| self.base + slot as usize);
+                let mut all = Vec::new();
+                while most.is_none_or(|most| (all.len() as u32) < most) {
+                    let (start, parts) = (self.trail.len(), self.parts.len());
+                    let mut found = None;
+                    let mut used = Vec::new();
+                    self.run(program, graph, steps, &mut |engine, _| {
+                        let values = engine.values[slots[0]..slots[1]].to_vec();
+                        found = Some(Arc::new(Found {
+                            values,
+                            parts: engine.parts[parts..].to_vec(),
+                        }));
+                        used = engine.trail[start..].to_vec();
+                        true
+                    });
+                    let Some(found) = found else {
+                        break;
+                    };
+                    all.push(found);
+                    // Later repetitions must not use the same things.
+                    for &(kind, index, _) in &used {
+                        let old = std::mem::replace(
+                            &mut self.stamps[kind as usize][index as usize],
+                            self.scope,
+                        );
+                        self.trail.push((kind, index, old));
+                    }
+                    if used.is_empty() {
+                        break;
+                    }
+                }
+                let stop = all.len() as u32 >= *least && {
+                    self.parts.push((*site, all));
+                    let stop = self.run(program, graph, rest, done);
+                    self.parts.pop();
+                    stop
+                };
+                self.unlock_to(trail);
+                stop
+            }
+            Step::Use {
+                site,
+                subpattern,
+                arguments,
+            } => {
+                let rule = &program.subpatterns[*subpattern];
+                let arguments: Vec<Value> = arguments
+                    .iter()
+                    .map(|a| self.eval(program, graph, a))
+                    .collect();
+                if !Self::accepts(rule, graph, &arguments) {
+                    return false;
+                }
+                let plan = match &self.subpattern_plans[*subpattern] {
+                    Some(plan) if plan.still_suits(graph) => plan.clone(),
+                    _ => {
+                        let plan = Arc::new(Plan::new(
+                            &rule.pattern,
+                            0..rule.parameters.len() as Slot,
+                            graph,
+                        ));
+                        self.subpattern_plans[*subpattern] = Some(plan.clone());
+                        plan
+                    }
+                };
+                for argument in &arguments {
+                    let (kind, index) = match argument {
+                        Value::Node(node) => (Kind::Node, node.index),
+                        Value::Edge(edge) => (Kind::Edge, edge.index),
+                        _ => continue,
+                    };
+                    if self.stamps[kind as usize][index as usize] != self.scope {
+                        self.lock(kind, index, &[]);
+                    }
+                }
+                let caller = self.base;
+                let parts = self.parts.len();
+                let stop = self.with_frame(rule.frame, &arguments, |engine| {
+                    let base = engine.base;
+                    engine.run(program, graph, &plan.steps, &mut |engine, graph| {
+                        let inner = engine.parts.split_off(parts);
+                        let values = engine.values[base..base + rule.frame].to_vec();
+                        let found = Arc::new(Found {
+                            values,
+                            parts: inner.clone(),
+                        });
+                        engine.parts.push((*site, vec![found]));
+                        engine.base = caller;
+                        let stop = engine.run(program, graph, rest, done);
+                        engine.base = base;
+                        engine.parts.pop();
+                        engine.parts.extend(inner);
+                        stop
+                    })
+                });
+                self.unlock_to(trail);
+                stop
+            }
+            Step::Yield(body) => {
+                self.block(program, graph, body);
+                self.run(program, graph, rest, done)
+            }
+        }
+    }
+
+    // Applying
+
+    /// Applies a rule to up to `limit` matches. Returns what each returned.
+    pub(crate) fn apply_rule(
+        &mut self,
+        program: &Program,
+        graph: &mut Graph,
+        number: usize,
+        arguments: &[Value],
+        limit: usize,
+    ) -> Vec<Vec<Value>> {
+        let matches = self.matches(program, graph, number, arguments, limit);
+        self.apply_matches(program, graph, number, &matches, 0..matches.count)
+    }
+
+    pub(crate) fn apply_matches(
+        &mut self,
+        program: &Program,
+        graph: &mut Graph,
+        number: usize,
+        matches: &Matches,
+        which: impl Iterator<Item = usize>,
+    ) -> Vec<Vec<Value>> {
+        let rule = &program.rules[number];
+        let mut results = Vec::new();
+        for (turn, i) in which.enumerate() {
+            let values = &matches.values[i * rule.frame..(i + 1) * rule.frame];
+            // An earlier match may have deleted part of this one.
+            if turn > 0 && rule.changes {
+                let given = &values[..rule.parameters.len()];
+                if !given.iter().all(|v| is_alive(graph, v))
+                    || !is_intact(graph, &rule.pattern, values, 0, &matches.parts[i])
+                {
+                    continue;
+                }
+            }
+            if self.error.is_some() {
+                break;
+            }
+            if !rule.changes && rule.rewrite.returns.is_empty() {
+                results.push(Vec::new());
+                continue;
+            }
+            let recording = self.history.is_some();
+            let made = std::mem::take(&mut self.made);
+            let result = self.with_frame(rule.frame, values, |engine| {
+                let mut later = Vec::new();
+                let result =
+                    engine.rewrite(program, graph, &rule.rewrite, &matches.parts[i], &mut later);
+                if recording {
+                    let is_element = |v: &&Value| matches!(v, Value::Node(_) | Value::Edge(_));
+                    let matched = values.iter().filter(is_element).cloned().collect();
+                    let firing = Firing {
+                        rule: rule.name.clone(),
+                        matched,
+                        made: std::mem::take(&mut engine.made),
+                    };
+                    engine.history.as_mut().expect("recording").push(firing);
+                }
+                for (values, work) in later {
+                    engine.with_frame(values.len(), &values, |engine| {
+                        for work in work {
+                            match work {
+                                Later::Execute(sequence) => {
+                                    engine.sequence(program, graph, sequence);
+                                }
+                                Later::Emit(values) => engine.emit(program, graph, values),
+                            }
+                        }
+                    });
+                }
+                result
+            });
+            self.made = made;
+            results.push(result);
+        }
+        results
+    }
+
+    pub(crate) fn emit(&mut self, program: &Program, graph: &mut Graph, values: &[Op]) {
+        for value in values {
+            if let Value::String(text) = self.eval(program, graph, value) {
+                self.output.push_str(&text);
+            }
+        }
+    }
+}
+
+fn is_alive(graph: &Graph, value: &Value) -> bool {
+    match value {
+        Value::Node(node) => graph.has_node(*node),
+        Value::Edge(edge) => graph.has_edge(*edge),
+        _ => true,
+    }
+}
+
+/// Whether everything a pattern matched still exists. `first` is the slot that
+/// `values` starts from. Only what was really matched is looked at: slots of
+/// alternatives that were tried and given up hold leftovers.
+fn is_intact(
+    graph: &Graph,
+    pattern: &Pattern,
+    values: &[Value],
+    first: Slot,
+    parts: &Parts,
+) -> bool {
+    let value = |slot: Slot| &values[(slot - first) as usize];
+    let mut all = pattern.elements.iter();
+    all.all(|element| is_alive(graph, value(element.slot)))
+        && pattern.parts.iter().all(|part| match part {
+            Part::Alternative(slot, cases) => match value(*slot) {
+                Value::Int(case) => is_intact(graph, &cases[*case as usize], values, first, parts),
+                _ => true,
+            },
+            Part::Iterated(repeated) => found_at(parts, repeated.site).all(|found| {
+                is_intact(
+                    graph,
+                    &repeated.pattern,
+                    &found.values,
+                    repeated.slots[0],
+                    &found.parts,
+                )
+            }),
+            // A subpattern checks nothing itself, as nested rewrites cope with
+            // missing elements.
+            Part::Use { .. } => true,
+        })
+}
+
+pub(crate) fn found_at(parts: &Parts, site: u16) -> impl Iterator<Item = &Arc<Found>> {
+    parts
+        .iter()
+        .filter(move |(s, _)| *s == site)
+        .flat_map(|(_, all)| all)
+}

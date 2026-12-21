@@ -112,6 +112,13 @@ impl ClassTable for Classes {
 }
 
 impl Classes {
+    pub fn iter(&self) -> impl Iterator<Item = (TypeId, &Class)> {
+        self.classes
+            .iter()
+            .enumerate()
+            .map(|(i, class)| (TypeId(i as u16), class))
+    }
+
     pub fn find(&self, name: &str) -> Option<TypeId> {
         self.by_name.get(name).copied()
     }

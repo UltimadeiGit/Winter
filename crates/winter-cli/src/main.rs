@@ -1,12 +1,12 @@
 mod sandbox;
 mod test_room;
 
-use std::{path::PathBuf, str::FromStr};
+use std::{path::PathBuf, str::FromStr, sync::Arc, time::Instant};
 
 use glam::Vec3;
 use sandbox::Sandbox;
 use winter_app::{Config, Game, Live, Script};
-use winter_graph::{Model, syntax};
+use winter_graph::{Engine, Program, syntax};
 use winter_render::{Camera, Gpu, Renderer, Settings, View};
 
 const HELP: &str = "\
@@ -15,6 +15,7 @@ Winter
   winter play         walk around the test room in a window
   winter run SCRIPT   play a script without a window
   winter check FILE   read a GrGen model or rule file and report mistakes
+  winter graph FILE RULE  apply a rule to an empty graph and show what it makes
   winter shot         save a picture of the test room
   winter bench        time how long frames take
 
@@ -59,6 +60,13 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<(), Failure> {
     }
     if command == "check" {
         return check(&args.next().ok_or("say which file to check")?);
+    }
+    if command == "graph" {
+        let (path, rule) = args
+            .next()
+            .zip(args.next())
+            .ok_or("say which file and rule to run")?;
+        return graph(&path, &rule, args);
     }
     let script = if command == "run" { args.next() } else { None };
     let mut options = parse(args)?;
@@ -130,7 +138,8 @@ fn numbers<T: FromStr, const N: usize>(
 
 fn check(path: &str) -> Result<(), Failure> {
     let rules = syntax::load(path)?;
-    let model = Model::new(&rules.model)?;
+    let program = Program::new(&rules)?;
+    let model = program.model();
     println!(
         "{path}: {} classes, {} enums, {} rules, {} subpatterns, {} functions, {} procedures, {} globals",
         rules.model.classes.len(),
@@ -141,6 +150,50 @@ fn check(path: &str) -> Result<(), Failure> {
         rules.procedures.len(),
         rules.globals.len(),
     );
+    Ok(())
+}
+
+/// Applies a rule once for each seed.
+fn graph(path: &str, rule: &str, mut args: impl Iterator<Item = String>) -> Result<(), Failure> {
+    let mut seeds = 1..=1;
+    while let Some(flag) = args.next() {
+        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
+        match flag.as_str() {
+            "--seeds" => seeds = 1..=numbers::<u64, 1>(&flag, &value, ',')?[0],
+            _ => return Err(format!("unknown option '{flag}'").into()),
+        }
+    }
+    let program = Arc::new(Program::new(&syntax::load(path)?)?);
+    let mut engine = Engine::new(program.clone());
+    for seed in seeds {
+        let mut graph = program.new_graph();
+        graph.seed(seed);
+        let start = Instant::now();
+        let matched = engine.apply(&mut graph, rule, &[])?.is_some();
+        let taken = start.elapsed().as_secs_f64() * 1000.0;
+        print!("{}", std::mem::take(&mut engine.output));
+        println!(
+            "seed {seed}: {} in {taken:.2} ms, {} nodes, {} edges",
+            if matched { "applied" } else { "no match" },
+            graph.node_count(),
+            graph.edge_count()
+        );
+        let model = program.model();
+        let mut made: Vec<String> = Vec::new();
+        let of_class = |classes: &winter_graph::Classes,
+                        count: &dyn Fn(winter_graph::TypeId) -> usize| {
+            let counts = classes
+                .iter()
+                .map(|(id, class)| (class.name.clone(), count(id)));
+            counts
+                .filter(|(_, n)| *n > 0)
+                .map(|(name, n)| format!("{name} {n}"))
+                .collect::<Vec<_>>()
+        };
+        made.extend(of_class(&model.nodes, &|c| graph.exactly_nodes(c)));
+        made.extend(of_class(&model.edges, &|c| graph.exactly_edges(c)));
+        println!("  {}", made.join(", "));
+    }
     Ok(())
 }
 

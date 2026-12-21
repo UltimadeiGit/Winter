@@ -1,0 +1,1166 @@
+//! Rewrites, statements, sequences and expressions.
+
+use std::sync::Arc;
+
+use crate::{
+    Engine, Graph, NodeId, Program, TypeId, Value,
+    code::*,
+    engine::{Parts, found_at},
+    graph::NONE,
+    syntax::ast::{Apply, Join},
+};
+
+/// How a block of statements ended.
+enum Flow {
+    Next,
+    Break,
+    Continue,
+    Return(Vec<Value>),
+}
+
+/// Work put off until a rule has finished: a frame, and what to do in it.
+pub(crate) type Deferred<'p> = Vec<(Vec<Value>, &'p [Later])>;
+
+impl Engine {
+    pub(crate) fn rewrite<'p>(
+        &mut self,
+        program: &'p Program,
+        graph: &mut Graph,
+        rewrite: &'p Rewrite,
+        parts: &Parts,
+        later: &mut Deferred<'p>,
+    ) -> Vec<Value> {
+        for (slot, value) in &rewrite.defines {
+            let value = self.eval(program, graph, value);
+            self.set(*slot, value);
+        }
+        // First the shape of the graph.
+        for new in &rewrite.nodes {
+            let class = self.new_class(graph, &new.class);
+            let node = graph.add_node(class);
+            if let NewClass::CloneOf(of) = new.class
+                && let Value::Node(of) = *self.get(of)
+            {
+                *graph.node_values.get_mut(node.index) = graph.node_values.get(of.index).clone();
+            }
+            self.set(new.slot, node.into());
+            self.note(node.into());
+        }
+        for retype in &rewrite.node_retypes {
+            self.keep(graph, retype);
+            let class = self.new_class(graph, &retype.class);
+            let Value::Node(node) = *self.get(retype.from[0]) else {
+                continue;
+            };
+            if !graph.has_node(node) {
+                continue;
+            }
+            graph.retype_node(node, class);
+            for &other in &retype.from[1..] {
+                if let Value::Node(other) = *self.get(other)
+                    && other != node
+                    && graph.has_node(other)
+                {
+                    absorb(graph, node, other);
+                }
+            }
+            self.set(retype.slot, node.into());
+            self.note(node.into());
+        }
+        for retype in &rewrite.edge_retypes {
+            self.keep(graph, retype);
+            let class = self.new_class(graph, &retype.class);
+            if let Value::Edge(edge) = *self.get(retype.from[0])
+                && graph.has_edge(edge)
+            {
+                graph.retype_edge(edge, class);
+                self.set(retype.slot, edge.into());
+                self.note(edge.into());
+            }
+        }
+        for &(edge, end, node) in &rewrite.moves {
+            if let (Value::Edge(edge), Value::Node(node)) = (self.get(edge), self.get(node))
+                && graph.has_edge(*edge)
+                && graph.has_node(*node)
+            {
+                match end {
+                    0 => graph.set_source(*edge, *node),
+                    _ => graph.set_target(*edge, *node),
+                }
+            }
+        }
+        for new in &rewrite.edges {
+            let class = self.new_class(graph, &new.class);
+            let (&Value::Node(source), &Value::Node(target)) =
+                (self.get(new.ends[0]), self.get(new.ends[1]))
+            else {
+                self.fail("a new edge has no node at one end");
+                continue;
+            };
+            if !graph.has_node(source) || !graph.has_node(target) {
+                self.fail("a new edge would join a node that has been deleted");
+                continue;
+            }
+            let edge = graph.add_edge(class, source, target);
+            if let NewClass::CloneOf(of) = new.class
+                && let Value::Edge(of) = *self.get(of)
+            {
+                *graph.edge_values.get_mut(edge.index) = graph.edge_values.get(of.index).clone();
+            }
+            self.set(new.slot, edge.into());
+            self.note(edge.into());
+        }
+        for (slot, values) in rewrite
+            .nodes
+            .iter()
+            .chain(&rewrite.edges)
+            .map(|n| (n.slot, &n.values))
+            .chain(
+                rewrite
+                    .node_retypes
+                    .iter()
+                    .chain(&rewrite.edge_retypes)
+                    .map(|r| (r.slot, &r.values)),
+            )
+        {
+            for (attribute, value) in values {
+                let value = self.eval(program, graph, value);
+                match *self.get(slot) {
+                    Value::Node(node) => *graph.node_value_mut(node, *attribute as usize) = value,
+                    Value::Edge(edge) => *graph.edge_value_mut(edge, *attribute as usize) = value,
+                    _ => {}
+                }
+            }
+        }
+        // Then nested rewrites, and then this one's own computations.
+        for part in &rewrite.parts {
+            match part {
+                PartRewrite::Alternative(slot, cases) => {
+                    if let Value::Int(case) = *self.get(*slot) {
+                        self.rewrite(program, graph, &cases[case as usize], parts, later);
+                    }
+                }
+                PartRewrite::Iterated {
+                    site,
+                    slots,
+                    rewrite,
+                } => {
+                    for found in found_at(parts, *site) {
+                        let start = self.base + slots[0] as usize;
+                        self.values[start..start + found.values.len()]
+                            .clone_from_slice(&found.values);
+                        self.rewrite(program, graph, rewrite, &found.parts, later);
+                    }
+                }
+            }
+        }
+        for here in &rewrite.here {
+            match here {
+                Here::Evaluate(body) => {
+                    self.block(program, graph, body);
+                }
+                Here::Emit(values) => self.emit(program, graph, values),
+                Here::Apply {
+                    site,
+                    subpattern,
+                    arguments,
+                    outputs,
+                } => {
+                    let Some((_, found)) = parts.iter().find(|(s, _)| s == site) else {
+                        continue;
+                    };
+                    let rule = &program.subpatterns[*subpattern];
+                    let arguments: Vec<Value> = arguments
+                        .iter()
+                        .map(|a| self.eval(program, graph, a))
+                        .collect();
+                    let results: Vec<Value> =
+                        self.with_frame(rule.frame, &found[0].values, |engine| {
+                            for (&slot, value) in rule.rewrite.parameters.iter().zip(arguments) {
+                                engine.set(slot, value);
+                            }
+                            engine.rewrite(program, graph, &rule.rewrite, &found[0].parts, later);
+                            rule.rewrite
+                                .outputs
+                                .iter()
+                                .map(|&slot| engine.get(slot).clone())
+                                .collect()
+                        });
+                    for (&slot, value) in outputs.iter().zip(results) {
+                        self.set(slot, value);
+                    }
+                }
+            }
+        }
+        for body in &rewrite.evaluate {
+            self.block(program, graph, body);
+        }
+        let returns = rewrite
+            .returns
+            .iter()
+            .map(|value| self.eval(program, graph, value))
+            .collect();
+        for &slot in &rewrite.delete {
+            match *self.get(slot) {
+                Value::Node(node) => graph.delete_node(node),
+                Value::Edge(edge) => graph.delete_edge(edge),
+                _ => {}
+            }
+        }
+        if !rewrite.later.is_empty() {
+            later.push((self.values[self.base..].to_vec(), &rewrite.later));
+        }
+        returns
+    }
+
+    /// Remembers something just made, if anyone wants to know.
+    fn note(&mut self, element: Value) {
+        if self.history.is_some() {
+            self.made.push(element);
+        }
+    }
+
+    fn new_class(&self, graph: &Graph, class: &NewClass) -> TypeId {
+        match class {
+            NewClass::Fixed(class) => *class,
+            NewClass::Like(slot) | NewClass::CloneOf(slot) => match self.get(*slot) {
+                Value::Node(node) => graph.nodes.get(node.index).class,
+                Value::Edge(edge) => graph.edges.get(edge.index).class,
+                _ => TypeId(0),
+            },
+        }
+    }
+
+    fn keep(&mut self, graph: &Graph, retype: &Retype) {
+        for &(from, slot) in &retype.keep {
+            let values = match *self.get(from) {
+                Value::Node(node) => graph.last_node_values(node),
+                Value::Edge(edge) => graph.last_edge_values(edge),
+                _ => None,
+            };
+            let values = values.map_or(Vec::new(), |values| values.to_vec());
+            self.set(slot, Value::Array(Arc::new(values)));
+        }
+    }
+
+    // Statements
+
+    /// Runs statements for their effect.
+    pub(crate) fn block(&mut self, program: &Program, graph: &mut Graph, body: &[Statement]) {
+        self.statements(program, graph, body);
+    }
+
+    fn statements(&mut self, program: &Program, graph: &mut Graph, body: &[Statement]) -> Flow {
+        for statement in body {
+            if self.error.is_some() {
+                return Flow::Return(Vec::new());
+            }
+            match self.statement(program, graph, statement) {
+                Flow::Next => {}
+                other => return other,
+            }
+        }
+        Flow::Next
+    }
+
+    fn statement(&mut self, program: &Program, graph: &mut Graph, statement: &Statement) -> Flow {
+        match statement {
+            Statement::Set(place, value) => {
+                let value = self.eval(program, graph, value);
+                self.put(program, graph, place, value);
+            }
+            Statement::Call(procedure, arguments, targets) => {
+                let arguments = self.all(program, graph, arguments);
+                let results =
+                    self.routine(program, graph, &program.procedures[*procedure], &arguments);
+                for (place, value) in targets.iter().zip(results) {
+                    self.put(program, graph, place, value);
+                }
+            }
+            Statement::Change(change, arguments, targets) => {
+                if *change == Change::Emit {
+                    self.emit(program, graph, arguments);
+                    return Flow::Next;
+                }
+                let arguments = self.all(program, graph, arguments);
+                let result = self.change(graph, *change, &arguments);
+                if let [place] = &targets[..] {
+                    self.put(program, graph, place, result);
+                }
+            }
+            Statement::ChangeArray(change, place, arguments) => {
+                let arguments = self.all(program, graph, arguments);
+                let change = |engine: &mut Self, value: &mut Value| {
+                    if let Value::Null = value {
+                        *value = Value::Array(Arc::default());
+                    }
+                    let Value::Array(items) = value else {
+                        return engine.fail("expected an array");
+                    };
+                    let items = Arc::make_mut(items);
+                    match (change, arguments.into_iter().next()) {
+                        (ArrayChange::Add, Some(value)) => items.push(value),
+                        (ArrayChange::AddAll, Some(Value::Array(more))) => {
+                            items.extend(more.iter().cloned())
+                        }
+                        (ArrayChange::Remove, Some(Value::Int(at)))
+                            if (at as usize) < items.len() =>
+                        {
+                            items.remove(at as usize);
+                        }
+                        (ArrayChange::Remove, None) if !items.is_empty() => {
+                            items.pop();
+                        }
+                        (ArrayChange::Clear, _) => items.clear(),
+                        _ => engine.fail("there is nothing at that place in the array"),
+                    }
+                };
+                self.change_place(program, graph, place, Box::new(change));
+            }
+            Statement::If(condition, then, otherwise) => {
+                let body = if self.truth(program, graph, condition) {
+                    then
+                } else {
+                    otherwise
+                };
+                return self.statements(program, graph, body);
+            }
+            Statement::ForRange(slot, from, to, body) => {
+                let (from, to) = (
+                    self.eval(program, graph, from),
+                    self.eval(program, graph, to),
+                );
+                let (Value::Int(from), Value::Int(to)) = (from, to) else {
+                    return Flow::Next;
+                };
+                // Like GrGen, count down if the end comes before the start.
+                let step = if to < from { -1 } else { 1 };
+                let mut i = from;
+                loop {
+                    self.set(*slot, i.into());
+                    match self.statements(program, graph, body) {
+                        Flow::Break => break,
+                        flow @ Flow::Return(_) => return flow,
+                        Flow::Next | Flow::Continue => {}
+                    }
+                    if i == to {
+                        break;
+                    }
+                    i += step;
+                }
+            }
+            Statement::ForEach(slot, container, body) => {
+                let Value::Array(items) = self.eval(program, graph, container) else {
+                    return Flow::Next;
+                };
+                for item in items.iter() {
+                    self.set(*slot, item.clone());
+                    match self.statements(program, graph, body) {
+                        Flow::Break => break,
+                        flow @ Flow::Return(_) => return flow,
+                        Flow::Next | Flow::Continue => {}
+                    }
+                }
+            }
+            Statement::While(condition, body) => {
+                while self.error.is_none() && self.truth(program, graph, condition) {
+                    match self.statements(program, graph, body) {
+                        Flow::Break => break,
+                        flow @ Flow::Return(_) => return flow,
+                        Flow::Next | Flow::Continue => {}
+                    }
+                }
+            }
+            Statement::Break => return Flow::Break,
+            Statement::Continue => return Flow::Continue,
+            Statement::Return(values) => return Flow::Return(self.all(program, graph, values)),
+            Statement::Execute(sequence) => {
+                self.sequence(program, graph, sequence);
+            }
+        }
+        Flow::Next
+    }
+
+    fn routine(
+        &mut self,
+        program: &Program,
+        graph: &mut Graph,
+        routine: &Routine,
+        arguments: &[Value],
+    ) -> Vec<Value> {
+        // Deep enough for any sensible recursion, but short of the stack's end.
+        if self.values.len() > 4_000_000 {
+            self.fail("this calls itself without end");
+            return Vec::new();
+        }
+        self.with_frame(routine.frame, arguments, |engine| {
+            match engine.statements(program, graph, &routine.body) {
+                Flow::Return(values) => values,
+                _ => Vec::new(),
+            }
+        })
+    }
+
+    fn change(&mut self, graph: &mut Graph, change: Change, arguments: &[Value]) -> Value {
+        let made: Value = match (change, arguments) {
+            (Change::AddNode, &[Value::NodeType(class)]) => graph.add_node(class).into(),
+            (
+                Change::AddEdge,
+                &[
+                    Value::EdgeType(class),
+                    Value::Node(source),
+                    Value::Node(target),
+                ],
+            ) if graph.has_node(source) && graph.has_node(target) => {
+                graph.add_edge(class, source, target).into()
+            }
+            (Change::Remove, &[Value::Node(node)]) => {
+                graph.delete_node(node);
+                return Value::Null;
+            }
+            (Change::Remove, &[Value::Edge(edge)]) => {
+                graph.delete_edge(edge);
+                return Value::Null;
+            }
+            (Change::RetypeNode, &[Value::Node(node), Value::NodeType(class)])
+                if graph.has_node(node) =>
+            {
+                graph.retype_node(node, class);
+                node.into()
+            }
+            (Change::RetypeEdge, &[Value::Edge(edge), Value::EdgeType(class)])
+                if graph.has_edge(edge) =>
+            {
+                graph.retype_edge(edge, class);
+                edge.into()
+            }
+            (Change::SetSource, &[Value::Edge(edge), Value::Node(node)])
+                if graph.has_edge(edge) && graph.has_node(node) =>
+            {
+                graph.set_source(edge, node);
+                return Value::Null;
+            }
+            (Change::SetTarget, &[Value::Edge(edge), Value::Node(node)])
+                if graph.has_edge(edge) && graph.has_node(node) =>
+            {
+                graph.set_target(edge, node);
+                return Value::Null;
+            }
+            (Change::CloneNode, &[Value::Node(node)]) if graph.has_node(node) => {
+                let copy = graph.add_node(graph.node_class(node));
+                *graph.node_values.get_mut(copy.index) = graph.node_values.get(node.index).clone();
+                copy.into()
+            }
+            _ => {
+                self.fail(format!(
+                    "cannot do {change:?}: something is null or has been deleted"
+                ));
+                return Value::Null;
+            }
+        };
+        self.note(made.clone());
+        made
+    }
+
+    // Places
+
+    fn put(&mut self, program: &Program, graph: &mut Graph, place: &Place, value: Value) {
+        match place {
+            Place::Slot(slot) => self.set(*slot, value),
+            _ => self.change_place(program, graph, place, Box::new(|_, place| *place = value)),
+        }
+    }
+
+    fn change_place(
+        &mut self,
+        program: &Program,
+        graph: &mut Graph,
+        place: &Place,
+        change: Box<dyn FnOnce(&mut Self, &mut Value) + '_>,
+    ) {
+        // Take the value out, so that changing it needs neither the frame nor
+        // the graph, and arrays held only here are not copied.
+        match place {
+            Place::Slot(slot) => {
+                let mut value = std::mem::take(&mut self.values[self.base + *slot as usize]);
+                change(self, &mut value);
+                self.set(*slot, value);
+            }
+            Place::Global(number) => change(self, graph.global_mut(*number as usize)),
+            Place::NodeAttribute(of, slot) => match self.eval(program, graph, of) {
+                Value::Node(node) if graph.has_node(node) => {
+                    change(self, graph.node_value_mut(node, *slot as usize))
+                }
+                _ => self.fail("cannot change an attribute of a node that is null or deleted"),
+            },
+            Place::EdgeAttribute(of, slot) => match self.eval(program, graph, of) {
+                Value::Edge(edge) if graph.has_edge(edge) => {
+                    change(self, graph.edge_value_mut(edge, *slot as usize))
+                }
+                _ => self.fail("cannot change an attribute of an edge that is null or deleted"),
+            },
+            Place::ObjectAttribute(of, slot) => match self.eval(program, graph, of) {
+                Value::Object(object) => {
+                    change(self, graph.object_value_mut(object, *slot as usize))
+                }
+                _ => self.fail("cannot change an attribute of null"),
+            },
+            Place::Index(of, index) => {
+                let Value::Int(index) = self.eval(program, graph, index) else {
+                    return;
+                };
+                let change = |engine: &mut Self, value: &mut Value| {
+                    let item = match value {
+                        Value::Array(items) => Arc::make_mut(items).get_mut(index as usize),
+                        _ => None,
+                    };
+                    match item {
+                        Some(item) => change(engine, item),
+                        None => engine.fail("there is nothing at that place in the array"),
+                    }
+                };
+                self.change_place(program, graph, of, Box::new(change));
+            }
+        }
+    }
+
+    // Sequences
+
+    pub(crate) fn sequence(
+        &mut self,
+        program: &Program,
+        graph: &mut Graph,
+        sequence: &Sequence,
+    ) -> bool {
+        if self.error.is_some() {
+            return false;
+        }
+        match sequence {
+            Sequence::Apply {
+                rule,
+                arguments,
+                outputs,
+                how,
+            } => {
+                let arguments = self.all(program, graph, arguments);
+                let results = match how {
+                    Apply::First => self.apply_rule(program, graph, *rule, &arguments, 1),
+                    Apply::All => self.apply_rule(program, graph, *rule, &arguments, usize::MAX),
+                    Apply::TestOnly => {
+                        return self.matches(program, graph, *rule, &arguments, 1).count > 0;
+                    }
+                    Apply::TestAll => {
+                        return self
+                            .matches(program, graph, *rule, &arguments, usize::MAX)
+                            .count
+                            > 0;
+                    }
+                    Apply::Random(count) => {
+                        let matches = self.matches(program, graph, *rule, &arguments, usize::MAX);
+                        let mut order: Vec<usize> = (0..matches.count).collect();
+                        let count = (*count as usize).min(order.len());
+                        for i in 0..count {
+                            let other =
+                                i + (graph.next_random() % (order.len() - i) as u64) as usize;
+                            order.swap(i, other);
+                        }
+                        order.truncate(count);
+                        self.apply_matches(program, graph, *rule, &matches, order.into_iter())
+                    }
+                };
+                if results.is_empty() {
+                    return false;
+                }
+                let many = matches!(how, Apply::All | Apply::Random(_));
+                for (i, place) in outputs.iter().enumerate() {
+                    let value = match many {
+                        true => {
+                            Value::Array(Arc::new(results.iter().map(|r| r[i].clone()).collect()))
+                        }
+                        false => results[0][i].clone(),
+                    };
+                    self.put(program, graph, place, value);
+                }
+                true
+            }
+            Sequence::Value(value) => self.truth(program, graph, value),
+            Sequence::Assign(place, value) => {
+                let value = self.eval(program, graph, value);
+                self.put(program, graph, place, value);
+                true
+            }
+            Sequence::Store(body, place) => {
+                let result = self.sequence(program, graph, body);
+                self.put(program, graph, place, result.into());
+                result
+            }
+            Sequence::Literal(value) => *value,
+            Sequence::Not(body) => !self.sequence(program, graph, body),
+            Sequence::Binary {
+                operator,
+                random,
+                sides,
+            } => {
+                let [left, right] = &**sides;
+                let swap = *random && graph.next_random() & 1 == 1;
+                let (first, second) = if swap { (right, left) } else { (left, right) };
+                let one = self.sequence(program, graph, first);
+                match (operator, one) {
+                    (Join::LazyOr, true) => return true,
+                    (Join::LazyAnd, false) => return false,
+                    _ => {}
+                }
+                let two = self.sequence(program, graph, second);
+                let (left, right) = if swap { (two, one) } else { (one, two) };
+                match operator {
+                    Join::ThenRight => right,
+                    Join::ThenLeft => left,
+                    Join::LazyOr | Join::Or => left | right,
+                    Join::LazyAnd | Join::And => left & right,
+                    Join::Xor => left ^ right,
+                }
+            }
+            Sequence::Repeat { body, least, most } => {
+                let mut times = 0;
+                while most.is_none_or(|most| times < most) && self.sequence(program, graph, body) {
+                    times += 1;
+                }
+                times >= *least
+            }
+            Sequence::If(condition, then, otherwise) => {
+                if self.sequence(program, graph, condition) {
+                    self.sequence(program, graph, then)
+                } else {
+                    otherwise
+                        .as_ref()
+                        .is_none_or(|otherwise| self.sequence(program, graph, otherwise))
+                }
+            }
+            Sequence::While(condition, body) => {
+                while self.sequence(program, graph, condition) {
+                    self.sequence(program, graph, body);
+                }
+                true
+            }
+            Sequence::ForMatches {
+                slot,
+                rule,
+                arguments,
+                body,
+            } => {
+                let arguments = self.all(program, graph, arguments);
+                let matches = self.matches(program, graph, *rule, &arguments, usize::MAX);
+                let mut result = true;
+                for values in matches.values.chunks(program.rules[*rule].frame.max(1)) {
+                    self.set(*slot, Value::Array(Arc::new(values.to_vec())));
+                    result &= self.sequence(program, graph, body);
+                }
+                result
+            }
+            Sequence::ForEach {
+                slot,
+                container,
+                body,
+            } => {
+                let Value::Array(items) = self.eval(program, graph, container) else {
+                    return true;
+                };
+                let mut result = true;
+                for item in items.iter() {
+                    self.set(*slot, item.clone());
+                    result &= self.sequence(program, graph, body);
+                }
+                result
+            }
+            Sequence::Weighted(choices) => {
+                let total: f64 = choices.iter().map(|(weight, _)| weight).sum();
+                let mut at = unit(graph.next_random()) * total;
+                for (weight, choice) in choices {
+                    if at < *weight {
+                        return self.sequence(program, graph, choice);
+                    }
+                    at -= weight;
+                }
+                choices
+                    .last()
+                    .is_some_and(|(_, last)| self.sequence(program, graph, last))
+            }
+            Sequence::Compute(body) => {
+                self.block(program, graph, body);
+                true
+            }
+        }
+    }
+
+    // Expressions
+
+    fn all(&mut self, program: &Program, graph: &mut Graph, ops: &[Op]) -> Vec<Value> {
+        ops.iter().map(|op| self.eval(program, graph, op)).collect()
+    }
+
+    #[inline]
+    pub(crate) fn truth(&mut self, program: &Program, graph: &mut Graph, op: &Op) -> bool {
+        matches!(self.eval(program, graph, op), Value::Boolean(true))
+    }
+
+    fn number(&mut self, program: &Program, graph: &mut Graph, op: &Op) -> f64 {
+        match self.eval(program, graph, op) {
+            Value::Double(d) => d,
+            Value::Int(i) => i.into(),
+            _ => 0.0,
+        }
+    }
+
+    pub(crate) fn eval(&mut self, program: &Program, graph: &mut Graph, op: &Op) -> Value {
+        match op {
+            Op::Const(value) => value.clone(),
+            Op::Slot(slot) => self.get(*slot).clone(),
+            Op::Global(number) => graph.global(*number as usize).clone(),
+            Op::NodeAttribute(of, slot) => {
+                let of = match &**of {
+                    Op::Slot(slot) => self.get(*slot).clone(),
+                    of => self.eval(program, graph, of),
+                };
+                if let Value::Node(node) = of
+                    && let Some(values) = graph.last_node_values(node)
+                {
+                    return values[*slot as usize].clone();
+                }
+                self.fail("cannot read an attribute of a node that is null or deleted");
+                Value::Null
+            }
+            Op::EdgeAttribute(of, slot) => {
+                if let Value::Edge(edge) = self.eval(program, graph, of)
+                    && let Some(values) = graph.last_edge_values(edge)
+                {
+                    return values[*slot as usize].clone();
+                }
+                self.fail("cannot read an attribute of an edge that is null or deleted");
+                Value::Null
+            }
+            Op::ObjectAttribute(of, slot) => {
+                if let Value::Object(object) = self.eval(program, graph, of) {
+                    return graph.object_value(object, *slot as usize).clone();
+                }
+                self.fail("cannot read an attribute of null");
+                Value::Null
+            }
+            Op::Index(of, index) => {
+                let index = self.eval(program, graph, index);
+                // Avoid copying a whole array to read one item.
+                let of = match &**of {
+                    Op::Slot(slot) => self.get(*slot).clone(),
+                    of => self.eval(program, graph, of),
+                };
+                if let (Value::Array(items), Value::Int(index)) = (&of, index)
+                    && let Some(item) = items.get(index as usize)
+                {
+                    return item.clone();
+                }
+                self.fail("there is nothing at that place in the array");
+                Value::Null
+            }
+            Op::Array(items) => Value::Array(Arc::new(self.all(program, graph, items))),
+            Op::New(class, values) => {
+                let object = graph.add_object(*class);
+                for (slot, value) in values {
+                    let value = self.eval(program, graph, value);
+                    *graph.object_value_mut(object, *slot as usize) = value;
+                }
+                object.into()
+            }
+            Op::ToDouble(value) => match self.eval(program, graph, value) {
+                Value::Int(i) | Value::Enum(_, i) => Value::Double(i.into()),
+                value => value,
+            },
+            Op::ToInt(value) => match self.eval(program, graph, value) {
+                Value::Double(d) => Value::Int(d as i32),
+                Value::Enum(_, i) => Value::Int(i),
+                value => value,
+            },
+            Op::ToText(value) => {
+                let value = self.eval(program, graph, value);
+                match value {
+                    Value::String(_) => value,
+                    value => describe(program, graph, &value).as_str().into(),
+                }
+            }
+            Op::Not(value) => Value::Boolean(!self.truth(program, graph, value)),
+            Op::Negate(value) => match self.eval(program, graph, value) {
+                Value::Int(i) => Value::Int(i.wrapping_neg()),
+                Value::Double(d) => Value::Double(-d),
+                value => value,
+            },
+            Op::And(a, b) => {
+                Value::Boolean(self.truth(program, graph, a) && self.truth(program, graph, b))
+            }
+            Op::Or(a, b) => {
+                Value::Boolean(self.truth(program, graph, a) || self.truth(program, graph, b))
+            }
+            Op::Choose(condition, yes, no) => {
+                let chosen = if self.truth(program, graph, condition) {
+                    yes
+                } else {
+                    no
+                };
+                self.eval(program, graph, chosen)
+            }
+            Op::Equal(a, b) => {
+                Value::Boolean(self.eval(program, graph, a) == self.eval(program, graph, b))
+            }
+            Op::NotEqual(a, b) => {
+                Value::Boolean(self.eval(program, graph, a) != self.eval(program, graph, b))
+            }
+            Op::Compare(compare, a, b) => {
+                let (a, b) = (self.eval(program, graph, a), self.eval(program, graph, b));
+                let order = match (&a, &b) {
+                    (Value::Int(a), Value::Int(b)) => Some(a.cmp(b)),
+                    (Value::Double(a), Value::Double(b)) => a.partial_cmp(b),
+                    _ => None,
+                };
+                Value::Boolean(order.is_some_and(|order| match compare {
+                    Compare::Less => order.is_lt(),
+                    Compare::LessEqual => order.is_le(),
+                    Compare::Greater => order.is_gt(),
+                    Compare::GreaterEqual => order.is_ge(),
+                }))
+            }
+            Op::Derives(compare, kind, a, b) => {
+                let (a, b) = (self.eval(program, graph, a), self.eval(program, graph, b));
+                let (a, b) = match (a, b) {
+                    (Value::NodeType(a), Value::NodeType(b))
+                    | (Value::EdgeType(a), Value::EdgeType(b)) => (a, b),
+                    _ => return Value::Boolean(false),
+                };
+                let classes = match kind {
+                    Kind::Node => &program.model.nodes,
+                    Kind::Edge => &program.model.edges,
+                };
+                Value::Boolean(match compare {
+                    Compare::Less => a != b && classes.is_a(a, b),
+                    Compare::LessEqual => classes.is_a(a, b),
+                    Compare::Greater => a != b && classes.is_a(b, a),
+                    Compare::GreaterEqual => classes.is_a(b, a),
+                })
+            }
+            Op::Arithmetic(arithmetic, a, b) => {
+                match (self.eval(program, graph, a), self.eval(program, graph, b)) {
+                    (Value::Double(a), Value::Double(b)) => Value::Double(match arithmetic {
+                        Arithmetic::Add => a + b,
+                        Arithmetic::Subtract => a - b,
+                        Arithmetic::Multiply => a * b,
+                        Arithmetic::Divide => a / b,
+                        Arithmetic::Remainder => a % b,
+                    }),
+                    (Value::Int(a), Value::Int(b)) => {
+                        let result = match arithmetic {
+                            Arithmetic::Add => Some(a.wrapping_add(b)),
+                            Arithmetic::Subtract => Some(a.wrapping_sub(b)),
+                            Arithmetic::Multiply => Some(a.wrapping_mul(b)),
+                            Arithmetic::Divide => a.checked_div(b),
+                            Arithmetic::Remainder => a.checked_rem(b),
+                        };
+                        if result.is_none() {
+                            self.fail("division by zero");
+                        }
+                        result.map_or(Value::Null, Value::Int)
+                    }
+                    _ => {
+                        self.fail("cannot do arithmetic with null");
+                        Value::Null
+                    }
+                }
+            }
+            Op::Concatenate(a, b) => {
+                let (a, b) = (self.eval(program, graph, a), self.eval(program, graph, b));
+                let mut text = String::new();
+                for part in [&a, &b] {
+                    if let Value::String(part) = part {
+                        text.push_str(part);
+                    }
+                }
+                Value::String(Arc::new(text))
+            }
+            Op::In(item, items) => {
+                let item = self.eval(program, graph, item);
+                let items = self.eval(program, graph, items);
+                Value::Boolean(matches!(items, Value::Array(items) if items.contains(&item)))
+            }
+            Op::TypeOf(value) => match self.eval(program, graph, value) {
+                Value::Node(node) => Value::NodeType(graph.nodes.get(node.index).class),
+                Value::Edge(edge) => Value::EdgeType(graph.edges.get(edge.index).class),
+                _ => {
+                    self.fail("null has no class");
+                    Value::Null
+                }
+            },
+            Op::Call(function, arguments) => {
+                let arguments = self.all(program, graph, arguments);
+                let results =
+                    self.routine(program, graph, &program.functions[*function], &arguments);
+                results.into_iter().next().unwrap_or_default()
+            }
+            Op::Builtin(builtin, arguments) => self.builtin(program, graph, *builtin, arguments),
+        }
+    }
+
+    fn builtin(
+        &mut self,
+        program: &Program,
+        graph: &mut Graph,
+        builtin: Builtin,
+        arguments: &[Op],
+    ) -> Value {
+        let double = match builtin {
+            Builtin::Random => return Value::Double(unit(graph.next_random())),
+            Builtin::Floor => Some(f64::floor as fn(f64) -> f64),
+            Builtin::Ceil => Some(f64::ceil as _),
+            Builtin::Round => Some(f64::round_ties_even as _),
+            Builtin::Sqrt => Some(f64::sqrt as _),
+            Builtin::Sin => Some(f64::sin as _),
+            Builtin::Cos => Some(f64::cos as _),
+            Builtin::Tan => Some(f64::tan as _),
+            Builtin::Arctan => Some(f64::atan as _),
+            Builtin::Log => Some(f64::ln as _),
+            Builtin::Sign => Some((|x: f64| if x == 0.0 { 0.0 } else { x.signum() }) as _),
+            _ => None,
+        };
+        if let Some(function) = double {
+            return Value::Double(function(self.number(program, graph, &arguments[0])));
+        }
+        if builtin == Builtin::Pow {
+            let base = self.number(program, graph, &arguments[0]);
+            return Value::Double(base.powf(self.number(program, graph, &arguments[1])));
+        }
+        let values = self.all(program, graph, arguments);
+        match (builtin, &values[..]) {
+            (Builtin::RandomBelow, &[Value::Int(limit)]) if limit > 0 => {
+                Value::Int((graph.next_random() % limit as u64) as i32)
+            }
+            (Builtin::Min, &[Value::Int(a), Value::Int(b)]) => Value::Int(a.min(b)),
+            (Builtin::Max, &[Value::Int(a), Value::Int(b)]) => Value::Int(a.max(b)),
+            (Builtin::Min, &[Value::Double(a), Value::Double(b)]) => Value::Double(a.min(b)),
+            (Builtin::Max, &[Value::Double(a), Value::Double(b)]) => Value::Double(a.max(b)),
+            (Builtin::Abs, &[Value::Int(a)]) => Value::Int(a.wrapping_abs()),
+            (Builtin::Abs, &[Value::Double(a)]) => Value::Double(a.abs()),
+            (Builtin::Size, [Value::Array(items)]) => Value::Int(items.len() as i32),
+            (Builtin::Size, [Value::String(text)]) => Value::Int(text.chars().count() as i32),
+            (Builtin::Size, [Value::Null]) => Value::Int(0),
+            (Builtin::Empty, [Value::Array(items)]) => Value::Boolean(items.is_empty()),
+            (Builtin::Peek, [Value::Array(items)]) if !items.is_empty() => {
+                items[items.len() - 1].clone()
+            }
+            (Builtin::IndexOf, [Value::Array(items), item]) => Value::Int(
+                items
+                    .iter()
+                    .position(|i| i == item)
+                    .map_or(-1, |i| i as i32),
+            ),
+            (Builtin::Source, &[Value::Edge(edge)]) if graph.has_edge(edge) => {
+                graph.source(edge).into()
+            }
+            (Builtin::Target, &[Value::Edge(edge)]) if graph.has_edge(edge) => {
+                graph.target(edge).into()
+            }
+            (Builtin::Opposite, &[Value::Edge(edge), Value::Node(node)])
+                if graph.has_edge(edge) =>
+            {
+                let (source, target) = (graph.source(edge), graph.target(edge));
+                if source == node { target } else { source }.into()
+            }
+            (Builtin::AllNodes, &[Value::NodeType(class)]) => {
+                Value::Array(Arc::new(graph.nodes_of(class).map(Value::Node).collect()))
+            }
+            (Builtin::AllEdges, &[Value::EdgeType(class)]) => {
+                Value::Array(Arc::new(graph.edges_of(class).map(Value::Edge).collect()))
+            }
+            (
+                Builtin::Count(way),
+                &[
+                    Value::Node(node),
+                    Value::EdgeType(edge),
+                    Value::NodeType(other),
+                ],
+            ) if graph.has_node(node) => {
+                let mut count = 0;
+                around(program, graph, node, way, edge, other, |_, _| count += 1);
+                Value::Int(count)
+            }
+            (
+                Builtin::Edges(way),
+                &[
+                    Value::Node(node),
+                    Value::EdgeType(edge),
+                    Value::NodeType(other),
+                ],
+            ) if graph.has_node(node) => {
+                let mut edges = Vec::new();
+                around(program, graph, node, way, edge, other, |e, _| {
+                    edges.push(graph.edge_id(e).into())
+                });
+                Value::Array(Arc::new(edges))
+            }
+            (
+                Builtin::Adjacent(way),
+                &[
+                    Value::Node(node),
+                    Value::EdgeType(edge),
+                    Value::NodeType(other),
+                ],
+            ) if graph.has_node(node) => {
+                let mut nodes: Vec<Value> = Vec::new();
+                around(program, graph, node, way, edge, other, |_, n| {
+                    let node = graph.node_id(n).into();
+                    if !nodes.contains(&node) {
+                        nodes.push(node);
+                    }
+                });
+                Value::Array(Arc::new(nodes))
+            }
+            (
+                Builtin::Reachable(way),
+                &[
+                    Value::Node(from),
+                    Value::Node(to),
+                    Value::EdgeType(edge),
+                    Value::NodeType(other),
+                ],
+            ) if graph.has_node(from) && graph.has_node(to) => {
+                let mut seen = std::mem::take(&mut self.seen);
+                seen.clear();
+                seen.resize(graph.nodes.len() as usize, false);
+                let mut waiting = vec![from.index];
+                let mut found = false;
+                while let Some(index) = waiting.pop()
+                    && !found
+                {
+                    around(
+                        program,
+                        graph,
+                        graph.node_id(index),
+                        way,
+                        edge,
+                        other,
+                        |_, n| {
+                            found |= n == to.index;
+                            if !std::mem::replace(&mut seen[n as usize], true) {
+                                waiting.push(n);
+                            }
+                        },
+                    );
+                }
+                self.seen = seen;
+                Value::Boolean(found)
+            }
+            _ => {
+                self.fail(format!(
+                    "cannot work out {builtin:?}: something is null, deleted or out of range"
+                ));
+                Value::Null
+            }
+        }
+    }
+}
+
+/// A random number from 0 up to but not including 1.
+fn unit(random: u64) -> f64 {
+    (random >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// Calls `found` with each edge at a node, and the node beyond.
+fn around(
+    program: &Program,
+    graph: &Graph,
+    node: NodeId,
+    way: Way,
+    edge: TypeId,
+    other: TypeId,
+    mut found: impl FnMut(u32, u32),
+) {
+    let ends: &[usize] = match way {
+        Way::Out => &[0],
+        Way::In => &[1],
+        Way::Both => &[0, 1],
+    };
+    let model = &program.model;
+    for (pass, &end) in ends.iter().enumerate() {
+        let mut next = graph.nodes.get(node.index).first[end];
+        while next != NONE {
+            let index = next;
+            let slot = graph.edges.get(index);
+            next = slot.next[end];
+            let beyond = slot.ends[1 - end];
+            let one_way =
+                way != Way::Both && model.edges[slot.class].direction != crate::Direction::Directed;
+            let repeated = pass == 1 && slot.ends[0] == slot.ends[1];
+            if !one_way
+                && !repeated
+                && model.edges.is_a(slot.class, edge)
+                && model.nodes.is_a(graph.nodes.get(beyond).class, other)
+            {
+                found(index, beyond);
+            }
+        }
+    }
+}
+
+/// Moves all of a node's edges to another, and deletes it.
+fn absorb(graph: &mut Graph, into: NodeId, other: NodeId) {
+    for end in [0, 1] {
+        loop {
+            let index = graph.nodes.get(other.index).first[end];
+            if index == NONE {
+                break;
+            }
+            let edge = graph.edge_id(index);
+            match end {
+                0 => graph.set_source(edge, into),
+                _ => graph.set_target(edge, into),
+            }
+        }
+    }
+    graph.delete_node(other);
+}
+
+fn describe(program: &Program, graph: &Graph, value: &Value) -> String {
+    let model = &program.model;
+    match value {
+        Value::Null => String::new(),
+        // As GrGen writes them.
+        Value::Boolean(b) => if *b { "True" } else { "False" }.into(),
+        Value::Int(i) => i.to_string(),
+        Value::Double(d) => d.to_string(),
+        Value::String(text) => text.to_string(),
+        Value::Enum(id, number) => {
+            let found = model.enums[usize::from(*id)]
+                .items
+                .iter()
+                .find(|(_, n)| n == number);
+            found.map_or_else(|| number.to_string(), |(name, _)| name.clone())
+        }
+        Value::Node(node) => format!(
+            "{}:{}",
+            node.index,
+            model.nodes[graph.nodes.get(node.index).class].name
+        ),
+        Value::Edge(edge) => format!(
+            "{}:{}",
+            edge.index,
+            model.edges[graph.edges.get(edge.index).class].name
+        ),
+        Value::Object(object) => format!(
+            "{}:{}",
+            object.0,
+            model.objects[graph.object_class(*object)].name
+        ),
+        Value::NodeType(class) => model.nodes[*class].name.clone(),
+        Value::EdgeType(class) => model.edges[*class].name.clone(),
+        Value::Array(items) => {
+            let items: Vec<String> = items
+                .iter()
+                .map(|item| describe(program, graph, item))
+                .collect();
+            format!("[{}]", items.join(","))
+        }
+    }
+}

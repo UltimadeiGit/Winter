@@ -76,10 +76,16 @@ impl Graph {
     ) -> Job<T> {
         let start = self.snapshot();
         let mut graph = self.snapshot();
-        let thread = thread::spawn(move || {
-            let result = work(&mut graph);
-            (graph, result)
-        });
+        // Recursive patterns need more stack than a thread usually gets.
+        let builder = thread::Builder::new()
+            .name("graph job".into())
+            .stack_size(64 << 20);
+        let thread = builder
+            .spawn(move || {
+                let result = work(&mut graph);
+                (graph, result)
+            })
+            .expect("a thread can be started");
         Job { start, thread }
     }
 }
@@ -88,6 +94,12 @@ impl<T> Job<T> {
     /// Whether [`Job::merge_into`] would return without waiting.
     pub fn is_finished(&self) -> bool {
         self.thread.is_finished()
+    }
+
+    /// Takes the job's graph as it is, leaving the live graph out of it. For
+    /// looking ahead: what would happen if things were left alone.
+    pub fn into_result(self) -> Result<(Graph, T), JobError> {
+        self.thread.join().map_err(JobError::Failed)
     }
 
     /// Brings the job's changes into the live graph, waiting for it if needed.

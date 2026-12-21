@@ -108,6 +108,14 @@ pub enum Parameter {
     Variable(Variable),
 }
 
+impl Parameter {
+    pub fn name(&self) -> &Name {
+        let (Self::Node(name, _) | Self::Edge(name, ..) | Self::Variable(Variable { name, .. })) =
+            self;
+        name
+    }
+}
+
 /// How an edge is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
@@ -433,6 +441,8 @@ pub enum Apply {
     First,
     /// `?r`
     TestOnly,
+    /// `[?rule]`: finds every match, but changes nothing.
+    TestAll,
     /// `[r]`
     All,
     /// `$[r]`: this many of the matches, picked at random.

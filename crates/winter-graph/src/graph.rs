@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::{
     Direction, Model, TypeId, Value,
+    code::Kind,
     model::{ClassTable, Classes},
     paged::Paged,
 };
@@ -37,7 +38,7 @@ id!(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ObjectId(pub(crate) u32);
 
-const NONE: u32 = u32::MAX;
+pub(crate) const NONE: u32 = u32::MAX;
 
 #[derive(Clone, Copy)]
 pub(crate) struct NodeSlot {
@@ -48,7 +49,8 @@ pub(crate) struct NodeSlot {
     place: u32,
     /// The first edge starting and ending here. Undirected edges count as
     /// starting at the end they were created with.
-    first: [u32; 2],
+    pub first: [u32; 2],
+    last: [u32; 2],
 }
 
 #[derive(Clone, Copy)]
@@ -60,7 +62,7 @@ pub(crate) struct EdgeSlot {
     /// Source and target node.
     pub ends: [u32; 2],
     /// Neighbours in the source's and the target's list of edges.
-    next: [u32; 2],
+    pub next: [u32; 2],
     previous: [u32; 2],
 }
 
@@ -72,6 +74,7 @@ impl Default for NodeSlot {
             alive: false,
             place: 0,
             first: [NONE; 2],
+            last: [NONE; 2],
         }
     }
 }
@@ -111,11 +114,16 @@ pub struct Graph {
     pub(crate) edge_values: Paged<Values>,
     pub(crate) objects: Paged<ObjectSlot>,
     /// Elements of exactly each class.
-    nodes_by_class: Vec<Paged<u32>>,
-    edges_by_class: Vec<Paged<u32>>,
+    pub(crate) nodes_by_class: Vec<ClassList>,
+    pub(crate) edges_by_class: Vec<ClassList>,
     free_nodes: Paged<u32>,
     free_edges: Paged<u32>,
     pub(crate) globals: Vec<Value>,
+    /// How many nodes and edges there are.
+    pub(crate) alive: [u32; 2],
+    /// Where the random numbers used by rules have got to. Being part of the
+    /// graph, it makes a copy develop just as the original would.
+    pub(crate) random: u64,
 }
 
 impl Graph {
@@ -126,11 +134,13 @@ impl Graph {
             node_values: Paged::default(),
             edge_values: Paged::default(),
             objects: Paged::default(),
-            nodes_by_class: vec![Paged::default(); model.nodes.len()],
-            edges_by_class: vec![Paged::default(); model.edges.len()],
+            nodes_by_class: vec![ClassList::default(); model.nodes.len()],
+            edges_by_class: vec![ClassList::default(); model.edges.len()],
             free_nodes: Paged::default(),
             free_edges: Paged::default(),
             globals: Vec::new(),
+            alive: [0; 2],
+            random: 0,
             model,
         }
     }
@@ -144,6 +154,36 @@ impl Graph {
     /// first time they write to each part. Keep one to be able to go back.
     pub fn snapshot(&self) -> Self {
         self.clone()
+    }
+
+    /// Sets where the random numbers used by rules start from.
+    pub fn seed(&mut self, seed: u64) {
+        self.random = seed;
+    }
+
+    pub(crate) fn next_random(&mut self) -> u64 {
+        // SplitMix64.
+        self.random = self.random.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut x = self.random;
+        x = (x ^ x >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x = (x ^ x >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
+        x ^ x >> 31
+    }
+
+    /// Attribute values, including those of an element that has been deleted,
+    /// until its place is used again. Rewrites may still read what they delete.
+    pub(crate) fn last_node_values(&self, node: NodeId) -> Option<&Arc<[Value]>> {
+        let slot = self.nodes.get_checked(node.index)?;
+        let gone = !slot.alive && slot.generation == node.generation.wrapping_add(1);
+        (slot.generation == node.generation || gone)
+            .then(|| self.node_values.get(node.index).as_ref())?
+    }
+
+    pub(crate) fn last_edge_values(&self, edge: EdgeId) -> Option<&Arc<[Value]>> {
+        let slot = self.edges.get_checked(edge.index)?;
+        let gone = !slot.alive && slot.generation == edge.generation.wrapping_add(1);
+        (slot.generation == edge.generation || gone)
+            .then(|| self.edge_values.get(edge.index).as_ref())?
     }
 
     // Nodes
@@ -162,7 +202,8 @@ impl Graph {
                 index
             }
         };
-        let place = enlist(&mut self.nodes_by_class, class, index);
+        let place = self.list_node(class, index);
+        self.alive[0] += 1;
         let slot = self.nodes.get_mut(index);
         *slot = NodeSlot {
             generation: slot.generation,
@@ -170,6 +211,7 @@ impl Graph {
             alive: true,
             place,
             first: [NONE; 2],
+            last: [NONE; 2],
         };
         NodeId {
             index,
@@ -195,7 +237,7 @@ impl Graph {
         let slot = self.nodes.get_mut(node.index);
         slot.alive = false;
         slot.generation += 1;
-        *self.node_values.get_mut(node.index) = None;
+        self.alive[0] -= 1;
         self.free_nodes.push(node.index);
     }
 
@@ -228,17 +270,38 @@ impl Graph {
         );
         *self.node_values.get_mut(node.index) = values;
         self.unlist_node(node.index);
-        let place = enlist(&mut self.nodes_by_class, class, node.index);
+        let place = self.list_node(class, node.index);
         let slot = self.nodes.get_mut(node.index);
         slot.class = class;
         slot.place = place;
     }
 
     pub fn node_count(&self) -> usize {
-        self.nodes_by_class
-            .iter()
-            .map(|list| list.len() as usize)
-            .sum()
+        self.alive[0] as usize
+    }
+
+    pub(crate) fn list(&self, kind: Kind, class: TypeId) -> &ClassList {
+        match kind {
+            Kind::Node => &self.nodes_by_class[class.index()],
+            Kind::Edge => &self.edges_by_class[class.index()],
+        }
+    }
+
+    pub(crate) fn list_mut(&mut self, kind: Kind, class: TypeId) -> &mut ClassList {
+        match kind {
+            Kind::Node => &mut self.nodes_by_class[class.index()],
+            Kind::Edge => &mut self.edges_by_class[class.index()],
+        }
+    }
+
+    /// How many nodes there are of exactly one class.
+    pub fn exactly_nodes(&self, class: TypeId) -> usize {
+        self.nodes_by_class[class.index()].len() as usize
+    }
+
+    /// How many edges there are of exactly one class.
+    pub fn exactly_edges(&self, class: TypeId) -> usize {
+        self.edges_by_class[class.index()].len() as usize
     }
 
     /// Every node of a class or anything derived from it.
@@ -268,7 +331,8 @@ impl Graph {
                 index
             }
         };
-        let place = enlist(&mut self.edges_by_class, class, index);
+        let place = self.list_edge(class, index);
+        self.alive[1] += 1;
         let slot = self.edges.get_mut(index);
         slot.class = class;
         slot.alive = true;
@@ -290,7 +354,7 @@ impl Graph {
         let slot = self.edges.get_mut(edge.index);
         slot.alive = false;
         slot.generation += 1;
-        *self.edge_values.get_mut(edge.index) = None;
+        self.alive[1] -= 1;
         self.free_edges.push(edge.index);
     }
 
@@ -338,17 +402,14 @@ impl Graph {
         );
         *self.edge_values.get_mut(edge.index) = values;
         self.unlist_edge(edge.index);
-        let place = enlist(&mut self.edges_by_class, class, edge.index);
+        let place = self.list_edge(class, edge.index);
         let slot = self.edges.get_mut(edge.index);
         slot.class = class;
         slot.place = place;
     }
 
     pub fn edge_count(&self) -> usize {
-        self.edges_by_class
-            .iter()
-            .map(|list| list.len() as usize)
-            .sum()
+        self.alive[1] as usize
     }
 
     /// Every edge of a class or anything derived from it.
@@ -507,16 +568,20 @@ impl Graph {
         })
     }
 
+    /// Adds an edge after the others at a node, so that they are always gone
+    /// through from the oldest to the newest, as in GrGen.
     fn link(&mut self, edge: u32, end: usize, node: u32) {
-        let first = &mut self.nodes.get_mut(node).first[end];
-        let next = std::mem::replace(first, edge);
-        if next != NONE {
-            self.edges.get_mut(next).previous[end] = edge;
+        let slot = self.nodes.get_mut(node);
+        let previous = std::mem::replace(&mut slot.last[end], edge);
+        if previous == NONE {
+            slot.first[end] = edge;
+        } else {
+            self.edges.get_mut(previous).next[end] = edge;
         }
         let slot = self.edges.get_mut(edge);
         slot.ends[end] = node;
-        slot.next[end] = next;
-        slot.previous[end] = NONE;
+        slot.next[end] = NONE;
+        slot.previous[end] = previous;
     }
 
     fn unlink(&mut self, edge: u32, end: usize) {
@@ -531,7 +596,9 @@ impl Graph {
         } else {
             self.edges.get_mut(previous[end]).next[end] = next[end];
         }
-        if next[end] != NONE {
+        if next[end] == NONE {
+            self.nodes.get_mut(ends[end]).last[end] = previous[end];
+        } else {
             self.edges.get_mut(next[end]).previous[end] = previous[end];
         }
     }
@@ -543,33 +610,144 @@ impl Graph {
         self.link(edge.index, end, node);
     }
 
+    fn list_node(&mut self, class: TypeId, index: u32) -> u32 {
+        let (place, moved) = self.nodes_by_class[class.index()].add(index);
+        if let Some((moved, place)) = moved {
+            self.nodes.get_mut(moved).place = place;
+        }
+        place
+    }
+
+    fn list_edge(&mut self, class: TypeId, index: u32) -> u32 {
+        let (place, moved) = self.edges_by_class[class.index()].add(index);
+        if let Some((moved, place)) = moved {
+            self.edges.get_mut(moved).place = place;
+        }
+        place
+    }
+
     fn unlist_node(&mut self, index: u32) {
         let NodeSlot { class, place, .. } = *self.nodes.get(index);
-        if let Some(moved) = unlist(&mut self.nodes_by_class, class, place) {
+        let moves = self.nodes_by_class[class.index()].remove(place);
+        for (moved, place) in moves.into_iter().flatten() {
             self.nodes.get_mut(moved).place = place;
         }
     }
 
     fn unlist_edge(&mut self, index: u32) {
         let EdgeSlot { class, place, .. } = *self.edges.get(index);
-        if let Some(moved) = unlist(&mut self.edges_by_class, class, place) {
+        let moves = self.edges_by_class[class.index()].remove(place);
+        for (moved, place) in moves.into_iter().flatten() {
             self.edges.get_mut(moved).place = place;
+        }
+    }
+
+    /// Makes the next search of a node's edges begin after this one.
+    pub(crate) fn resume_after(&mut self, node: u32, end: usize, edge: u32) {
+        let next = self.edges.get(edge).next[end];
+        if next == NONE {
+            return;
+        }
+        let NodeSlot { first, last, .. } = *self.nodes.get(node);
+        self.edges.get_mut(last[end]).next[end] = first[end];
+        self.edges.get_mut(first[end]).previous[end] = last[end];
+        self.edges.get_mut(edge).next[end] = NONE;
+        self.edges.get_mut(next).previous[end] = NONE;
+        let slot = self.nodes.get_mut(node);
+        slot.first[end] = next;
+        slot.last[end] = edge;
+    }
+}
+
+/// The elements of one class, in the order searches go through them: newest
+/// first, except that a search that stopped at a match is resumed from there by
+/// the next. That is what GrGen does, and it spares a rule applied over and over
+/// from going through everything that did not match again.
+#[derive(Clone)]
+pub(crate) struct ClassList {
+    items: Paged<u32>,
+    /// Searches go down from here, and then from the end down to here.
+    start: u32,
+}
+
+impl Default for ClassList {
+    fn default() -> Self {
+        Self {
+            items: Paged::default(),
+            start: NONE,
         }
     }
 }
 
-fn enlist(lists: &mut [Paged<u32>], class: TypeId, index: u32) -> u32 {
-    lists[class.index()].push(index)
-}
+impl ClassList {
+    pub fn len(&self) -> u32 {
+        self.items.len()
+    }
 
-/// Returns the element that moved into the gap, if one did.
-fn unlist(lists: &mut [Paged<u32>], class: TypeId, place: u32) -> Option<u32> {
-    let list = &mut lists[class.index()];
-    let last = list.pop().expect("the element is listed");
-    (place < list.len()).then(|| {
-        *list.get_mut(place) = last;
-        last
-    })
+    pub fn iter(&self) -> impl Iterator<Item = &u32> {
+        self.items.iter()
+    }
+
+    /// The place that is looked at after `step` others.
+    #[inline]
+    pub fn place(&self, step: u32) -> u32 {
+        let len = self.len();
+        let start = self.start.min(len);
+        if step < start {
+            start - 1 - step
+        } else {
+            len - 1 - (step - start)
+        }
+    }
+
+    #[inline]
+    pub fn get(&self, place: u32) -> u32 {
+        *self.items.get(place)
+    }
+
+    pub fn resume_after(&mut self, place: u32) {
+        self.start = if place == 0 { NONE } else { place };
+    }
+
+    /// Adds an element where the next search begins. Returns its place, and the
+    /// element that had to make room for it with its new place.
+    fn add(&mut self, index: u32) -> (u32, Option<(u32, u32)>) {
+        if self.start >= self.len() {
+            self.start = NONE;
+            return (self.items.push(index), None);
+        }
+        let place = self.start;
+        self.start += 1;
+        let moved = std::mem::replace(self.items.get_mut(place), index);
+        (place, Some((moved, self.items.push(moved))))
+    }
+
+    /// Removes an element, and returns those that moved with their new places.
+    fn remove(&mut self, place: u32) -> [Option<(u32, u32)>; 2] {
+        let last = self.items.pop().expect("the element is listed");
+        let len = self.len();
+        if place >= len {
+            return [None; 2];
+        }
+        if self.start > len || place >= self.start {
+            *self.items.get_mut(place) = last;
+            return [Some((last, place)), None];
+        }
+        // Keep what has been searched apart from what has not.
+        let edge = self.start - 1;
+        self.start = if edge == 0 { NONE } else { edge };
+        if place == edge {
+            *self.items.get_mut(place) = last;
+            return [Some((last, place)), None];
+        }
+        let next = *self.items.get(edge);
+        *self.items.get_mut(place) = next;
+        if edge < len {
+            *self.items.get_mut(edge) = last;
+            return [Some((next, place)), Some((last, edge))];
+        }
+        [Some((next, place)), None]
+    }
 }
 
 fn defaults<C: ClassTable>(classes: &C, class: TypeId) -> Values {

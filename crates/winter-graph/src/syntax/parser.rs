@@ -1101,7 +1101,16 @@ impl Parser {
         }
         let name = self.name()?;
         let kind = if self.accept("::") {
-            ExprKind::EnumItem(name, self.name()?)
+            let item = self.name()?;
+            match self.sees("(") {
+                // `Math::sin(x)`
+                true => {
+                    let text =
+                        format!("{name}::{item}", name = &*name.text, item = &*item.text).into();
+                    ExprKind::Call(Name { text, at: name.at }, self.arguments()?)
+                }
+                false => ExprKind::EnumItem(name, item),
+            }
         } else if self.sees("(") {
             ExprKind::Call(name, self.arguments()?)
         } else {
@@ -1339,7 +1348,11 @@ impl Parser {
             self.expect("[")?;
             Apply::Random(u32::try_from(count).map_err(|_| at.error("this cannot be negative"))?)
         } else if self.accept("[") {
-            Apply::All
+            if self.accept("?") {
+                Apply::TestAll
+            } else {
+                Apply::All
+            }
         } else if self.accept("?") {
             Apply::TestOnly
         } else {
@@ -1351,7 +1364,7 @@ impl Parser {
         } else {
             Vec::new()
         };
-        if matches!(how, Apply::All | Apply::Random(_)) {
+        if matches!(how, Apply::All | Apply::TestAll | Apply::Random(_)) {
             self.expect("]")?;
         }
         Ok(Sequence::Apply {

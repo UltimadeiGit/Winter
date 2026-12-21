@@ -1,12 +1,19 @@
 //! Typed graphs and the rules that rewrite them, in GrGen's language.
 
+mod check;
+mod code;
+mod engine;
 mod graph;
 mod job;
 mod model;
 mod paged;
+mod plan;
+mod rewrite;
 pub mod syntax;
 mod value;
 
+pub use code::Program;
+pub use engine::{Engine, Firing, Match, RuntimeError};
 pub use graph::{EdgeId, Graph, NodeId, ObjectId};
 pub use job::{Conflict, Job, JobError, Moved};
 pub use model::{Attribute, Class, Classes, Direction, Enum, Model, TypeId, ValueType};
