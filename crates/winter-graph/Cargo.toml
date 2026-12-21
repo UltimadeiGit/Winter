@@ -1,0 +1,6 @@
+[package]
+name = "winter-graph"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

@@ -1,0 +1,48 @@
+#using "town.gm"
+#include "helpers.grg"
+
+var ::built:int;
+ref ::deeds:array<Deed>;
+
+/* Touches the
+   less common syntax. */
+rule Extend(from:House, var steps:int, -old:Road->) : (Place, boolean) {
+    from -old-> .;
+    from ?-any:AEdge-? other:Place\(Inn + Lit);
+    <-back:Way\Bridge- from <-:Road-> other;
+    -->from-->;
+    hom(any, old, back);
+    if { steps - 1 >= 0 && other.height * 2 + 1 < 10 || !(from.name == "a\"b"); typeof(other) <= House; }
+    chain:Chain(from, steps - 1);
+    :Alone(other);
+
+    multiple { from -- near:Place; negative { near -:Beside- other; } modify { delete(near); } }
+    alternative {
+        Tall { if { other.height > 3; } modify { } }
+        Short { negative { if { other.height > 3; } } modify { other !-old->! from; } }
+    }
+    ---
+    def var found:boolean = false;
+    yield { yield found = true; }
+
+    modify {
+        chain(1 --- yield last);
+        inn:Inn@($="Inn", 'name'=from.name + "s", neighbour=other);
+        merged:House<from, other>;
+        -:typeof(old)<back>->;
+        inn -:clone<old>-> merged;
+        eval { inn.height = steps > 1 ? 1 : -steps; }
+        ---
+        def last:Place;
+        evalhere { ::built = ::built + 1; }
+        eval {
+            for(i:int in [0:steps]) { if(i == 2) { break; } else if(random() < 0.5) { continue; } else { inn.seasons.add(Season::SPRING); } }
+            (def extra:House) = add(House);
+            ::deeds[0].owner = (string)(::built) + "x";
+            exec((a:Place, ok:boolean) = Extend(extra, 1, old) ;> if{ok; $[Tidy]; true} || !Tidy* && {last.height = 4});
+        }
+        emit("done ", (string)::built, "\n");
+        exec($.(0.25 Tidy, 3 [Tidy]) $| for{m:match<Look> in [?Look]; Tidy[1:3] => ::worked <; ?Look});
+        return(inn, found);
+    }
+}

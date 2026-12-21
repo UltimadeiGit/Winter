@@ -6,6 +6,7 @@ use std::{path::PathBuf, str::FromStr};
 use glam::Vec3;
 use sandbox::Sandbox;
 use winter_app::{Config, Game, Live, Script};
+use winter_graph::{Model, syntax};
 use winter_render::{Camera, Gpu, Renderer, Settings, View};
 
 const HELP: &str = "\
@@ -13,6 +14,7 @@ Winter
 
   winter play         walk around the test room in a window
   winter run SCRIPT   play a script without a window
+  winter check FILE   read a GrGen model or rule file and report mistakes
   winter shot         save a picture of the test room
   winter bench        time how long frames take
 
@@ -54,6 +56,9 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<(), Failure> {
     if matches!(command.as_str(), "" | "help" | "--help" | "-h") {
         println!("{HELP}");
         return Ok(());
+    }
+    if command == "check" {
+        return check(&args.next().ok_or("say which file to check")?);
     }
     let script = if command == "run" { args.next() } else { None };
     let mut options = parse(args)?;
@@ -121,6 +126,22 @@ fn numbers<T: FromStr, const N: usize>(
     parsed
         .and_then(|v| v.try_into().ok())
         .ok_or_else(|| format!("{flag} cannot be '{value}'").into())
+}
+
+fn check(path: &str) -> Result<(), Failure> {
+    let rules = syntax::load(path)?;
+    let model = Model::new(&rules.model)?;
+    println!(
+        "{path}: {} classes, {} enums, {} rules, {} subpatterns, {} functions, {} procedures, {} globals",
+        rules.model.classes.len(),
+        model.enums.len(),
+        rules.rules.len(),
+        rules.subpatterns.len(),
+        rules.functions.len(),
+        rules.procedures.len(),
+        rules.globals.len(),
+    );
+    Ok(())
 }
 
 fn play(options: Options) -> Result<(), Failure> {

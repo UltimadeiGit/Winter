@@ -1,0 +1,27 @@
+// A small world touching every part of the model language.
+enum Season { SPRING, SUMMER, WINTER = 7 }
+
+class Deed { owner: string; year: int = 1200; }
+
+abstract node class Place {
+    name: string;
+    height: int = 1;
+    seasons: array<Season>;
+}
+node class House extends Place {
+    height = 2;
+    deed: Deed;
+}
+node class Lit {
+    glow: double = 1;
+}
+node class Inn extends House, Lit {
+    glow = -0.5;
+    best: Season = Season::WINTER;
+    neighbour: Place;
+}
+
+abstract edge class Way extends Edge { length: int; }
+edge class Road extends Way;
+const edge class Bridge extends Way { length = 3; }
+undirected edge class Beside;

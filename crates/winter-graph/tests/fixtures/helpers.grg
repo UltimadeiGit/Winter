@@ -1,0 +1,16 @@
+#using "town.gm"
+
+pattern Alone(p:Place) { negative { p -:Road->; } }
+
+pattern Chain(p:Place, var left:int) modify(var by:int --- def last:Place) {
+    optional { if { left > 0; } p -:Road-> q:Place; next:Chain(q, left - 1); modify { next(by --- yield last); --- def end:Place; } }
+    modify { eval { p.height = p.height + by; } --- eval { yield last = p; } }
+}
+
+test Look : (Place) { p:Place; modify { return(p); } }
+
+rule Tidy { p:Place; :Alone(p); replace { } }
+
+function Deeds() : array<Deed> { return(array<Deed>[new Deed@(owner="x"), new Deed()]); }
+
+procedure Rename(p:Place, var to:string) : (string) { def var was:string = p.name; p.name = to; return(was); }

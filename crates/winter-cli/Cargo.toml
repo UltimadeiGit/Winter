@@ -11,5 +11,6 @@ path = "src/main.rs"
 glam.workspace = true
 serde = { version = "1.0.230", features = ["derive"] }
 winter-app = { version = "0.1.0", path = "../winter-app" }
+winter-graph = { version = "0.1.0", path = "../winter-graph" }
 winter-physics = { version = "0.1.0", path = "../winter-physics" }
 winter-render = { path = "../winter-render" }
