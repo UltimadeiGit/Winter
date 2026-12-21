@@ -1,0 +1,10 @@
+# Read by 'winter play' and 'winter run'. Changes apply as soon as you save.
+
+walk_speed = 5.0
+grip = 12.0
+jump_speed = 6.5
+gravity = 18.0
+swim_speed = 8.0
+emerge_speed = 5.0
+soft_surfaces = [1]
+camera_distance = 7.0

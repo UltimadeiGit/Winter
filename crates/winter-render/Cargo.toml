@@ -1,0 +1,11 @@
+[package]
+name = "winter-render"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bytemuck = { version = "1.25.2", features = ["derive"] }
+glam = { workspace = true, features = ["bytemuck"] }
+png = "0.18.1"
+pollster = "1.0.3"
+wgpu = "31.0.1"

@@ -1,0 +1,8 @@
+# Submerge into the floor, then swim across it, up the wall and over the top.
+# Needs --tuning sandbox/anywhere.toml
+30   tap submerge
+31   axis move 0 1
+130  shot climb-1-floor.png
+205  shot climb-2-wall.png
+250  shot climb-3-over.png
+251  end

@@ -1,0 +1,9 @@
+[package]
+name = "winter"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+winter-app = { version = "0.1.0", path = "../winter-app" }
+winter-physics = { version = "0.1.0", path = "../winter-physics" }
+winter-render = { version = "0.1.0", path = "../winter-render" }

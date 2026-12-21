@@ -1,0 +1,10 @@
+# Walk onto the snow, submerge, swim as far as it goes, then leap out.
+0    axis move 0 1
+60   shot snow-1-walking.png
+100  tap submerge
+110  shot snow-2-submerged.png
+200  shot snow-3-edge.png
+201  axis move 0 0
+205  tap jump
+225  shot snow-4-leaping.png
+400  end
