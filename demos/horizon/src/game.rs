@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use glam::{Mat3, Mat4, Quat, Vec3, vec3};
+use glam::{Mat3, Mat4, Quat, Vec3, Vec4, vec3};
 use winter::{
     app::{
         AxisSource, Bindings, Button, Game, KeyCode, MotionSource, MouseButton, PadButton, Tick,
@@ -410,12 +410,25 @@ impl Game for Horizon {
             }
         }
         let radius = self.hole();
+        let text: &[&str] = match self.awake() {
+            _ if self.rewind > 0.0 => &["TIME RUNS BACKWARDS."],
+            a if a < 0.0 => &[
+                "WAKE THE HOLE: E, OR TRIANGLE.",
+                "SHAPE THE GROUND: MOUSE BUTTONS, OR R2 AND L2.",
+            ],
+            a if a > 3.0 && a < 10.0 => &["KEEP WALKING."],
+            _ => &[],
+        };
+        let text = text.iter().map(|line| line.to_string()).collect();
         let scene = &mut self.scene;
         scene.instances = all;
         scene.time = time;
         scene.light = vec3(-0.45, -0.75, -0.4);
         scene.background = Vec3::splat(0.86).lerp(vec3(0.012, 0.012, 0.02), night);
         scene.shadows = Some((Vec3::Y * 20.0, 185.0));
+        scene.text = text;
+        scene.text_color = Vec3::splat(0.02).lerp(vec3(0.95, 0.9, 0.8), night);
+        scene.text_box = Vec4::ZERO;
         scene.hole = Some(Hole {
             position: CENTRE,
             radius,

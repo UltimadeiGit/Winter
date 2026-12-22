@@ -475,7 +475,6 @@ impl Game for Redraw {
         let mut media = Media {
             sky: medium(here).with(0),
             words: WORDS.map(String::from).to_vec(),
-            text: self.text(here),
             color: self.color,
         };
         scene.windows.clear();
@@ -516,6 +515,7 @@ impl Game for Redraw {
             }
         }
         media.words.truncate(64);
+        scene.text = self.text(here);
         scene.media = Some(media);
         scene.instances = all;
         scene.light = vec3(-0.55, -0.8, -0.45);

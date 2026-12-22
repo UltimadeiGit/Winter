@@ -155,5 +155,7 @@ fn fs_main(in: Varying, @builtin(front_facing) front: bool) -> Targets {
         let view = seen_through(window, in.clip.xy, in.world, 1.0 / in.clip.w);
         color = mix(color, view, globals.windows[window].x);
     }
-    return Targets(vec4f(color, 1.0), vec4f(normal, 0.0), in.id);
+    // The light before it was made into flat tones, for finishes that want it.
+    let smooth_light = max(max(dot(normal, globals.to_light.xyz) * lit(in.world, normal), lamp), in.color.a);
+    return Targets(vec4f(color, saturate(smooth_light)), vec4f(normal, 0.0), in.id);
 }

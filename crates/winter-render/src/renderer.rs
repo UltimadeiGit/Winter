@@ -53,6 +53,10 @@ pub struct Settings {
     /// Things this far away, in metres, have mostly faded into the background.
     pub fog_distance: f32,
     pub view: View,
+    /// A look of the game's own, in place of ink: WGSL with a function
+    /// `finish(pixel: vec2i) -> vec3f`. It is put into `ink.wgsl`, and can use all
+    /// that is there. Scenes with media do not use it.
+    pub finish: Option<&'static str>,
 }
 
 impl Default for Settings {
@@ -63,6 +67,7 @@ impl Default for Settings {
             ink: Vec3::splat(0.004),
             fog_distance: 80.0,
             view: View::Final,
+            finish: None,
         }
     }
 }
@@ -102,6 +107,9 @@ struct InkParams {
     /// Where the black hole is on the screen, in samples, how large it looks
     /// there, and its depth.
     hole: [f32; 4],
+    tune: [[f32; 4]; 4],
+    text: [f32; 4],
+    text_box: [f32; 4],
 }
 
 #[repr(C)]
@@ -143,6 +151,10 @@ struct SceneBuffers {
     background: Vec3,
     outlines: bool,
     media: Option<crate::Media>,
+    text: Vec<String>,
+    text_color: Vec3,
+    text_box: Vec4,
+    tune: [Vec4; 4],
     hole: Option<Hole>,
     /// What the points of still meshes are said to do: nothing.
     still: wgpu::Buffer,
@@ -189,6 +201,9 @@ pub struct Renderer {
     ink_pipeline: wgpu::RenderPipeline,
     /// Draws what windows show, whose format can differ from the output's.
     window_ink_pipeline: wgpu::RenderPipeline,
+    output: Format,
+    /// What the ink pipelines were made for.
+    finish: Option<&'static str>,
     scene: SceneBuffers,
     beyond: Option<SceneBuffers>,
     targets: Option<Targets>,
@@ -210,7 +225,6 @@ impl Renderer {
     pub fn new(gpu: &Gpu, scene: &Scene, output: Format) -> Self {
         let device = &gpu.device;
         let scene_shader = device.create_shader_module(wgpu::include_wgsl!("scene.wgsl"));
-        let ink_shader = device.create_shader_module(wgpu::include_wgsl!("ink.wgsl"));
 
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("globals"),
@@ -392,31 +406,8 @@ impl Renderer {
             |label, front| [Some(wgpu::Face::Back), None].map(|cull| surfaces(label, front, cull));
         let scene_pipelines = both("surfaces", wgpu::FrontFace::Ccw);
         let mirrored_pipelines = both("mirrored surfaces", wgpu::FrontFace::Cw);
-        let ink = |output: Format| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("ink"),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &ink_shader,
-                    entry_point: Some("vs_main"),
-                    compilation_options: Default::default(),
-                    buffers: &[],
-                },
-                primitive: Default::default(),
-                depth_stencil: None,
-                multisample: Default::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &ink_shader,
-                    entry_point: Some("fs_main"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(output.into())],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-        let ink_pipeline = ink(output);
-        let window_ink_pipeline = ink(COLOR);
+        let [ink_pipeline, window_ink_pipeline] =
+            [output, COLOR].map(|format| ink_pipeline(device, None, format));
 
         let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("shadow"),
@@ -449,6 +440,8 @@ impl Renderer {
             scene_pipelines,
             mirrored_pipelines,
             ink_pipeline,
+            output,
+            finish: None,
             window_ink_pipeline,
             targets: None,
             window_targets: Vec::new(),
@@ -514,6 +507,14 @@ impl Renderer {
         size: (u32, u32),
     ) {
         let settings = self.settings;
+        if settings.finish != self.finish {
+            self.finish = settings.finish;
+            [self.ink_pipeline, self.window_ink_pipeline] =
+                [self.output, COLOR].map(|format| ink_pipeline(&gpu.device, self.finish, format));
+            // These are tied to the pipelines they were made for.
+            self.targets = None;
+            self.window_targets.clear();
+        }
         let supersample = settings.supersample.max(1);
         let aspect = size.0 as f32 / size.1 as f32;
         let projection = proj::perspective_infinite_reverse(camera.fov, aspect, camera.near);
@@ -601,22 +602,27 @@ impl Renderer {
                     sky: scene.media.as_ref().map_or(0, |m| u32::from(m.sky).max(1)),
                     time: scene.time,
                     // Text only goes over the finished picture.
-                    lines: match &scene.media {
-                        Some(media) if i == 0 => media.text.len().min(3) as u32,
-                        _ => 0,
+                    lines: if i == 0 {
+                        scene.text.len().min(3) as u32
+                    } else {
+                        0
                     },
                     color: scene.media.as_ref().map_or([1.0; 4], |m| {
                         let [ascii, pixel, pencil] = m.color;
                         [ascii, pixel, pencil, 0.0]
                     }),
                     hole: on_screen(scene.hole),
+                    tune: scene.tune.map(Into::into),
+                    text: scene.text_color.extend(1.0).into(),
+                    text_box: scene.text_box.into(),
                 }),
             );
         }
 
         for (scene, _, _, targets) in &views {
-            if let Some(media) = &scene.media {
-                let packed = crate::media::pack(media);
+            if scene.media.is_some() || !scene.text.is_empty() {
+                let words = scene.media.as_ref().map_or(&[][..], |m| &m.words);
+                let packed = crate::media::pack(words, &scene.text);
                 gpu.queue
                     .write_buffer(&targets.letters, 0, cast_slice(&packed));
             }
@@ -718,6 +724,10 @@ impl SceneBuffers {
             background: Vec3::ZERO,
             outlines: true,
             media: None,
+            text: Vec::new(),
+            text_color: Vec3::ONE,
+            text_box: Vec4::ZERO,
+            tune: [Vec4::ZERO; 4],
             hole: None,
             still: still(gpu, 1),
             lamps: Vec::new(),
@@ -765,6 +775,10 @@ impl SceneBuffers {
         self.background = scene.background;
         self.outlines = scene.outlines;
         self.media.clone_from(&scene.media);
+        self.text.clone_from(&scene.text);
+        self.text_color = scene.text_color;
+        self.text_box = scene.text_box;
+        self.tune = scene.tune;
         self.hole = scene.hole;
         let to_light = -scene.light.normalize();
         let (centre, radius) = scene.shadows.unwrap_or_else(|| {
@@ -902,6 +916,45 @@ fn still(gpu: &Gpu, points: usize) -> wgpu::Buffer {
         size: (points.max(1) * size_of::<Motion>()) as u64,
         usage: Usage::VERTEX,
         mapped_at_creation: false,
+    })
+}
+
+/// The pass that makes the final picture, with a finish in place of ink if given.
+fn ink_pipeline(
+    device: &wgpu::Device,
+    finish: Option<&str>,
+    output: Format,
+) -> wgpu::RenderPipeline {
+    let mut source = include_str!("ink.wgsl").to_owned();
+    if let Some(finish) = finish {
+        let start = source.find("// FINISH").expect("ink.wgsl marks it");
+        let end = source.find("// END OF FINISH").expect("ink.wgsl marks it");
+        source.replace_range(start..end, finish);
+    }
+    let ink_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("ink"),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("ink"),
+        layout: None,
+        vertex: wgpu::VertexState {
+            module: &ink_shader,
+            entry_point: Some("vs_main"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: &ink_shader,
+            entry_point: Some("fs_main"),
+            compilation_options: Default::default(),
+            targets: &[Some(output.into())],
+        }),
+        multiview_mask: None,
+        cache: None,
     })
 }
 

@@ -116,6 +116,13 @@ pub struct Scene {
     pub outlines: bool,
     /// Draws each surface in a medium of its own.
     pub media: Option<Media>,
+    /// Up to three lines of up to 100 capitals along the bottom of the screen.
+    pub text: Vec<String>,
+    pub text_color: Vec3,
+    /// What is behind the text: linear RGB, and how much of it covers the picture.
+    pub text_box: Vec4,
+    /// For the game's own finish to read, as `params.tune`.
+    pub tune: [Vec4; 4],
     /// Not for scenes with media.
     pub hole: Option<Hole>,
     pub lamps: Vec<Lamp>,
@@ -139,6 +146,10 @@ impl Default for Scene {
             background: Vec3::splat(0.9),
             outlines: true,
             media: None,
+            text: Vec::new(),
+            text_color: Vec3::new(0.95, 0.9, 0.75),
+            text_box: Vec3::splat(0.008).extend(1.0),
+            tune: [Vec4::ZERO; 4],
             hole: None,
             lamps: Vec::new(),
             lamp_color: Vec3::ONE,

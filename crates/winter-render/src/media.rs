@@ -27,8 +27,6 @@ pub struct Media {
     pub sky: u8,
     /// Up to 64 words of up to 8 letters.
     pub words: Vec<String>,
-    /// Up to three lines at the bottom of the screen.
-    pub text: Vec<String>,
     /// How much colour ASCII, pixels and pencil have, from 0 to 1.
     pub color: [f32; 3],
 }
@@ -102,7 +100,7 @@ const FONT: [[u8; 7]; 64] = {
 };
 
 /// The font, then the words, then the lines, as the shader reads them.
-pub(crate) fn pack(media: &Media) -> [u32; SIZE] {
+pub(crate) fn pack(words: &[String], text: &[String]) -> [u32; SIZE] {
     let mut all = [0; SIZE];
     for (i, rows) in FONT.iter().enumerate() {
         for (y, row) in rows.iter().enumerate() {
@@ -110,12 +108,12 @@ pub(crate) fn pack(media: &Media) -> [u32; SIZE] {
         }
     }
     let code = |c: u8| u32::from(c.to_ascii_uppercase().clamp(32, 95) - 32);
-    for (i, word) in media.words.iter().take(64).enumerate() {
+    for (i, word) in words.iter().take(64).enumerate() {
         for (j, c) in word.bytes().take(8).enumerate() {
             all[128 + i * 2 + j / 4] |= (code(c) + 1) << (j % 4 * 8);
         }
     }
-    for (i, line) in media.text.iter().take(3).enumerate() {
+    for (i, line) in text.iter().take(3).enumerate() {
         for (j, c) in line.bytes().take(LINE).enumerate() {
             all[256 + i * LINE + j] = code(c);
         }

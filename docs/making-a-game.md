@@ -22,8 +22,16 @@ itself. Start by reading one that is close to what you want:
 - **`winter::app`**: the `Game` trait, input for keyboard, mouse and gamepad, and scripts.
 - **`winter::physics`**: shapes to walk on and slide along.
 
-There is no sound yet. Text on screen is `Media::text`, which is available only with media.
-Without it, use the window title.
+There is no sound yet. `Scene::text` is up to three lines along the bottom of the screen.
+
+## A look of its own
+`Settings::finish` takes WGSL with a function `finish(pixel: vec2i) -> vec3f`, which makes
+each pixel of the finished picture. It is put into `crates/winter-render/src/ink.wgsl` in
+place of the ink, so it can use what is there: `color_map` (flat tones, and in `a` the
+light before it was flattened), `normal_map`, `id_map` (`object << 8 | surface`, 0 for the sky),
+`depth_map` (near / distance), `shade`, `edge_at`, `stroke`, `smooth_noise` and
+`params.time`. Those maps are `params.supersample` times the size of the picture.
+`Scene::tune` reaches it as `params.tune`, for anything that changes during play.
 
 ## Playing without a person
 `run_script` plays a script and saves pictures, so anything can be checked without a

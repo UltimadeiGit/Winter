@@ -17,6 +17,11 @@ struct Params {
     color: vec4f,
     // Where the black hole is, how large it looks, and its depth.
     hole: vec4f,
+    // For the game's own use, in its own finish.
+    tune: array<vec4f, 4>,
+    // Of the text, and what is behind it. No box if the second has no alpha.
+    text: vec4f,
+    text_box: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -237,24 +242,27 @@ fn pencil(p: vec2i) -> vec3f {
     return mix(paper, mix(mix(sheet, lead, shade), graphite, line * (0.75 + 0.25 * grain)), clear);
 }
 
+// Lines of text along the bottom, over everything.
+fn write_over(at: vec2i, behind: vec3f) -> vec3f {
+    let size = vec2i(textureDimensions(id_map)) / params.supersample;
+    let dot_size = max(size.y / 450, 1);
+    let letter = vec2i(6, 9) * dot_size;
+    let top = size.y - i32(params.lines) * letter.y - dot_size * 4;
+    if params.lines == 0u || at.y < top - dot_size * 3 { return behind; }
+    let p = at - vec2i(dot_size * 6, top);
+    let place = vec2i(floor(vec2f(p) / vec2f(letter)));
+    if all(place >= vec2i(0)) && place.y < i32(params.lines) && place.x < 100 {
+        let code = letters[256 + place.y * 100 + place.x];
+        if lit_dot(code, (p - place * letter) / dot_size) { return params.text.rgb; }
+    }
+    return mix(behind, params.text_box.rgb, params.text_box.a);
+}
+
 fn media(at: vec2i) -> vec3f {
     let n = params.supersample;
     let size = vec2i(textureDimensions(id_map)) / n;
     let dot_size = max(size.y / 450, 1);
-    // Text goes over everything.
     let letter = vec2i(6, 9) * dot_size;
-    let top = size.y - i32(params.lines) * letter.y - dot_size * 4;
-    if params.lines > 0u && at.y >= top - dot_size * 3 {
-        let p = at - vec2i(dot_size * 6, top);
-        let place = vec2i(floor(vec2f(p) / vec2f(letter)));
-        var bright = 0.0;
-        if all(place >= vec2i(0)) && place.y < i32(params.lines) && place.x < 100 {
-            let code = letters[256 + place.y * 100 + place.x];
-            if lit_dot(code, (p - place * letter) / dot_size) { bright = 1.0; }
-        }
-        return mix(vec3f(0.008), vec3f(0.95, 0.9, 0.75), bright);
-    }
-
     let cell = at / letter;
     let middle = (cell * letter + letter / 2) * n;
     let id = id_at(middle);
@@ -291,7 +299,10 @@ fn behind_hole(p: vec2i) -> vec3f {
     if r < size * 1.05 + 1.5 { return vec3f(1.0, 0.86, 0.62); }
     let einstein = size * 1.75;
     let fade = 1.0 - smoothstep(size * 6.0, size * 12.0, r);
-    let bend = -offset * fade * einstein * einstein / (r * r);
+    // Its surroundings are not on the screen unless the hole nearly is.
+    let outside = max(-params.hole.xy, params.hole.xy - vec2f(limit));
+    let shown = 1.0 - smoothstep(0.0, size * 2.0, max(outside.x, outside.y));
+    let bend = -offset * fade * shown * einstein * einstein / (r * r);
     // Never past the edge of the picture, as nothing beyond it is known.
     let here = vec2f(p);
     let room = select(here, vec2f(limit) - here, bend > vec2f(0.0)) / max(abs(bend), vec2f(0.001));
@@ -300,16 +311,23 @@ fn behind_hole(p: vec2i) -> vec3f {
     return shade(vec2i(here + bend * pow(1.0 + pow(near, -3.0), -1.0 / 3.0)));
 }
 
-@fragment
-fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
-    if params.sky != 0u { return vec4f(media(vec2i(position.xy)), 1.0); }
+// FINISH
+// What a pixel of the finished picture looks like. A game can bring its own.
+fn finish(pixel: vec2i) -> vec3f {
     let n = params.supersample;
-    let base = vec2i(position.xy) * n;
     var sum = vec3f(0.0);
     for (var y = 0; y < n; y++) {
         for (var x = 0; x < n; x++) {
-            sum += behind_hole(base + vec2i(x, y));
+            sum += behind_hole(pixel * n + vec2i(x, y));
         }
     }
-    return vec4f(sum / f32(n * n), 1.0);
+    return sum / f32(n * n);
+}
+// END OF FINISH
+
+@fragment
+fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
+    let pixel = vec2i(position.xy);
+    if params.sky != 0u { return vec4f(write_over(pixel, media(pixel)), 1.0); }
+    return vec4f(write_over(pixel, finish(pixel)), 1.0);
 }
