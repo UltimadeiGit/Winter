@@ -1,0 +1,10 @@
+[package]
+name = "seasons"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+mimalloc = { version = "0.1.52", default-features = false }
+serde = { version = "1", features = ["derive"] }
+winter = { path = "../../crates/winter" }

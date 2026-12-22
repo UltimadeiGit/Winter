@@ -1,0 +1,503 @@
+// How the world of the seasons works. Tick is applied ten times a second, and
+// everything else follows from it.
+#using "seasons.gm"
+
+var ::dt:double;
+var ::year:double;      // In years. 0 is the first of spring where nothing lags.
+var ::seconds:double;    // Of a year, in seconds.
+
+// All the water there is, is in the ground, in the sky or in the mirror.
+var ::sky:double;
+var ::mirror:double;
+var ::level:double;     // How high the mirror stands.
+
+// Sums over all plots.
+var ::plots:double;
+var ::cold:double;
+var ::warm:double;
+var ::below:double;
+var ::depth:double;
+
+rule Begin(var long:double) {
+    modify {
+        ---
+        eval {
+            ::dt = 0.1;
+            ::year = 0.03;
+            ::seconds = long;
+            ::sky = 0.0;
+            ::mirror = 0.0;
+            ::level = -6.0;
+        }
+        exec([Climate] ;> [Warm]);
+    }
+}
+
+rule Tick {
+    modify {
+        ---
+        eval { ::year = ::year + ::dt / ::seconds; }
+        exec(
+            [Climate] ;> [Shine] ;> [ShineNear] ;> [ShineFar] ;> [Shade] ;> [ShadeNear] ;>
+            [Warm] ;> [Spread] ;>
+            Weather ;> [Rain] ;> [Reckon] ;> Settle ;>
+            [Tire] ;> [Tread] ;> [Tear] ;> [Crack] ;> [Widen] ;> [Heal] ;> [Loosen] ;>
+            [Gather] ;> [Meet] ;> [Fade] ;> [Part] ;>
+            [Wait] ;> [Rot] ;> [Wake] ;> [Drink] ;> [Swell] ;> [SwellBulb] ;> [Fork] ;> [Lengthen] ;> [Bloom] ;>
+            [Weigh] ;> [Pull] ;> [Rise] ;> [LiftOff] ;> [Land] ;> [Mend] ;> [Wither]
+        );
+    }
+}
+
+/////////////// The year
+
+// How much of a season there is: all of it at its height, none half a year away.
+function season(var phase:double, var height:double) : double {
+    def var c:double = Math::cos((phase - height) * 6.283185307);
+    return (c > 0.0 ? c : 0.0);
+}
+
+// Also sets the light to what comes from the sun.
+rule Climate {
+    p:Plot;
+    modify {
+        eval {
+            p.spring = season(::year - p.lag, 0.125);
+            p.summer = season(::year - p.lag, 0.375);
+            p.autumn = season(::year - p.lag, 0.625);
+            p.winter = season(::year - p.lag, 0.875);
+            p.light = 0.12 + p.spring * 0.5 + p.summer * 0.7 + p.autumn * 0.25;
+        }
+    }
+}
+
+/////////////// Light and heat
+
+rule Shine { l:Lamp -:On-> p:Plot; modify { eval { p.light = p.light + 1.0 * l.glow; } } }
+// Light goes wherever the ground is whole, and also through folds.
+rule ShineNear { l:Lamp -:On-> p:Plot; p <-:Open-> q:Plot; modify { eval { q.light = q.light + 0.6 * l.glow; } } }
+rule ShineFar {
+    l:Lamp -:On-> p:Plot; p <-:Open-> q:Plot; q <-:Open-> r:Plot;
+    negative { p <-:Open-> r; }
+    modify { eval { r.light = r.light + 0.15 * l.glow; } }
+}
+
+// Whatever floats keeps the light from what is below.
+rule Shade {
+    t:Plant -:Tether-> p:Plot;
+    modify { eval { p.light = p.light * 0.35; } }
+}
+rule ShadeNear {
+    t:Plant -:Tether-> p:Plot; p <-:Seam-> q:Plot;
+    if { t.parts > 12; }
+    modify { eval { q.light = q.light * 0.7; } }
+}
+
+rule Warm {
+    p:Plot;
+    modify {
+        eval { p.heat = p.heat + (p.light * 0.7 + p.summer * 0.6 - p.winter * 0.5 - p.heat) * 0.06; }
+    }
+}
+
+// Heat and water even out, across folds too.
+rule Spread {
+    a:Plot -:Open-> b:Plot;
+    modify {
+        eval {
+            def var heat:double = (a.heat - b.heat) * 0.02;
+            def var water:double = (a.water - b.water) * 0.012;
+            a.heat = a.heat - heat; b.heat = b.heat + heat;
+            a.water = a.water - water; b.water = b.water + water;
+        }
+    }
+}
+
+/////////////// Water
+
+rule Weather {
+    modify {
+        ---
+        eval { ::plots = 0.0; ::cold = 0.0; ::warm = 0.0; }
+        exec(
+            [Dry] ;>
+            { ::cold = ::cold / ::plots } ;> { ::warm = ::warm / ::plots } ;>
+            Condense
+        );
+    }
+}
+
+// Water leaves the ground for the sky.
+rule Dry {
+    p:Plot;
+    modify {
+        ---
+        eval {
+            def var lost:double = p.water * (Math::max(p.heat, 0.0) * 0.0014 + p.autumn * 0.0022 + p.winter * 0.0013);
+            p.water = p.water - lost;
+            ::sky = ::sky + lost;
+            ::plots = ::plots + 1.0;
+            ::cold = ::cold + p.winter;
+            ::warm = ::warm + p.spring;
+        }
+    }
+}
+
+// Winter brings the sky down as the mirror, and spring lifts it again.
+rule Condense {
+    modify {
+        ---
+        eval {
+            def var falls:double = ::sky * ::cold * 0.012;
+            def var rises:double = ::mirror * (::warm * 0.014 + (::cold < 0.05 ? 0.01 : 0.0));
+            ::sky = ::sky - falls + rises;
+            ::mirror = ::mirror + falls - rises;
+        }
+    }
+}
+
+rule Rain {
+    p:Plot;
+    if { p.water < 1.2; }
+    modify {
+        ---
+        eval {
+            def var falls:double = ::sky / ::plots * p.spring * 0.03;
+            p.water = p.water + falls;
+            ::sky = ::sky - falls;
+        }
+    }
+}
+
+// How much the mirror would hold as high as it stands now.
+rule Reckon {
+    p:Plot;
+    if { p.base - p.sink < ::level; }
+    modify {
+        ---
+        eval {
+            ::below = ::below + 1.0;
+            ::depth = ::depth + ::level - p.base + p.sink;
+        }
+    }
+}
+rule Settle {
+    modify {
+        ---
+        eval {
+            // What it really holds is a little more or less, so it rises or falls.
+            def var off:double = (::mirror * 1.3 - ::depth) / (::below + 12.0);
+            ::level = ::level + Math::max(-0.05, Math::min(0.05, off));
+            ::level = Math::max(::level, -6.0);
+            ::below = 0.0;
+            ::depth = 0.0;
+        }
+    }
+}
+
+/////////////// Chasms
+
+// Dry ground shrinks, and pulls at its seams. Roots hold it.
+rule Tire {
+    a:Plot -s:Joined-> b:Plot;
+    modify {
+        eval {
+            def var pull:double = (a.autumn + b.autumn) * 0.5 * (1.3 - (a.water + b.water) * 0.5) + (a.heat + b.heat) * 0.05 - 0.25;
+            // Next to a rift the ground has already given way.
+            s.strain = Math::max(s.strain + (pull > 0.0 ? pull * 0.0042 / (1.0 + (a.rifts + b.rifts) * 2.0) : pull * 0.02), 0.0);
+        }
+    }
+}
+
+rule Tread {
+    :Walker -:Stands-> a:Plot; a <-s:Joined-> :Plot;
+    modify { eval { s.strain = s.strain + a.autumn * 0.03; } }
+}
+
+// The end of a crack pulls hardest at the seams that meet it.
+rule Tear {
+    a:Plot <-r:Rift-> b:Plot;
+    a <-s:Joined-> c:Plot;
+    b <-:Joined-> c;
+    if { r.gap > 0.15; }
+    modify { eval { s.strain = s.strain + a.autumn * 0.036 / (s.grain * s.grain * (1.0 + c.rifts)); } }
+}
+
+rule Crack {
+    a:Plot -s:Joined-> b:Plot;
+    if { s.strain > s.grain * (1.0 + (a.roots + b.roots) * 1.5); }
+    // The ground on either side can relax, so cracks keep their distance.
+    iterated { a <-o:Joined-> c:Plot; negative { c <-:Seam-> b; } modify { eval { o.strain = o.strain * 0.35; } } }
+    iterated { b <-o:Joined-> c:Plot; negative { c <-:Seam-> a; } modify { eval { o.strain = o.strain * 0.35; } } }
+    modify {
+        a -r:Rift<s>-> b;
+        eval { r.gap = 0.02; }
+    }
+}
+
+rule Widen {
+    a:Plot -r:Rift-> b:Plot;
+    modify {
+        eval {
+            def var wet:double = (a.water + b.water) * 0.5;
+            r.gap = Math::min(r.gap + (a.autumn + b.autumn) * 0.006 - (a.spring + b.spring) * wet * 0.012 - 0.0008, 1.0);
+        }
+    }
+}
+
+rule Heal {
+    a:Plot -r:Rift-> b:Plot;
+    if { r.gap <= 0.0; }
+    modify {
+        a -s:Joined<r>-> b;
+        eval { s.gap = 0.0; s.strain = 0.0; }
+    }
+}
+
+// Ground with little left to hold it drops, and comes back up as it heals.
+rule Loosen {
+    p:Plot;
+    modify {
+        eval {
+            def var held:int = countIncident(p, Joined);
+            p.rifts = countIncident(p, Rift);
+            p.sink = Math::max(0.0, Math::min(4.0, p.sink + (held < 1 ? 0.03 : -0.02)));
+        }
+    }
+}
+
+/////////////// Folds
+
+// Two lamps on hot ground bring the places they stand together.
+rule Gather {
+    :Lamp -:On-> a:Plot; :Lamp -:On-> b:Plot;
+    if { a.heat > 1.55 && b.heat > 1.55; }
+    if { (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z) > 150.0; }
+    negative { a <-:Fold-> :Plot; }
+    negative { b <-:Fold-> :Plot; }
+    modify { --- exec(Bring(a, b)); }
+}
+// Checked again, as an earlier match may have taken one of them.
+rule Bring(a:Plot, b:Plot) {
+    negative { a <-:Fold-> :Plot; }
+    negative { b <-:Fold-> :Plot; }
+    modify { a -f:Fold-> b; eval { f.size = 0.02; } }
+}
+rule Meet {
+    a:Plot -f:Fold-> b:Plot;
+    if { a.heat > 1.3 && b.heat > 1.3; }
+    modify { eval { f.size = f.size + (1.0 - f.size) * 0.03; } }
+}
+rule Fade {
+    a:Plot -f:Fold-> b:Plot;
+    if { a.heat <= 1.3 || b.heat <= 1.3; }
+    modify { eval { f.size = f.size - 0.01; } }
+}
+rule Part {
+    -f:Fold->;
+    if { f.size <= 0.0; }
+    modify { delete(f); }
+}
+
+/////////////// Plants
+
+rule Wait { s:Seed; modify { eval { s.age = s.age + 0.1; } } }
+rule Wake {
+    s:Seed -:On-> p:Plot;
+    if { p.water > 0.4 && p.light > 0.55 && p.heat > 0.2; }
+    negative { :Plant -:Holds-> p; }
+    modify { eval { s.wait = s.wait - 0.1; } --- exec(Sprout(s, p)); }
+}
+// Seeds that never get their chance do not last.
+rule Rot {
+    s:Seed -:On-> :Plot;
+    if { s.age > 1.1 * ::seconds; }
+    modify { delete(s); }
+}
+rule Sprout(s:Seed, p:Plot) {
+    if { s.wait <= 0.0; }
+    negative { :Plant -:Holds-> p; }
+    modify {
+        delete(s);
+        n:Plant -:Rooted-> p;
+        t:Tip -:Of-> n;
+        eval {
+            n.parts = 1;
+            p.roots = p.roots + 1;
+        }
+        ---
+        eval {
+            n.turn = random() * 6.283;
+            t.wait = 0.5;
+        }
+    }
+}
+
+// Water and light make sap, and every part uses some up.
+rule Drink {
+    n:Plant -:Holds-> p:Plot;
+    modify {
+        ---
+        eval {
+            def var drunk:double = p.water * Math::min(p.light, 1.6) * 0.006;
+            p.water = p.water - drunk * 0.25;
+            n.sap = Math::min(n.sap + drunk * 5.0 - (0.0045 + n.parts * 0.0006) * (1.0 - p.winter * 0.45), 3.0);
+            n.age = n.age + 0.1;
+            ::sky = ::sky + drunk * 0.25;
+        }
+    }
+}
+
+rule Swell {
+    t:Part;
+    if { t.size < 1.0; }
+    modify { eval { t.size = t.size + (1.0 - t.size) * 0.05; } }
+}
+// Bulbs fill in the soft air of spring, and shrivel after.
+rule SwellBulb {
+    b:Bulb -:Of-> :Plant -:Holds-> p:Plot;
+    modify {
+        eval {
+            def var full:double = p.spring * 1.1 + p.summer * 0.55 + p.water * 0.2;
+            b.swell = b.swell + (full - b.swell) * 0.03;
+        }
+    }
+}
+
+rule Fork {
+    t:Tip -:Of-> n:Plant;
+    if { t.size > 0.6 && n.sap > 0.9 && n.parts < 26 && t.depth % 3 == 1; }
+    modify {
+        s:Stem<t>;
+        s -:Bears-> l:Tip; l -:Of-> n;
+        s -:Bears-> r:Tip; r -:Of-> n;
+        eval {
+            n.sap = n.sap - 0.5;
+            n.parts = n.parts + 2;
+            l.depth = t.depth + 1; r.depth = t.depth + 1;
+        }
+        ---
+        eval {
+            l.lean = 0.45 + random() * 0.4; l.turn = random() * 6.283;
+            r.lean = 0.45 + random() * 0.4; r.turn = l.turn + 2.2 + random() * 1.6;
+        }
+    }
+}
+rule Lengthen {
+    t:Tip -:Of-> n:Plant;
+    if { t.size > 0.7 && n.sap > 0.7 && n.parts < 26 && t.depth % 3 != 1 && t.depth < 6; }
+    modify {
+        s:Stem<t>;
+        s -:Bears-> l:Tip; l -:Of-> n;
+        eval {
+            n.sap = n.sap - 0.25;
+            n.parts = n.parts + 1;
+            l.depth = t.depth + 1;
+        }
+        ---
+        eval {
+            l.lean = random() * 0.35; l.turn = random() * 6.283;
+        }
+    }
+}
+rule Bloom {
+    t:Tip -:Of-> n:Plant -:Holds-> p:Plot;
+    if { t.depth >= 3 && t.size > 0.5 && p.spring > 0.25 && n.sap > 0.5; }
+    modify { b:Bulb<t>; eval { b.swell = 0.05; } }
+}
+
+/////////////// Floating
+
+rule Weigh { n:Plant; modify { eval { n.lift = -0.9 - n.parts * 0.05; } } }
+rule Pull { b:Bulb -:Of-> n:Plant; modify { eval { n.lift = n.lift + b.swell * 0.75; } } }
+
+rule Rise {
+    n:Plant -:Tether-> p:Plot;
+    modify {
+        eval {
+            // Rests where the pull of its bulbs and its weight are even.
+            def var rest:double = n.lift > 0.0 ? Math::min(1.5 + n.lift * 2.2, 9.0) : 0.0;
+            n.speed = n.speed * 0.9 + (rest - n.height) * 0.004;
+            n.height = Math::max(n.height + n.speed, 0.0);
+        }
+    }
+}
+rule LiftOff {
+    n:Plant -r:Rooted-> p:Plot;
+    if { n.lift > 0.35; }
+    modify {
+        n -:Tether<r>-> p;
+        eval { p.roots = p.roots - 1; n.speed = 0.02; }
+    }
+}
+rule Land {
+    n:Plant -t:Tether-> p:Plot;
+    if { n.lift <= 0.0 && n.height < 0.05; }
+    modify {
+        n -:Rooted<t>-> p;
+        eval { p.roots = p.roots + 1; n.height = 0.0; n.speed = 0.0; }
+    }
+}
+// What comes down on broken ground knits it together again.
+rule Mend {
+    n:Plant -:Rooted-> p:Plot; p <-r:Rift-> q:Plot;
+    if { r.gap > 0.0 && n.parts > 8; }
+    modify { eval { r.gap = r.gap - 0.02; } }
+}
+
+// A plant without sap falls apart, and leaves seeds if it ever bloomed.
+rule Wither {
+    n:Plant -h:Holds-> p:Plot;
+    if { n.sap <= 0.0; }
+    iterated { b:Part -:Of-> n; modify { delete(b); } }
+    optional {
+        p <-:Seam-> q:Plot;
+        negative { :Seed -:On-> q; }
+        negative { :Plant -:Holds-> q; }
+        modify { :Seed -:On-> q; }
+    }
+    optional {
+        negative { :Seed -:On-> p; }
+        modify { :Seed -:On-> p; }
+    }
+    modify {
+        delete(n);
+        eval { p.roots = p.roots - (typeof(h) == Rooted ? 1 : 0); }
+    }
+}
+
+/////////////// The player
+
+rule Stand(w:Walker, p:Plot) {
+    optional { w -s:Stands-> :Plot; modify { delete(s); } }
+    modify { w -:Stands-> p; }
+}
+rule TakeLamp(w:Walker, l:Lamp) {
+    l -o:On-> :Plot;
+    negative { w -:Carries-> :Lamp; }
+    modify { delete(o); w -:Carries-> l; }
+}
+rule PutLamp(w:Walker, p:Plot) {
+    w -c:Carries-> l:Lamp;
+    negative { :Lamp -:On-> p; }
+    modify { delete(c); l -:On-> p; }
+}
+rule TakeSeed(w:Walker, s:Seed) {
+    s -o:On-> :Plot;
+    modify { delete(o); w -:Carries-> s; }
+}
+rule PlantSeed(w:Walker, p:Plot) {
+    w -c:Carries-> s:Seed;
+    negative { :Seed -:On-> p; }
+    negative { :Plant -:Holds-> p; }
+    modify { delete(c); s -:On-> p; eval { s.wait = 1.0; } }
+}
+// Picks a bulb's worth of seed from a plant in reach.
+rule Pick(w:Walker, n:Plant) {
+    b:Bulb -:Of-> n;
+    if { b.swell > 0.5; }
+    modify {
+        delete(b); w -:Carries-> :Seed;
+        eval { n.parts = n.parts - 1; }
+    }
+}

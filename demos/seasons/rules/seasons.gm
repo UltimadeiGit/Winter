@@ -1,0 +1,87 @@
+// What the world of the seasons is made of.
+//
+// Everything that can change is in here: the ground, the light, the plants, the
+// water, and the player's place among them.
+
+// A piece of ground about two metres across.
+node class Plot {
+    // Premade.
+    x:double; z:double; base:double;
+    // How far this place is behind the year: it reaches some shores first.
+    lag:double;
+
+    // How much of each season there is here now. Two overlap at any time.
+    spring:double; summer:double; autumn:double; winter:double;
+
+    light:double;
+    heat:double;
+    water:double = 0.6;
+    // How far it has dropped, having come loose from everything around it.
+    sink:double;
+    // How many of the seams around it have broken.
+    rifts:int;
+    // How many plants hold it together.
+    roots:int;
+}
+
+// Ground that touches. Turns into a rift when it breaks, and back when it heals.
+abstract edge class Seam {
+    grain:double = 1.0; // How much strain it bears. Premade.
+    strain:double;
+    gap:double;
+}
+
+// Whatever heat, water and light pass along.
+abstract edge class Open;
+
+edge class Joined extends Seam, Open;
+edge class Rift extends Seam;
+
+// Two places that summer has brought together.
+edge class Fold extends Open {
+    size:double;
+}
+
+node class Lamp {
+    glow:double = 1.0;
+}
+node class Seed {
+    wait:double = 2.0;
+    age:double;
+}
+// Where a lamp or a seed is.
+edge class On;
+
+node class Plant {
+    sap:double = 1.0;
+    parts:int;
+    lift:double;
+    height:double;
+    speed:double;
+    age:double;
+    turn:double; // Which way it faces.
+}
+abstract edge class Holds;
+edge class Rooted extends Holds;
+edge class Tether extends Holds;
+
+// A plant's body is a tree of parts, each at an angle to the one that bears it.
+abstract node class Part {
+    size:double;
+    lean:double;
+    turn:double;
+    depth:int;
+}
+node class Stem extends Part;
+node class Tip extends Part {
+    wait:double = 1.0;
+}
+node class Bulb extends Part {
+    swell:double;
+}
+edge class Bears;
+edge class Of;
+
+node class Walker;
+edge class Stands;
+edge class Carries;

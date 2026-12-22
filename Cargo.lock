@@ -1770,6 +1770,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "seasons"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "mimalloc",
+ "serde",
+ "winter",
+]
+
+[[package]]
 name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
