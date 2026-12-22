@@ -33,6 +33,10 @@ light before it was flattened), `normal_map`, `id_map` (`object << 8 | surface`,
 `params.time`. Those maps are `params.supersample` times the size of the picture.
 `Scene::tune` reaches it as `params.tune`, for anything that changes during play.
 
+`Instance::wash` makes something see-through paint. Washes are drawn after everything solid,
+in the order they are listed, and a vertex's alpha says how much it covers. They change only
+`color_map`, so what is behind them keeps its lines.
+
 ## Playing without a person
 `run_script` plays a script and saves pictures, so anything can be checked without a
 window. `crates/winter-app/src/script.rs` explains the format. There are 120 ticks a second.

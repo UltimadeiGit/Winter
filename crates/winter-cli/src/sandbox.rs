@@ -73,6 +73,7 @@ impl Sandbox {
             glow: 0.0,
             shadow: true,
             window: None,
+            wash: None,
         });
         let feet = vec3(1.2, 0.5, 3.2);
         Self {

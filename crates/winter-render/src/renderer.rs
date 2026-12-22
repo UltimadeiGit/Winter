@@ -138,10 +138,19 @@ struct Batch {
     casting: u32,
 }
 
+/// How surfaces are drawn, depending on which way triangles wind.
+struct Pipelines {
+    /// For meshes seen from outside only, then for those seen from both sides.
+    solid: [wgpu::RenderPipeline; 2],
+    wash: wgpu::RenderPipeline,
+}
+
 struct SceneBuffers {
     instances: wgpu::Buffer,
     /// One per mesh.
     batches: Vec<Batch>,
+    /// Which mesh each run of washes has, in the order they are drawn.
+    washes: Vec<(usize, Range<u32>)>,
     shadow_map: wgpu::TextureView,
     shadow_group: wgpu::BindGroup,
     /// The sphere the shadow map covers.
@@ -194,10 +203,9 @@ pub struct Renderer {
     /// Shown while there is nothing to see through a window.
     blank: wgpu::TextureView,
     shadow_pipeline: wgpu::RenderPipeline,
-    /// For meshes seen from outside only, then for those seen from both sides.
-    scene_pipelines: [wgpu::RenderPipeline; 2],
+    scene_pipelines: Pipelines,
     /// For views that are mirror images, whose triangles wind the other way.
-    mirrored_pipelines: [wgpu::RenderPipeline; 2],
+    mirrored_pipelines: Pipelines,
     ink_pipeline: wgpu::RenderPipeline,
     /// Draws what windows show, whose format can differ from the output's.
     window_ink_pipeline: wgpu::RenderPipeline,
@@ -368,13 +376,38 @@ impl Renderer {
             cache: None,
         });
 
-        let surfaces = |label, front_face, cull_mode| {
+        let surfaces = |label, front_face, cull_mode, wash: bool| {
+            let [vertex, fragment] = if wash {
+                ["vs_wash", "fs_wash"]
+            } else {
+                ["vs_main", "fs_main"]
+            };
+            // The light stays that of what is behind.
+            let over = wgpu::BlendState {
+                color: wgpu::BlendState::ALPHA_BLENDING.color,
+                alpha: wgpu::BlendComponent {
+                    src_factor: wgpu::BlendFactor::Zero,
+                    dst_factor: wgpu::BlendFactor::One,
+                    operation: wgpu::BlendOperation::Add,
+                },
+            };
+            let target = |format, blend, written| {
+                Some(wgpu::ColorTargetState {
+                    format,
+                    blend,
+                    write_mask: if written {
+                        wgpu::ColorWrites::ALL
+                    } else {
+                        wgpu::ColorWrites::empty()
+                    },
+                })
+            };
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&scene_layout),
                 vertex: wgpu::VertexState {
                     module: &scene_shader,
-                    entry_point: Some("vs_main"),
+                    entry_point: Some(vertex),
                     compilation_options: Default::default(),
                     buffers: &vertex_buffers,
                 },
@@ -386,26 +419,37 @@ impl Renderer {
                 // Depth is reversed, with no far limit, for even precision outdoors.
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH,
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(wgpu::CompareFunction::Greater),
+                    depth_write_enabled: Some(!wash),
+                    // Washes may lie right on what they cover.
+                    depth_compare: Some(if wash {
+                        wgpu::CompareFunction::GreaterEqual
+                    } else {
+                        wgpu::CompareFunction::Greater
+                    }),
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
                 multisample: Default::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &scene_shader,
-                    entry_point: Some("fs_main"),
+                    entry_point: Some(fragment),
                     compilation_options: Default::default(),
-                    targets: &[Some(COLOR.into()), Some(NORMAL.into()), Some(ID.into())],
+                    targets: &[
+                        target(COLOR, wash.then_some(over), true),
+                        target(NORMAL, None, !wash),
+                        target(ID, None, !wash),
+                    ],
                 }),
                 multiview_mask: None,
                 cache: None,
             })
         };
-        let both =
-            |label, front| [Some(wgpu::Face::Back), None].map(|cull| surfaces(label, front, cull));
-        let scene_pipelines = both("surfaces", wgpu::FrontFace::Ccw);
-        let mirrored_pipelines = both("mirrored surfaces", wgpu::FrontFace::Cw);
+        let all = |label, front| Pipelines {
+            solid: [Some(wgpu::Face::Back), None].map(|cull| surfaces(label, front, cull, false)),
+            wash: surfaces("washes", front, None, true),
+        };
+        let scene_pipelines = all("surfaces", wgpu::FrontFace::Ccw);
+        let mirrored_pipelines = all("mirrored surfaces", wgpu::FrontFace::Cw);
         let [ink_pipeline, window_ink_pipeline] =
             [output, COLOR].map(|format| ink_pipeline(device, None, format));
 
@@ -716,6 +760,7 @@ impl SceneBuffers {
         Self {
             instances: instance_buffer(gpu, 1),
             batches: Vec::new(),
+            washes: Vec::new(),
             shadow_map,
             shadow_group,
             shadowed: (Vec3::ZERO, 0.0),
@@ -756,9 +801,18 @@ impl SceneBuffers {
         self.windows.clone_from(&scene.windows);
         self.time = scene.time;
 
-        let mut sorted: Vec<&Instance> = scene.instances.iter().collect();
+        let (washes, mut sorted): (Vec<&Instance>, Vec<&Instance>) =
+            scene.instances.iter().partition(|i| i.wash.is_some());
         sorted.sort_by_key(|i| (i.mesh.0, !i.shadow));
-        let raw: Vec<RawInstance> = sorted.iter().map(|i| RawInstance::from(*i)).collect();
+        let all = sorted.iter().chain(&washes);
+        let raw: Vec<RawInstance> = all.map(|i| RawInstance::from(*i)).collect();
+        self.washes.clear();
+        let mut start = sorted.len() as u32;
+        for run in washes.chunk_by(|a, b| a.mesh == b.mesh) {
+            let end = start + run.len() as u32;
+            self.washes.push((run[0].mesh.0 as usize, start..end));
+            start = end;
+        }
         let mut start = 0;
         for (m, batch) in self.batches.iter_mut().enumerate() {
             let count = sorted[start..].partition_point(|i| i.mesh.0 as usize <= m);
@@ -805,24 +859,38 @@ impl SceneBuffers {
     }
 
     /// Without pipelines, only what casts shadows.
-    fn draw(&self, pass: &mut wgpu::RenderPass, pipelines: Option<&[wgpu::RenderPipeline; 2]>) {
+    fn draw(&self, pass: &mut wgpu::RenderPass, pipelines: Option<&Pipelines>) {
         pass.set_vertex_buffer(1, self.instances.slice(..));
         let used = self
             .batches
             .iter()
             .filter(|b| b.count > 0 && !b.instances.is_empty());
         for batch in used {
-            pass.set_vertex_buffer(0, batch.vertices.slice(..));
-            let motion = batch.motion.as_ref().unwrap_or(&self.still);
-            pass.set_vertex_buffer(2, motion.slice(..));
-            pass.set_index_buffer(batch.indices.slice(..), wgpu::IndexFormat::Uint32);
+            self.take(pass, batch);
             let mut instances = batch.instances.clone();
             match pipelines {
-                Some(pipelines) => pass.set_pipeline(&pipelines[usize::from(batch.two_sided)]),
+                Some(all) => pass.set_pipeline(&all.solid[usize::from(batch.two_sided)]),
                 None => instances.end = instances.start + batch.casting,
             }
             pass.draw_indexed(0..batch.count, 0, instances);
         }
+        let Some(pipelines) = pipelines else { return };
+        for (mesh, instances) in &self.washes {
+            let batch = &self.batches[*mesh];
+            if batch.count > 0 {
+                pass.set_pipeline(&pipelines.wash);
+                self.take(pass, batch);
+                pass.draw_indexed(0..batch.count, 0, instances.clone());
+            }
+        }
+    }
+
+    /// Makes a mesh the one that is drawn next.
+    fn take(&self, pass: &mut wgpu::RenderPass, batch: &Batch) {
+        pass.set_vertex_buffer(0, batch.vertices.slice(..));
+        let motion = batch.motion.as_ref().unwrap_or(&self.still);
+        pass.set_vertex_buffer(2, motion.slice(..));
+        pass.set_index_buffer(batch.indices.slice(..), wgpu::IndexFormat::Uint32);
     }
 }
 
@@ -976,7 +1044,7 @@ impl From<&Instance> for RawInstance {
             transform: i.transform.to_cols_array_2d(),
             color: i.color.into(),
             id: i.object << 8 | u32::from(i.surface),
-            glow: i.glow,
+            glow: i.wash.unwrap_or(i.glow),
             window: i.window.map_or(0, |w| u32::from(w) + 1),
         }
     }

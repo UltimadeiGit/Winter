@@ -83,8 +83,7 @@ fn vs_shadow(in: Input) -> @builtin(position) vec4f {
     return globals.light_view_proj * mat4x4f(in.m0, in.m1, in.m2, in.m3) * vec4f(place(in), 1.0);
 }
 
-@vertex
-fn vs_main(in: Input) -> Varying {
+fn seen(in: Input) -> Varying {
     let world = mat4x4f(in.m0, in.m1, in.m2, in.m3) * vec4f(place(in), 1.0);
     // The cofactor matrix keeps normals right under non-uniform scale.
     let cofactor = mat3x3f(
@@ -135,6 +134,24 @@ fn seen_through(window: u32, pixel: vec2f, world: vec3f, distance: f32) -> vec3f
         case 1u: { return textureSampleLevel(view_1, view_sampler, uv, 0.0).rgb; }
         default: { return textureSampleLevel(view_2, view_sampler, uv, 0.0).rgb; }
     }
+}
+
+@vertex
+fn vs_main(in: Input) -> Varying { return seen(in); }
+
+// For washes, whose vertices say how much of what is behind them they cover. In
+// place of a glow they have a strength.
+@vertex
+fn vs_wash(in: Input) -> Varying {
+    var out = seen(in);
+    out.color = vec4f(in.color * in.tint.rgb, in.tint.a * in.glow);
+    return out;
+}
+
+@fragment
+fn fs_wash(in: Varying) -> @location(0) vec4f {
+    if dot(globals.clip, vec4f(in.world, 1.0)) < 0.0 { discard; }
+    return in.color;
 }
 
 @fragment
