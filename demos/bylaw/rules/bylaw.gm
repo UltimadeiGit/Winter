@@ -1,0 +1,31 @@
+// A small world, and the laws that hold in it. Both are in one graph.
+
+// A piece of the world. Its class is what is there, and laws change the class.
+abstract node class Plot {
+    x:double; z:double;
+    // The step in which a law last changed it.
+    turn:int;
+}
+node class Nothing extends Plot;
+node class Tree extends Plot;
+node class Fire extends Plot;
+node class Water extends Plot;
+node class Stone extends Plot;
+// A likeness of you, made by a law that has you in it.
+node class Someone extends Plot;
+// The edge of the picture.
+node class Frame extends Plot;
+edge class Beside;
+
+// Laws leave the plot that a body stands on as it is.
+abstract node class Body;
+node class You extends Body;
+// A law, carved. It reaches further with every step after it is set down.
+node class Block extends Body { x:double; z:double; reach:double; }
+edge class At;
+edge class Carries;
+
+// What a law shows: places 0 and 1 are before, 2 and 3 are after. The pictures
+// are numbered as the plots are above, with 5 for you.
+node class Picture { of:int; }
+edge class Shows { place:int; }

@@ -1,0 +1,66 @@
+#using "bylaw.gm"
+
+// What you can do. The laws themselves are not here: they are written while the
+// game runs, from the pictures on the blocks, and compiled together with this.
+
+rule Walk(w:You, to:Plot) {
+    w -e:At-> :Plot;
+    modify { delete(e); w -:At-> to; }
+}
+
+// Out of the picture, where no law can find you.
+rule Leave(w:You) {
+    w -e:At-> :Plot;
+    modify { delete(e); }
+}
+
+rule Lift(w:You, b:Block) {
+    b -e:At-> :Plot;
+    negative { w -:Carries-> :Block; }
+    modify { delete(e); w -:Carries-> b; }
+}
+
+rule Put(w:You, p:Nothing) {
+    w -c:Carries-> b:Block;
+    negative { :Body -:At-> p; }
+    modify {
+        delete(c);
+        b -:At-> p;
+        eval { b.x = p.x; b.z = p.z; b.reach = 0.0; }
+    }
+}
+
+rule Turn(b:Block) {
+    b -p:Shows-> :Picture;
+    b -q:Shows-> :Picture;
+    b -r:Shows-> :Picture;
+    b -s:Shows-> :Picture;
+    if { p.place == 0 && q.place == 1 && r.place == 2 && s.place == 3; }
+    modify {
+        eval { p.place = 2; q.place = 3; r.place = 0; s.place = 1; b.reach = 0.0; }
+    }
+}
+
+// Two pictures change places, on one block or between two.
+rule Swap(p:Picture, q:Picture) {
+    b:Block -s:Shows-> p;
+    c:Block -t:Shows-> q;
+    hom(b, c);
+    modify {
+        delete(s); delete(t);
+        b -n:Shows-> q;
+        c -m:Shows-> p;
+        eval { n.place = s.place; m.place = t.place; b.reach = 0.0; c.reach = 0.0; }
+    }
+}
+
+// Word of a law gets around.
+rule Sweep(var by:double) {
+    modify { --- exec([Spread(by)]); }
+}
+
+rule Spread(var by:double) {
+    b:Block -:At-> :Plot;
+    if { b.reach < 200.0; }
+    modify { eval { b.reach = b.reach + by; } }
+}
