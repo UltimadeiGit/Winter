@@ -40,10 +40,12 @@ pub struct Motion {
     pub duration: f32,
     /// Velocity at the end.
     pub arrives: [f32; 3],
-    pub _unused: f32,
+    /// Where on its surface the vertex is, across and along, for a game's own
+    /// `Settings::surface`. It stays the same as the vertex moves.
+    pub across: f32,
     /// The normal at the end.
     pub normal: [f32; 3],
-    pub _unused_too: f32,
+    pub along: f32,
 }
 
 impl Motion {
