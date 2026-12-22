@@ -1,0 +1,114 @@
+// Things, how they stand to each other, and what can happen to them.
+
+// What a thing's `never` names does not happen to it. That is all that pulling a
+// thread does.
+abstract node class Thing { never:string; }
+
+abstract node class Living extends Thing;
+abstract node class Person extends Living;
+node class Sleeper extends Person;      // in an armchair, with a cigarette
+node class Walker extends Person;
+node class Player extends Person;       // at a piano, and never looks up
+node class Guest extends Person;        // waits for the lift
+node class Guard extends Living;
+node class Killer extends Living;
+node class Mover extends Living;
+node class Cat extends Living;
+node class Dog extends Living;
+
+node class Phone extends Thing;
+node class Vase extends Thing;
+node class Hydrant extends Thing;
+node class Wire extends Thing;
+node class Lamp extends Thing;
+node class Chair extends Thing;
+node class Hat extends Thing;
+node class Umbrella extends Thing;
+node class Taxi extends Thing;
+node class Rope extends Thing;
+node class Heavy extends Thing;         // hangs, and hurts when it does not
+node class Hole extends Thing;
+node class Bottle extends Thing;
+node class Lift extends Thing;
+
+// For the last page. A page is one of the others, and `dead` is how it now ends.
+node class Page extends Thing { pulled:boolean; card:boolean; dead:boolean; }
+node class Stranger extends Living;
+node class Detective extends Person;
+
+edge class Heard;       // by whom a noise there is heard
+edge class On;          // what stands on what
+edge class Over;        // what lands, or spills, on what
+edge class Covets;      // what an animal goes for
+edge class Crosses;     // what is in somebody's way
+edge class Feeds;       // from a wire to its lamp
+edge class Lights;      // from a lamp to who sees by it
+edge class Bears;       // what hangs from a rope
+edge class Holds;
+edge class Beside;
+edge class In;
+
+// What happens is a node too, so that it can be the cause of something else.
+abstract node class Event { at:int; }
+edge class Of;
+
+abstract node class Noise extends Event;    // wakes, startles, scares
+abstract node class Spill extends Event;    // lets water out
+abstract node class Loose extends Event;    // lets go of what hangs
+abstract node class Harm extends Event;     // ends somebody
+abstract node class Fine extends Event;     // what happens if nothing else does
+
+node class Rang extends Noise;
+node class Woke extends Event;
+node class Leapt extends Event;
+node class Fell extends Spill;
+node class Soaked extends Event;
+node class Out extends Event;
+node class Ash extends Event;
+node class Stumbled extends Harm;
+node class Tripped extends Harm;
+node class Trod extends Harm;
+node class Shocked extends Harm;
+node class Burned extends Harm;
+node class Answered extends Fine;
+
+node class Blew extends Event;
+node class Opened extends Event;
+node class Ran extends Event;
+node class Swerved extends Event;
+node class Struck extends Noise, Spill;
+node class Stopped extends Event;
+node class LetGo extends Loose;
+node class Slipped extends Loose;
+node class Swung extends Event;
+node class Dropped extends Event;
+node class Walked extends Event;
+node class Crushed extends Harm;
+node class Hit extends Harm;
+node class RunDown extends Harm;
+node class Mounted extends Harm;
+node class FellIn extends Harm;
+node class Dodged extends Fine;
+
+node class Served extends Event;
+node class Popped extends Noise;
+node class Held extends Event;
+node class Drew extends Event;
+node class Fired extends Noise;
+node class Fled extends Event;
+node class Parted extends Event;
+node class Rode extends Event;
+node class Plunged extends Harm;
+node class Stabbed extends Harm;
+node class Arrived extends Fine;
+
+node class Meddled extends Event;
+node class Printed extends Event;
+node class Asked extends Event;
+node class Saved extends Event;
+node class Left extends Event;
+node class Died extends Harm;
+node class Came extends Event;
+node class Waited extends Event;
+node class Shot extends Harm;
+node class Unknown extends Fine;
