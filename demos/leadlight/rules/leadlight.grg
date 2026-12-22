@@ -1,0 +1,468 @@
+#using "leadlight.gm"
+
+var ::tick:int;                     // 30 a second
+var ::whole:boolean;                // the last piece is in place
+var ::melts:int;
+var ::cracks:int;
+var ::falls:int;
+
+rule Tick {
+    modify {
+        ---
+        exec({ ::tick = ::tick + 1; } ;> [Cool] ;> [Dripping] ;> [Mend] ;> [Settle]
+            ;> [Race] ;> [Seep] ;> Catch* ;> Lift* ;> Dawn* ;> Crown* ;> [Fade] ;> [Late] ;> [Later]
+            ;> [Clear] ;> [Stroll]);
+    }
+}
+
+// ---- Cutting
+
+// How far a spot is to the right of a line, and how far along it.
+function off(v:Spot, var x:double, var y:double, var dx:double, var dy:double) : double {
+    return ((v.x - x) * dy - (v.y - y) * dx);
+}
+function along(v:Spot, var x:double, var y:double, var dx:double, var dy:double) : double {
+    return ((v.x - x) * dx + (v.y - y) * dy);
+}
+
+// Cuts a pane in two along a line: first the sides, then the chips. What is
+// right of the line becomes a pane of its own. Spots close to the line count as
+// on it, so no slivers are left.
+rule Crack(p:Pane, var x:double, var y:double, var dx:double, var dy:double) {
+    p -:Of-> h:Part;
+    modify {
+        q:clone<p>; q -:Of-> h;
+        ---
+        eval { q.tint = p.tint + 3; q.jewel = false; }
+        exec(CutSide(p, x, y, dx, dy)* ;> CutChip(p, q, x, y, dx, dy)*
+            ;> Pass(p, q, x, y, dx, dy)* ;> [Border(p, q)] ;> Unmix(p, q)
+            ;> Empty(p) ;> Empty(q));
+    }
+}
+
+rule CutSide(p:Pane, var x:double, var y:double, var dx:double, var dy:double) {
+    p <-:In- :Chip <-:Rim- s:Side;
+    s -:End-> u:Spot;
+    s -e:End-> v:Spot;
+    if { off(u, x, y, dx, dy) < -0.14 && off(v, x, y, dx, dy) > 0.14; }
+    modify {
+        delete(e);
+        m:Spot;
+        s -:End-> m;
+        t:clone<s>;
+        t -:End-> m;
+        t -:End-> v;
+        ---
+        eval {
+            def var a:double = off(u, x, y, dx, dy);
+            def var part:double = a / (a - off(v, x, y, dx, dy));
+            m.x = u.x + (v.x - u.x) * part;
+            m.y = u.y + (v.y - u.y) * part;
+        }
+        exec([Share(s, t)]);
+    }
+}
+
+rule Share(s:Side, t:Side) { s -:Rim-> c:Chip; modify { t -:Rim-> c; } }
+
+rule CutChip(p:Pane, q:Pane, var x:double, var y:double, var dx:double, var dy:double) {
+    p <-:In- c:Chip;
+    c <-:Rim- :Side -:End-> l:Spot;
+    c <-:Rim- :Side -:End-> r:Spot;
+    if { off(l, x, y, dx, dy) < -0.14 && off(r, x, y, dx, dy) > 0.14; }
+    c <-:Rim- :Side -:End-> a:Spot;
+    c <-:Rim- :Side -:End-> b:Spot;
+    if { Math::abs(off(a, x, y, dx, dy)) <= 0.14 && Math::abs(off(b, x, y, dx, dy)) <= 0.14; }
+    negative { c <-:Rim- z:Side; z -:End-> a; z -:End-> b; }
+    modify {
+        d:clone<c>;
+        d -:In-> q;
+        w:Hot@(heat=36);
+        w -:End-> a; w -:End-> b;
+        w -:Rim-> c; w -:Rim-> d;
+        ---
+        eval { c.size = c.size / 2.0; d.size = c.size; }
+        exec(Over(c, d, x, y, dx, dy)* ;> Middle(c) ;> Middle(d));
+    }
+}
+
+rule Over(c:Chip, d:Chip, var x:double, var y:double, var dx:double, var dy:double) {
+    c <-r:Rim- s:Side -:End-> v:Spot;
+    if { off(v, x, y, dx, dy) > 0.14; }
+    modify { delete(r); s -:Rim-> d; }
+}
+
+rule Middle(c:Chip) {
+    modify { --- eval { c.sx = 0.0; c.sy = 0.0; c.n = 0; } exec([Corner(c)]); }
+}
+
+rule Corner(c:Chip) {
+    c <-:Rim- :Side -:End-> v:Spot;
+    modify { --- eval { c.sx = c.sx + v.x; c.sy = c.sy + v.y; c.n = c.n + 1; } }
+}
+
+rule Pass(p:Pane, q:Pane, var x:double, var y:double, var dx:double, var dy:double) {
+    p <-i:In- c:Chip <-:Rim- :Side -:End-> v:Spot;
+    if { off(v, x, y, dx, dy) > 0.14; }
+    modify { delete(i); c -:In-> q; }
+}
+
+rule Border(p:Pane, q:Pane) {
+    s:Weld -:Rim-> :Chip -:In-> p;
+    s -:Rim-> :Chip -:In-> q;
+    modify { h:Hot<s>; --- eval { h.heat = 36; } }
+}
+
+// A crack undoes a mixture. Each side of it keeps one of the two colours.
+rule Unmix(p:Pane, q:Pane) {
+    if { typeof(p) <= Loose && (p.hue == 3 || p.hue == 5 || p.hue == 6); }
+    modify {
+        ---
+        eval {
+            def var low:int = p.hue == 6 ? 2 : 1;
+            q.hue = p.hue - low;
+            p.hue = low;
+        }
+    }
+}
+
+rule Empty(q:Pane) { negative { :Chip -:In-> q; } modify { delete(q); } }
+
+// ---- Cracks that run on
+
+rule Strike(p:Loose, var x:double, var y:double, var dx:double, var dy:double) {
+    modify {
+        a:Tip@(left=9); b:Tip@(left=9);
+        ---
+        eval {
+            a.x = x; a.y = y; a.dx = dx; a.dy = dy;
+            b.x = x; b.y = y; b.dx = 0.0 - dx; b.dy = 0.0 - dy;
+            ::cracks = ::cracks + 1;
+        }
+        exec(Crack(p, x, y, dx, dy) ;> [Reach(a, p)] ;> [Reach(b, p)] ;> Land(a, p) ;> Land(b, p));
+    }
+}
+
+// How far a crack has got: to the furthest spot on its line.
+rule Reach(t:Tip, p:Pane) {
+    p <-:In- :Chip <-:Rim- :Side -:End-> v:Spot;
+    if { Math::abs(off(v, t.x, t.y, t.dx, t.dy)) <= 0.145; }
+    modify { --- eval { t.far = Math::max(t.far, along(v, t.x, t.y, t.dx, t.dy)); } }
+}
+
+rule Land(t:Tip, p:Pane) {
+    p <-:In- :Chip <-:Rim- :Side -:End-> v:Spot;
+    if { t.far > 0.2 && Math::abs(off(v, t.x, t.y, t.dx, t.dy)) <= 0.145
+        && along(v, t.x, t.y, t.dx, t.dy) > t.far - 0.001; }
+    modify {
+        t -:Tops-> v;
+        ---
+        // It swerves a little at every lead.
+        eval {
+            def var bend:double = (random() - 0.5) * 0.3;
+            def var was:double = t.dx;
+            t.dx = t.dx * Math::cos(bend) - t.dy * Math::sin(bend);
+            t.dy = was * Math::sin(bend) + t.dy * Math::cos(bend);
+            t.x = v.x; t.y = v.y; t.far = 0.0; t.left = t.left - 1;
+        }
+    }
+}
+
+rule Race {
+    t:Tip;
+    modify { --- exec(Run(t) || Stop(t)); }
+}
+
+rule Stop(t:Tip) { modify { delete(t); } }
+
+// Into the next pane: that of a chip which has the spot at one corner, and whose
+// far side the line comes out of.
+rule Run(t:Tip) {
+    t -o:Tops-> e:Spot <-:End- :Side -:Rim-> c:Chip -:In-> p:Loose;
+    c <-:Rim- s:Side;
+    s -:End-> u:Spot;
+    s -:End-> v:Spot;
+    if { t.left > 0 && c.size > 0.35; }
+    if { off(u, t.x, t.y, t.dx, t.dy) <= 0.0 && off(v, t.x, t.y, t.dx, t.dy) > 0.0; }
+    if { along(u, t.x, t.y, t.dx, t.dy) + along(v, t.x, t.y, t.dx, t.dy) > 0.0; }
+    modify {
+        delete(o);
+        ---
+        exec(x:double ;> y:double ;> dx:double ;> dy:double
+            ;> { x = t.x; } ;> { y = t.y; } ;> { dx = t.dx; } ;> { dy = t.dy; }
+            ;> Crack(p, x, y, dx, dy) ;> [Reach(t, p)] ;> Land(t, p));
+    }
+}
+
+rule Cool {
+    h:Hot;
+    if { h.heat > 0; }
+    modify { --- eval { h.heat = h.heat - 1; } exec(Cold(h)); }
+}
+rule Cold(h:Hot) { if { h.heat <= 0; } modify { l:Lead<h>; } }
+
+// ---- Melting
+
+// Whether a colour has one of the three in it: 1 or 0.
+function has(var hue:int, var one:int) : int { return (hue / one % 2); }
+function mixed(var a:int, var b:int) : int {
+    return (Math::max(has(a, 1), has(b, 1)) + 2 * Math::max(has(a, 2), has(b, 2))
+        + 4 * Math::max(has(a, 4), has(b, 4)));
+}
+
+// The lead between your pane and another runs out, they become one, and so do
+// their colours. All three colours together would let no light through.
+rule Melt(w:You, a:Loose, b:Loose) {
+    if { mixed(w.hue, b.hue) != 7; }
+    modify {
+        ---
+        eval { w.hue = mixed(w.hue, b.hue); a.hue = w.hue; ::melts = ::melts + 1; }
+        exec([Loosen(a, b)] ;> [Pour(a, b)] ;> Empty(b));
+    }
+}
+
+rule Loosen(a:Pane, b:Pane) {
+    s:Lead -:Rim-> :Chip -:In-> a;
+    s -:Rim-> :Chip -:In-> b;
+    modify { d:Drip<s>; --- eval { d.left = 14; } }
+}
+
+rule Pour(a:Pane, b:Pane) { c:Chip -i:In-> b; modify { delete(i); c -:In-> a; } }
+
+rule Dripping {
+    d:Drip;
+    modify { --- eval { d.left = d.left - 1; } exec(Gone(d)); }
+}
+rule Gone(d:Drip) { if { d.left <= 0; } modify { w:Weld<d>; } }
+
+// From finished glass, which stays as it is, you only colour what you enter.
+rule Steep(w:You, b:Loose) {
+    if { mixed(w.hue, b.hue) != 7; }
+    modify { --- eval { w.hue = mixed(w.hue, b.hue); b.hue = w.hue; ::melts = ::melts + 1; } }
+}
+
+// ---- Letting a pane fall
+
+rule Drop(w:You, p:Loose) {
+    if { p.hue != 0; }
+    modify {
+        g:Gap<p>;
+        ---
+        eval {
+            g.was = g.hue; g.hue = 0; g.until = ::tick + 420;
+            w.hue = 0; ::falls = ::falls + 1;
+        }
+    }
+}
+
+// New glass is put in after a while, but never on top of you.
+rule Mend {
+    g:Gap;
+    if { g.hue == 0 && ::tick > g.until; }
+    negative { :You -:At-> :Chip -:In-> g; }
+    modify { l:Loose<g>; --- eval { l.hue = g.was; } }
+}
+rule Settle { g:Gap; if { g.hue != 0; } modify { l:Loose<g>; } }
+
+// Should every pane with some colour be gone, one of them gets it back.
+rule Renew(var c:int) {
+    p:Loose;
+    if { p.hue != c; }
+    negative { o:Loose; if { has(o.hue, c) == 1; } }
+    negative { :You -:At-> :Chip -:In-> p; }
+    modify { --- eval { p.hue = c; } }
+}
+
+// ---- Moving
+
+rule Enter(w:You, c:Chip) {
+    w -o:At-> :Chip;
+    modify { delete(o); w -:At-> c; --- exec(Dye(w)); }
+}
+
+// You are made of whatever glass you are in.
+rule Dye(w:You) {
+    w -:At-> :Chip -:In-> p:Loose;
+    if { p.hue != 0; }
+    modify { --- eval { w.hue = p.hue; } }
+}
+
+// ---- Light
+
+// The night in a shape gives way to the colour it waits for, wherever it has got
+// to. No two petals side by side can be alike.
+rule Bring(w:You, p:Pane, h:Shape) {
+    h -:Within-> t:Tier;
+    if { t.open && !h.done && (h.wants == w.hue || (h.wants == 8 && w.hue != 0)); }
+    negative { h -:Beside-> o:Shape; if { o.done && o.hue == w.hue; } }
+    modify {
+        k:Spark -:On-> p;
+        ---
+        eval {
+            k.since = ::tick; h.done = true; h.hue = w.hue; h.when = ::tick;
+            if (t.n == 5) { ::whole = true; }
+        }
+        exec([Free(p)] ;> [Start(p)] ;> n:int ;> { n = t.n + 1; } ;> (Finished(t) && Unbar(n)));
+    }
+}
+
+rule Start(p:Pane) {
+    p -:Of-> h:Shape;
+    if { typeof(p) == Dark; }
+    modify { l:Lit<p>; :Glint -:On-> l; --- eval { l.hue = h.hue; l.jewel = false; } }
+}
+
+rule Finished(t:Tier) {
+    negative { h:Shape -:Within-> t; if { !h.done; } }
+    modify { --- eval { t.done = true; } }
+}
+
+rule Unbar(var n:int) {
+    t:Tier;
+    if { t.n == n && !t.open; }
+    modify {
+        ---
+        eval { t.open = true; t.when = ::tick; }
+        exec([Unlock(n)] ;> Kindle(n)* ;> [Show(t)]);
+    }
+}
+rule Unlock(var n:int) {
+    b:Bar;
+    if { b.opens == n; }
+    modify { h:Hot<b>; --- eval { h.heat = 80; } }
+}
+rule Kindle(var n:int) {
+    :Hot -:Rim-> :Chip -:In-> p:Shut -:Of-> t:Tier;
+    if { t.n == n; }
+    modify { l:Loose<p>; k:Spark -:On-> l; --- eval { k.since = ::tick; } }
+}
+rule Show(t:Tier) { d:Dark -:Of-> :Shape -:Within-> t; modify { --- eval { d.tint = d.tint + 1; } } }
+
+// Four ways for light to spread. All start from the sparks, so they cost
+// nothing where nothing happens.
+rule Catch {
+    k:Spark -:On-> :Pane <-:In- :Chip <-:Rim- :Side -:Rim-> :Chip -:In-> q:Dark -:Of-> h:Shape;
+    if { h.done && ::tick >= k.since + 3; }
+    modify {
+        l:Lit<q>;
+        n:Spark -:On-> l;
+        ---
+        eval { n.since = ::tick; l.hue = h.hue; l.jewel = false; }
+    }
+}
+
+rule Lift {
+    k:Spark -:On-> :Pane <-:In- :Chip <-:Rim- :Side -:Rim-> :Chip -:In-> q:Murk -:By-> h:Shape;
+    if { h.done && ::tick >= k.since + 3; }
+    modify { n:Spark -:On-> q; --- eval { n.since = ::tick; } exec([Free(q)]); }
+}
+
+rule Dawn {
+    k:Spark -:On-> :Pane <-:In- :Chip <-:Rim- :Side -:Rim-> :Chip -:In-> q:Shut -:Of-> t:Tier;
+    if { t.open && ::tick >= k.since + 3; }
+    modify { l:Loose<q>; n:Spark -:On-> l; --- eval { n.since = ::tick; } }
+}
+
+rule Crown {
+    k:Spark -:On-> :Pane <-:In- :Chip <-:Rim- :Side -:Rim-> :Chip -:In-> q:Pane;
+    if { ::whole && ::tick >= k.since + 3 && typeof(q) != Crowned; }
+    modify {
+        l:Crowned<q>;
+        n:Spark -:On-> l;
+        ---
+        eval { n.since = ::tick; }
+        exec(Seldom && Glow(l));
+    }
+}
+test Seldom { if { random() < 0.12; } }
+test Often { if { random() < 0.45; } }
+rule Glow(l:Lit) { modify { :Glint -:On-> l; } }
+
+// A spark that has passed on its light leaves the pane cut finer.
+rule Fade {
+    k:Spark -:On-> p:Pane;
+    if { ::tick >= k.since + 3; }
+    modify { delete(k); --- exec(Adorn(p) || Around(p)); }
+}
+rule Around(p:Pane) {
+    p -:Of-> :Tier;
+    h:Shape;
+    if { typeof(p) == Crowned && h.number == 0; }
+    modify { --- exec(Cut(p, h)); }
+}
+
+// As the light comes through, glass is cut finer: away from the middle of its
+// shape, or along the grain, and some of it across as well.
+rule Adorn(p:Pane) {
+    p -:Of-> h:Shape;
+    if { typeof(p) == Lit; }
+    modify { --- exec(Cut(p, h)); }
+}
+rule Cut(q:Pane, h:Shape) {
+    c:Chip -:In-> q;
+    if { c.size > 0.3; }
+    modify {
+        ---
+        exec(x:double ;> y:double ;> dx:double ;> dy:double ;> ex:double
+            ;> { x = c.sx / c.n; } ;> { y = c.sy / c.n; }
+            ;> { dx = h.gx == 0.0 ? x - h.x + 0.01 : h.gx + (random() - 0.5) * 0.4; }
+            ;> { dy = h.gx == 0.0 ? y - h.y : h.gy + (random() - 0.5) * 0.4; }
+            ;> { ex = Math::sqrt(dx * dx + dy * dy); } ;> { dx = dx / ex; } ;> { dy = dy / ex; }
+            ;> { ex = 0.0 - dy; }
+            ;> Crack(q, x, y, dx, dy) ;> (Often && Crack(q, x, y, ex, dx)));
+    }
+}
+
+// What light could not get to by itself.
+rule Late {
+    q:Dark -:Of-> h:Shape;
+    if { h.done && ::tick > h.when + 70; }
+    modify { l:Lit<q>; --- eval { l.hue = h.hue; l.jewel = false; } }
+}
+rule Later {
+    q:Shut -:Of-> t:Tier;
+    if { t.open && ::tick > t.when + 120; }
+    modify { l:Loose<q>; }
+}
+
+// ---- Night
+
+// While a shape is dark, night seeps out of it into the glass around.
+rule Seep {
+    h:Shape -:Within-> t:Tier;
+    if { t.open && t.n < 4 && !h.done && h.ate < 14 && ::tick > t.when + 150; }
+    if { (::tick + h.number * 23) % 50 == 0; }
+    modify { --- exec(Leak(h) || Creep(h)); }
+}
+rule Leak(h:Shape) {
+    h <-:Of- :Dark <-:In- :Chip <-:Rim- :Side -:Rim-> :Chip -:In-> q:Loose;
+    if { random() < 0.15; }
+    negative { :You -:At-> :Chip -:In-> q; }
+    modify { m:Murk<q>; m -:By-> h; --- eval { h.ate = h.ate + 1; } }
+}
+rule Creep(h:Shape) {
+    h <-:By- :Murk <-:In- :Chip <-:Rim- :Side -:Rim-> :Chip -:In-> q:Loose;
+    if { random() < 0.3; }
+    negative { :You -:At-> :Chip -:In-> q; }
+    modify { m:Murk<q>; m -:By-> h; --- eval { h.ate = h.ate + 1; } }
+}
+// Any colour burns it out of one pane.
+rule Free(q:Pane) {
+    q -b:By-> h:Shape;
+    modify { delete(b); --- eval { h.ate = h.ate - 1; } exec(Freed(q)); }
+}
+rule Freed(q:Pane) { if { typeof(q) == Murk; } modify { l:Loose<q>; } }
+rule Clear {
+    q:Murk -:By-> h:Shape;
+    if { h.done && ::tick > h.when + 70; }
+    modify { --- exec(Free(q)); }
+}
+
+// ---- Living glass
+
+rule Stroll { g:Glint; modify { --- exec(Wander(g)); } }
+rule Wander(g:Glint) {
+    g -o:On-> :Lit <-:In- :Chip <-:Rim- :Side -:Rim-> :Chip -:In-> q:Lit;
+    if { random() < 0.12; }
+    modify { delete(o); g -:On-> q; --- eval { q.tint = q.tint + 1; } }
+}

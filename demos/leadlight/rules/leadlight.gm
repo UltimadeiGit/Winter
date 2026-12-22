@@ -1,0 +1,59 @@
+// A stained-glass window. Glass is cut into chips, each a convex polygon. Panes
+// are made of chips, and lead runs wherever two chips are not of one pane.
+//
+// Colours are what light is left with, as bits: 1 red, 2 yellow, 4 blue. So 3 is
+// orange, 5 violet, 6 green, and 0 lets everything through.
+
+node class Spot { x:double; y:double; }
+
+// Between two chips, or at the edge of the window, with a spot at each end.
+abstract node class Side;
+node class Weld extends Side;                       // glass goes on across it
+node class Lead extends Side;
+node class Hot extends Lead { heat:int; }           // so new that it lets you by
+node class Bar extends Lead { opens:int; }          // iron, until a part opens
+node class Drip extends Side { left:int; }          // lead melting away
+edge class End;                                     // from a side to its spots
+edge class Rim;                                     // from a side to its chips
+
+node class Chip {
+    sx:double; sy:double; n:int;                    // sum and number of corners
+    size:double;
+}
+edge class In;                                      // from a chip to its pane
+
+abstract node class Pane { hue:int; tint:int; jewel:boolean; }
+node class Shut extends Pane;                       // in a part not reached yet
+node class Loose extends Pane;                      // yours to change
+node class Gap extends Loose { was:int; until:int; }
+node class Dark extends Pane;                       // night, waiting for a colour
+node class Murk extends Pane;                       // glass that night has seeped into
+node class Lit extends Pane;                        // part of the picture, for good
+node class Crowned extends Lit;                      // reached by the last light of all
+
+// What a pane belongs to: a shape in the picture, or the background of a tier.
+abstract node class Part { done:boolean; when:int; }
+node class Tier extends Part { n:int; open:boolean; }
+node class Shape extends Part {
+    number:int; wants:int; hue:int;                 // 8 wants any colour
+    ate:int;                                        // how many panes its night has taken
+    x:double; y:double;
+    gx:double; gy:double;                           // its grain. None is radial.
+}
+edge class Of;
+edge class Within;
+edge class By;                                      // from a murky pane to its shape
+edge class Beside;                                  // both ways between petals
+
+node class You { hue:int; }
+edge class At;
+
+// Light that has just reached a pane, and is about to go on to its neighbours.
+node class Spark { since:int; }
+// A glint that wanders about in finished glass.
+node class Glint;
+edge class On;
+
+// The end of a crack that is still running.
+node class Tip { x:double; y:double; dx:double; dy:double; left:int; far:double; }
+edge class Tops;
