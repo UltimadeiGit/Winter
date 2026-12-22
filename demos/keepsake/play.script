@@ -1,0 +1,143 @@
+# All of Keepsake from start to finish, for `keepsake run`. 120 ticks are a second.
+
+# Take the rock out of the globe, put the pebble aside and fetch the pencil.
+1 axis move -0.928 0.371
+48 axis move 0 0
+59 tap reach
+120 axis move 0.662 0.749
+197 axis move 0 0
+208 tap act
+473 tap reach
+493 tap act
+494 axis move 0.865 0.501
+590 axis move 0 0
+592 axis move 0 1
+668 axis move 0 0
+670 axis move -1 0.029
+744 axis move 0 0
+766 tap act
+
+# Lay the pencil over the canal in the globe, and carry the globe over it here.
+787 axis move 1 0
+861 axis move 0 0
+863 axis move 0 -1
+942 axis move 0 0
+944 axis move -0.904 -0.428
+1036 axis move 0 0
+1047 tap reach
+1108 axis move -0.199 0.98
+1215 axis move 0 0
+1256 tap act
+1521 tap reach
+1612 axis move -0.6 0.8
+1613 axis move 0 0
+1614 tap act
+1675 axis move 0.909 0.418
+1767 axis move 0 0
+1769 axis move 0 1
+1848 axis move 0 0
+1860 axis move -1 0
+1978 axis move 0 0
+1980 axis move 0 1
+2098 axis move 0 0
+
+# Print the globe, go into the print, take your twin and come home by its globe.
+2130 axis move -0.514 0.857
+2181 axis move 0 0
+2183 axis move 0.115 0.993
+2240 axis move 0 0
+2242 axis move -1 0
+2244 axis move 0 0
+2246 tap act
+2307 axis move -0.152 -0.988
+2364 axis move 0 0
+2366 axis move -0.999 -0.045
+2414 axis move 0 0
+2416 tap act
+2567 axis move -0.97 -0.243
+2594 axis move 0 0
+2605 tap enter
+2816 axis move 0.949 0.316
+2823 axis move 0 0
+2826 tap act
+2887 axis move 0.894 0.447
+2902 axis move 0 0
+2905 tap enter
+
+# Two of you on two plates. Then put your twin into the globe, as a giant.
+3126 axis move 0.994 -0.11
+3185 axis move 0 0
+3187 axis move 1 0
+3189 axis move 0 0
+3191 tap act
+3222 axis move 0.011 1
+3318 axis move 0 0
+3320 axis move 0.949 0.316
+3341 axis move 0 0
+3413 axis move -0.914 -0.406
+3434 axis move 0 0
+3436 axis move 0 -1
+3532 axis move 0 0
+3534 axis move 1 0
+3536 axis move 0 0
+3538 tap act
+3569 axis move 0.113 0.994
+3617 axis move 0 0
+3619 axis move 1 0
+3702 axis move 0 0
+3704 axis move 0.132 -0.991
+3770 axis move 0 0
+3772 axis move 1 0
+3774 axis move 0 0
+3776 tap act
+3797 axis move -0.148 0.989
+3863 axis move 0 0
+3865 axis move -0.998 0.055
+3944 axis move 0 0
+3946 tap act
+3987 axis move 0.998 -0.055
+4066 axis move 0 0
+4068 axis move 0.275 -0.962
+4100 axis move 0 0
+4102 axis move 0.962 -0.275
+4134 axis move 0 0
+4136 axis move 1 0
+4138 axis move 0 0
+4140 tap act
+4171 axis move -0.071 -0.997
+4186 axis move 0 0
+4188 axis move -0.7 -0.7
+4190 axis move 0 0
+4192 tap act
+4223 tap reach
+4284 axis move 0.217 0.976
+4333 axis move 0 0
+4395 tap act
+4615 tap reach
+
+# Bring the globe to the exit and lift yourself out.
+4696 axis move -0.141 0.99
+4711 axis move 0 0
+4713 axis move 1 0
+4715 axis move 0 0
+4717 tap act
+4758 axis move 0.062 -0.998
+4775 axis move 0 0
+4777 axis move 1 -0.018
+4901 axis move 0 0
+4903 axis move 0.555 0.832
+4911 axis move 0 0
+4913 axis move 0.9 0.44
+4915 axis move 0 0
+4917 tap act
+4978 axis move -0.298 0.954
+5015 axis move 0 0
+5017 axis move 0.678 0.735
+5056 axis move 0 0
+5118 tap reach
+5218 tap act
+
+# See who is holding you, then walk about.
+8461 axis move -1 0
+8521 axis move 0 0
+8582 end

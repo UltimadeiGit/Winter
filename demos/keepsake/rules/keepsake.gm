@@ -1,0 +1,35 @@
+// Every world is a graph of its own, and all of them are kept in one more graph:
+// the shelf. A globe does not hold a world. It holds a glass, and the glass on the
+// shelf refers to the graph of a world. So two globes can show one and the same
+// world, and a world can stand inside itself.
+
+// ---- On the shelf
+
+node class Glass { n:int; inside:graph; }
+node class Here { place:graph; }        // where you are: the same graph, not a copy
+
+// ---- In a world
+
+enum Kind { TREE, ROCK, HOUSE, PENCIL, SHEEP, TWIN, GLOBE, BUSH }
+
+node class Sheet { run:int; }           // which inks this world was printed in
+
+abstract node class Body {
+    x:double; y:double; z:double; yaw:double;
+    level:int;                          // 1 is nine times as large as 0, and so on
+    run:int;                            // the inks of the world it comes from
+    picked:boolean;                     // a hand is about to close on it
+}
+node class You extends Body;
+node class Thing extends Body {
+    kind:Kind;
+    glass:int = -1;                     // for globes, the number of their glass
+    hx:double; hz:double;               // where a sheep likes to be
+}
+
+node class Plate { x:double; z:double; reach:double; level:int; down:boolean; }
+node class Gate { open:boolean; }
+node class Exit { x:double; z:double; reach:double; }
+
+edge class Holds;
+edge class Opens;
