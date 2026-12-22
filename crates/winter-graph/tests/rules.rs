@@ -79,3 +79,34 @@ fn mistakes_are_reported_and_not_fatal() {
     assert!(engine.apply(&mut graph, "Say", &[]).is_err());
     assert!(engine.apply(&mut graph, "Zero", &[]).is_ok());
 }
+
+/// Graphs inside graphs, against GrGen's own output.
+#[test]
+fn nested_graphs_mean_the_same_as_in_grgen() {
+    let program = program("nested.grg");
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    for (rule, all) in [
+        ("Begin", false),
+        ("Unset", false),
+        ("Fill", false),
+        ("InFirst", false),
+        ("Report", true),
+        ("ReportAll", true),
+        ("InVariable", false),
+        ("ReportAll", true),
+        ("Deeper", false),
+        ("Failing", false),
+        ("Total", false),
+    ] {
+        engine.output += &format!("== {rule}\n");
+        let matched = if all {
+            engine.apply_all(&mut graph, rule, &[]).unwrap() > 0
+        } else {
+            engine.apply(&mut graph, rule, &[]).unwrap().is_some()
+        };
+        assert!(matched, "{rule}");
+    }
+    let expected = include_str!("fixtures/nested.txt").replace('\r', "");
+    assert_eq!(engine.output, expected);
+}

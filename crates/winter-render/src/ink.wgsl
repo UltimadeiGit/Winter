@@ -15,6 +15,8 @@ struct Params {
     lines: u32,
     // How much colour each medium has.
     color: vec4f,
+    // Where the black hole is, how large it looks, and its depth.
+    hole: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -274,6 +276,30 @@ fn media(at: vec2i) -> vec3f {
     return sum / f32(n * n);
 }
 
+// Light passing a black hole is bent towards it, by an angle that falls off with
+// distance. What is seen at r is really at r - e * e / r, e being where something
+// exactly behind it is spread out into a ring.
+fn behind_hole(p: vec2i) -> vec3f {
+    let size = params.hole.z;
+    if size <= 0.0 { return shade(p); }
+    let offset = vec2f(p) + 0.5 - params.hole.xy;
+    let r = length(offset);
+    let limit = vec2i(textureDimensions(id_map)) - 1;
+    // Nothing happens to what is in front.
+    if r > size * 12.0 || textureLoad(depth_map, p, 0) > params.hole.w { return shade(p); }
+    if r < size { return vec3f(0.0); }
+    if r < size * 1.05 + 1.5 { return vec3f(1.0, 0.86, 0.62); }
+    let einstein = size * 1.75;
+    let fade = 1.0 - smoothstep(size * 6.0, size * 12.0, r);
+    let bend = -offset * fade * einstein * einstein / (r * r);
+    // Never past the edge of the picture, as nothing beyond it is known.
+    let here = vec2f(p);
+    let room = select(here, vec2f(limit) - here, bend > vec2f(0.0)) / max(abs(bend), vec2f(0.001));
+    let near = max(min(room.x, room.y), 0.001);
+    // Close to it, the view is squeezed rather than cut off.
+    return shade(vec2i(here + bend * pow(1.0 + pow(near, -3.0), -1.0 / 3.0)));
+}
+
 @fragment
 fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     if params.sky != 0u { return vec4f(media(vec2i(position.xy)), 1.0); }
@@ -282,7 +308,7 @@ fn fs_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     var sum = vec3f(0.0);
     for (var y = 0; y < n; y++) {
         for (var x = 0; x < n; x++) {
-            sum += shade(base + vec2i(x, y));
+            sum += behind_hole(base + vec2i(x, y));
         }
     }
     return vec4f(sum / f32(n * n), 1.0);

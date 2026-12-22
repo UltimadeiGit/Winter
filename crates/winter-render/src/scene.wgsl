@@ -1,6 +1,7 @@
 struct Globals {
     view_proj: mat4x4f,
     light_view_proj: mat4x4f,
+    // And whether the view is a mirror image: 1, or -1 if so.
     to_light: vec4f,
     // Only what is on the front of this plane is drawn.
     clip: vec4f,
@@ -35,6 +36,31 @@ struct Input {
     @location(8) tint: vec4f,
     @location(9) glow: f32,
     @location(10) window: u32,
+    // Where the vertex goes and when it left, its velocity then and how long it
+    // takes, its velocity on arrival, and its normal then.
+    @location(11) to: vec4f,
+    @location(12) leaves: vec4f,
+    @location(13) arrives: vec4f,
+    @location(14) end_normal: vec4f,
+}
+
+// The same as Motion::at in mesh.rs.
+fn place(in: Input) -> vec3f {
+    let duration = in.leaves.w;
+    if duration <= 0.0 { return in.position; }
+    let part = (globals.time - in.to.w) / duration;
+    let s = clamp(part, -0.5, 1.5);
+    let s2 = s * s;
+    let s3 = s2 * s;
+    return in.position * (2.0 * s3 - 3.0 * s2 + 1.0) + in.to.xyz * (3.0 * s2 - 2.0 * s3)
+        + (in.leaves.xyz * (s3 - 2.0 * s2 + s) + in.arrives.xyz * (s3 - s2)) * duration
+        + in.arrives.xyz * max(part - s, 0.0) * duration;
+}
+
+fn facing(in: Input) -> vec3f {
+    let duration = in.leaves.w;
+    if duration <= 0.0 { return in.normal; }
+    return mix(in.normal, in.end_normal.xyz, clamp((globals.time - in.to.w) / duration, 0.0, 1.0));
 }
 
 struct Varying {
@@ -54,19 +80,19 @@ struct Targets {
 
 @vertex
 fn vs_shadow(in: Input) -> @builtin(position) vec4f {
-    return globals.light_view_proj * mat4x4f(in.m0, in.m1, in.m2, in.m3) * vec4f(in.position, 1.0);
+    return globals.light_view_proj * mat4x4f(in.m0, in.m1, in.m2, in.m3) * vec4f(place(in), 1.0);
 }
 
 @vertex
 fn vs_main(in: Input) -> Varying {
-    let world = mat4x4f(in.m0, in.m1, in.m2, in.m3) * vec4f(in.position, 1.0);
+    let world = mat4x4f(in.m0, in.m1, in.m2, in.m3) * vec4f(place(in), 1.0);
     // The cofactor matrix keeps normals right under non-uniform scale.
     let cofactor = mat3x3f(
         cross(in.m1.xyz, in.m2.xyz),
         cross(in.m2.xyz, in.m0.xyz),
         cross(in.m0.xyz, in.m1.xyz),
     );
-    return Varying(globals.view_proj * world, world.xyz, cofactor * in.normal,
+    return Varying(globals.view_proj * world, world.xyz, cofactor * facing(in),
         vec4f(in.color * in.tint.rgb, max(in.glow, in.tint.a)), in.id, in.window);
 }
 
@@ -112,9 +138,11 @@ fn seen_through(window: u32, pixel: vec2f, world: vec3f, distance: f32) -> vec3f
 }
 
 @fragment
-fn fs_main(in: Varying) -> Targets {
+fn fs_main(in: Varying, @builtin(front_facing) front: bool) -> Targets {
+    // Of the flat triangle, for vertices without one of their own.
+    let flat = cross(dpdy(in.world), dpdx(in.world)) * globals.to_light.w;
     if dot(globals.clip, vec4f(in.world, 1.0)) < 0.0 { discard; }
-    let normal = normalize(in.normal);
+    let normal = normalize(select(select(-in.normal, in.normal, front), flat, dot(in.normal, in.normal) < 1e-8));
     let light = dot(normal, globals.to_light.xyz) * lit(in.world, normal);
     // Three flat tones: shadow, half-light and full light.
     let tone = select(select(0.05, 0.36, light > 0.1), 1.0, light > 0.7);

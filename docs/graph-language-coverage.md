@@ -45,6 +45,9 @@ RNGTest, CompositionTest, Sandbox). Every item here must work in Winter.
 - graph creation, named elements, seeded runs, rule execution, graph inspection
 - display settings: grouping by containment, colours, shapes, labels
 
+## Added since
+- subgraphs: the type `graph`, `copy(g)`, `copy(this)`, and `in g { … }` in sequences
+
 ## Not used by the reference grammars
 `independent`, match filters, attribute indices, packages, persistence, parallel matching.
 

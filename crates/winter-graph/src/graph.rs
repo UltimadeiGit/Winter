@@ -38,6 +38,12 @@ id!(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ObjectId(pub(crate) u32);
 
+/// A graph kept inside another, as the value of an attribute or variable. Two
+/// that are equal are the same graph, and see each other's changes. They last as
+/// long as the graph they are in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct GraphId(pub(crate) u32);
+
 pub(crate) const NONE: u32 = u32::MAX;
 
 #[derive(Clone, Copy)]
@@ -105,6 +111,31 @@ pub(crate) struct ObjectSlot {
 const SOURCE: usize = 0;
 const TARGET: usize = 1;
 
+/// The places of the nodes and edges that were added, removed or altered. Gaining
+/// or losing an edge does not alter a node.
+#[derive(Clone, Debug, Default)]
+pub struct Changed {
+    pub nodes: Vec<u32>,
+    pub edges: Vec<u32>,
+}
+
+impl NodeId {
+    /// Where the node is kept. No two living nodes share a place, and places are
+    /// used again, so this suits tables with an entry for each node.
+    pub fn place(self) -> u32 {
+        self.index
+    }
+}
+
+impl EdgeId {
+    /// As [`NodeId::place`].
+    pub fn place(self) -> u32 {
+        self.index
+    }
+}
+
+const BUSY: &str = "nothing else is at work in the graph";
+
 #[derive(Clone)]
 pub struct Graph {
     model: Arc<Model>,
@@ -113,6 +144,8 @@ pub struct Graph {
     pub(crate) node_values: Paged<Values>,
     pub(crate) edge_values: Paged<Values>,
     pub(crate) objects: Paged<ObjectSlot>,
+    /// Empty only while rules are at work inside one.
+    pub(crate) graphs: Paged<Option<Arc<Graph>>>,
     /// Elements of exactly each class.
     pub(crate) nodes_by_class: Vec<ClassList>,
     pub(crate) edges_by_class: Vec<ClassList>,
@@ -136,6 +169,7 @@ impl Graph {
             node_values: Paged::default(),
             edge_values: Paged::default(),
             objects: Paged::default(),
+            graphs: Paged::default(),
             nodes_by_class: vec![ClassList::default(); model.nodes.len()],
             edges_by_class: vec![ClassList::default(); model.edges.len()],
             free_nodes: Paged::default(),
@@ -511,6 +545,41 @@ impl Graph {
         writable(&mut self.objects.get_mut(object.0).values, slot)
     }
 
+    /// Puts a graph inside this one. Copies share memory until they are changed,
+    /// so a thousand of the same graph cost little more than one.
+    pub fn add_graph(&mut self, graph: Graph) -> GraphId {
+        self.add_shared_graph(Arc::new(graph))
+    }
+
+    pub(crate) fn add_shared_graph(&mut self, graph: Arc<Graph>) -> GraphId {
+        GraphId(self.graphs.push(Some(graph)))
+    }
+
+    pub fn graph(&self, id: GraphId) -> &Graph {
+        self.graphs.get(id.0).as_ref().expect(BUSY)
+    }
+
+    /// To change a graph inside this one. Rules applied to it directly see its
+    /// own global variables; those that enter it by `in` see the outer ones.
+    pub fn graph_mut(&mut self, id: GraphId) -> &mut Graph {
+        Arc::make_mut(self.graphs.get_mut(id.0).as_mut().expect(BUSY))
+    }
+
+    /// Works inside a graph of this one, as `in` does in the language: with this
+    /// graph's global variables and random numbers, which belong to the rules
+    /// whichever graph they are in. None if something is at work in it already.
+    pub fn within<R>(&mut self, id: GraphId, work: impl FnOnce(&mut Self) -> R) -> Option<R> {
+        let mut shared = self.graphs.get_mut(id.0).take()?;
+        let inner = Arc::make_mut(&mut shared);
+        std::mem::swap(&mut inner.globals, &mut self.globals);
+        std::mem::swap(&mut inner.random, &mut self.random);
+        let result = work(inner);
+        std::mem::swap(&mut inner.globals, &mut self.globals);
+        std::mem::swap(&mut inner.random, &mut self.random);
+        *self.graphs.get_mut(id.0) = Some(shared);
+        Some(result)
+    }
+
     /// Adds a global variable and returns its number.
     pub fn add_global(&mut self, value: Value) -> usize {
         self.globals.push(value);
@@ -523,6 +592,45 @@ impl Graph {
 
     pub fn global_mut(&mut self, number: usize) -> &mut Value {
         &mut self.globals[number]
+    }
+
+    // Telling what has changed
+
+    /// What differs from an earlier snapshot of this graph. The time it takes
+    /// depends on how much was written to since, not on the size of the graph.
+    pub fn changes_since(&self, earlier: &Self) -> Changed {
+        let sorted = |mut places: Vec<u32>| {
+            places.sort_unstable();
+            places.dedup();
+            places
+        };
+        let mut nodes: Vec<u32> = self.nodes.changed_since(&earlier.nodes).collect();
+        nodes.extend(self.node_values.changed_since(&earlier.node_values));
+        let mut edges: Vec<u32> = self.edges.changed_since(&earlier.edges).collect();
+        edges.extend(self.edge_values.changed_since(&earlier.edge_values));
+        let is_old = |place: u32, len: u32| place < len;
+        let mut changed = Changed {
+            nodes: sorted(nodes),
+            edges: sorted(edges),
+        };
+        changed.nodes.retain(|&n| {
+            !is_old(n, earlier.nodes.len()) || !crate::job::same_node(earlier, self, n)
+        });
+        changed.edges.retain(|&e| {
+            !is_old(e, earlier.edges.len()) || !crate::job::same_edge(earlier, self, e)
+        });
+        changed
+    }
+
+    /// The node at a place, if there is one.
+    pub fn node_at(&self, place: u32) -> Option<NodeId> {
+        let slot = self.nodes.get_checked(place)?;
+        slot.alive.then(|| self.node_id(place))
+    }
+
+    pub fn edge_at(&self, place: u32) -> Option<EdgeId> {
+        let slot = self.edges.get_checked(place)?;
+        slot.alive.then(|| self.edge_id(place))
     }
 
     // Internals

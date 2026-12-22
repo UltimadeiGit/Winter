@@ -1,0 +1,4 @@
+// Graphs kept inside graphs.
+node class Dot { n:int; }
+node class Box { inside:graph; n:int; }
+edge class Next;

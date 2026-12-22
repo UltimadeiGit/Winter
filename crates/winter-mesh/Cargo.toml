@@ -1,0 +1,9 @@
+[package]
+name = "winter-mesh"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+winter-graph = { version = "0.1.0", path = "../winter-graph" }
+winter-render = { version = "0.1.0", path = "../winter-render" }

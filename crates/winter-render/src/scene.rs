@@ -1,13 +1,16 @@
 //! What to draw. Scenes know nothing about the GPU.
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicU64, Ordering},
+use std::{
+    collections::VecDeque,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use glam::{Mat4, Vec3, Vec4};
 
-use crate::{Media, Mesh};
+use crate::{Media, Mesh, Patch};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MeshId(pub(crate) u32);
@@ -73,10 +76,37 @@ pub struct Lamp {
     pub reach: f32,
 }
 
+/// Bends the view of what is behind it, and is black in the middle.
+#[derive(Clone, Copy, Debug)]
+pub struct Hole {
+    pub position: Vec3,
+    /// Of the black part.
+    pub radius: f32,
+}
+
+/// A mesh, and how it came to be from earlier versions of it.
+#[derive(Clone, Debug)]
+pub(crate) struct Stored {
+    pub mesh: Arc<Mesh>,
+    /// No other version of any mesh has the same number.
+    pub version: u64,
+    /// The latest changes, oldest first.
+    pub patches: VecDeque<Step>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Step {
+    /// The version it was applied to.
+    pub from: u64,
+    pub patch: Arc<Patch>,
+}
+
+/// How many patches are kept for renderers that have fallen behind.
+const KEPT: usize = 64;
+
 #[derive(Clone, Debug)]
 pub struct Scene {
-    /// Each with a number that no other version of any mesh has.
-    pub(crate) meshes: Vec<(Arc<Mesh>, u64)>,
+    pub(crate) meshes: Vec<Stored>,
     pub instances: Vec<Instance>,
     /// Direction the light travels.
     pub light: Vec3,
@@ -86,6 +116,8 @@ pub struct Scene {
     pub outlines: bool,
     /// Draws each surface in a medium of its own.
     pub media: Option<Media>,
+    /// Not for scenes with media.
+    pub hole: Option<Hole>,
     pub lamps: Vec<Lamp>,
     /// Linear RGB.
     pub lamp_color: Vec3,
@@ -107,6 +139,7 @@ impl Default for Scene {
             background: Vec3::splat(0.9),
             outlines: true,
             media: None,
+            hole: None,
             lamps: Vec::new(),
             lamp_color: Vec3::ONE,
             windows: Vec::new(),
@@ -122,15 +155,42 @@ fn version() -> u64 {
     LAST.fetch_add(1, Ordering::Relaxed)
 }
 
+impl Stored {
+    fn new(mesh: Mesh) -> Self {
+        Self {
+            mesh: Arc::new(mesh),
+            version: version(),
+            patches: VecDeque::new(),
+        }
+    }
+}
+
 impl Scene {
     pub fn add_mesh(&mut self, mesh: Mesh) -> MeshId {
-        self.meshes.push((Arc::new(mesh), version()));
+        self.meshes.push(Stored::new(mesh));
         MeshId(self.meshes.len() as u32 - 1)
     }
 
     /// Changes the shape of everything that uses a mesh.
     pub fn set_mesh(&mut self, id: MeshId, mesh: Mesh) {
-        self.meshes[id.0 as usize] = (Arc::new(mesh), version());
+        self.meshes[id.0 as usize] = Stored::new(mesh);
+    }
+
+    pub fn mesh(&self, id: MeshId) -> &Mesh {
+        &self.meshes[id.0 as usize].mesh
+    }
+
+    /// Changes parts of a mesh, and only sends those to the GPU. Returns the
+    /// patch that would undo it.
+    pub fn patch_mesh(&mut self, id: MeshId, patch: Arc<Patch>) -> Patch {
+        let stored = &mut self.meshes[id.0 as usize];
+        let undo = Arc::make_mut(&mut stored.mesh).apply(&patch);
+        let from = std::mem::replace(&mut stored.version, version());
+        if stored.patches.len() == KEPT {
+            stored.patches.pop_front();
+        }
+        stored.patches.push_back(Step { from, patch });
+        undo
     }
 
     /// Centre and radius of a sphere holding every instance, given each mesh's
@@ -168,6 +228,8 @@ pub struct Camera {
     /// Vertical field of view in radians.
     pub fov: f32,
     pub near: f32,
+    /// Which way is up on the screen.
+    pub up: Vec3,
 }
 
 impl Camera {
@@ -177,6 +239,7 @@ impl Camera {
             target,
             fov: 50f32.to_radians(),
             near: 0.05,
+            up: Vec3::Y,
         }
     }
 }

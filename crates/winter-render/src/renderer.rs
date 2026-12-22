@@ -10,15 +10,15 @@ use std::{
 
 use bytemuck::{Pod, Zeroable, bytes_of, cast_slice};
 use glam::{
-    Mat4, Vec3, Vec4,
+    Mat4, Vec2, Vec3, Vec4,
     camera::rh::{proj::directx as proj, view},
 };
-use wgpu::{BufferUsages as Usage, TextureFormat as Format, util::DeviceExt};
+use wgpu::{BufferUsages as Usage, TextureFormat as Format};
 
 use crate::{
-    Camera, Error, Gpu, Image, Instance, Lamp, Mesh, Scene, Vertex, Window,
+    Camera, Error, Gpu, Hole, Image, Instance, Lamp, Motion, Patch, Scene, Vertex, Window,
     gpu::read_texture,
-    scene::{MAX_LAMPS, MAX_WINDOWS},
+    scene::{MAX_LAMPS, MAX_WINDOWS, Stored},
 };
 
 const COLOR: Format = Format::Rgba8UnormSrgb;
@@ -99,6 +99,9 @@ struct InkParams {
     time: f32,
     lines: u32,
     color: [f32; 4],
+    /// Where the black hole is on the screen, in samples, how large it looks
+    /// there, and its depth.
+    hole: [f32; 4],
 }
 
 #[repr(C)]
@@ -116,8 +119,11 @@ struct RawInstance {
 struct Batch {
     version: u64,
     vertices: wgpu::Buffer,
+    /// For meshes whose points move by themselves.
+    motion: Option<wgpu::Buffer>,
     indices: wgpu::Buffer,
     count: u32,
+    two_sided: bool,
     bounds: (Vec3, Vec3),
     instances: Range<u32>,
     /// How many of those, from the first, cast shadows.
@@ -137,6 +143,9 @@ struct SceneBuffers {
     background: Vec3,
     outlines: bool,
     media: Option<crate::Media>,
+    hole: Option<Hole>,
+    /// What the points of still meshes are said to do: nothing.
+    still: wgpu::Buffer,
     lamps: Vec<Lamp>,
     lamp_color: Vec3,
     windows: Vec<Window>,
@@ -173,9 +182,10 @@ pub struct Renderer {
     /// Shown while there is nothing to see through a window.
     blank: wgpu::TextureView,
     shadow_pipeline: wgpu::RenderPipeline,
-    scene_pipeline: wgpu::RenderPipeline,
+    /// For meshes seen from outside only, then for those seen from both sides.
+    scene_pipelines: [wgpu::RenderPipeline; 2],
     /// For views that are mirror images, whose triangles wind the other way.
-    mirrored_pipeline: wgpu::RenderPipeline,
+    mirrored_pipelines: [wgpu::RenderPipeline; 2],
     ink_pipeline: wgpu::RenderPipeline,
     /// Draws what windows show, whose format can differ from the output's.
     window_ink_pipeline: wgpu::RenderPipeline,
@@ -247,6 +257,13 @@ impl Renderer {
                 attributes: &wgpu::vertex_attr_array![
                     2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4,
                     6 => Float32x3, 7 => Uint32, 9 => Float32, 10 => Uint32
+                ],
+            }),
+            Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<Motion>() as u64,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &wgpu::vertex_attr_array![
+                    11 => Float32x4, 12 => Float32x4, 13 => Float32x4, 14 => Float32x4
                 ],
             }),
         ];
@@ -337,7 +354,7 @@ impl Renderer {
             cache: None,
         });
 
-        let surfaces = |label, front_face| {
+        let surfaces = |label, front_face, cull_mode| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&scene_layout),
@@ -348,7 +365,7 @@ impl Renderer {
                     buffers: &vertex_buffers,
                 },
                 primitive: wgpu::PrimitiveState {
-                    cull_mode: Some(wgpu::Face::Back),
+                    cull_mode,
                     front_face,
                     ..Default::default()
                 },
@@ -371,8 +388,10 @@ impl Renderer {
                 cache: None,
             })
         };
-        let scene_pipeline = surfaces("surfaces", wgpu::FrontFace::Ccw);
-        let mirrored_pipeline = surfaces("mirrored surfaces", wgpu::FrontFace::Cw);
+        let both =
+            |label, front| [Some(wgpu::Face::Back), None].map(|cull| surfaces(label, front, cull));
+        let scene_pipelines = both("surfaces", wgpu::FrontFace::Ccw);
+        let mirrored_pipelines = both("mirrored surfaces", wgpu::FrontFace::Cw);
         let ink = |output: Format| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("ink"),
@@ -427,8 +446,8 @@ impl Renderer {
             window_sampler,
             blank: texture(gpu, "blank", (1, 1), COLOR),
             shadow_pipeline,
-            scene_pipeline,
-            mirrored_pipeline,
+            scene_pipelines,
+            mirrored_pipelines,
             ink_pipeline,
             window_ink_pipeline,
             targets: None,
@@ -498,7 +517,7 @@ impl Renderer {
         let supersample = settings.supersample.max(1);
         let aspect = size.0 as f32 / size.1 as f32;
         let projection = proj::perspective_infinite_reverse(camera.fov, aspect, camera.near);
-        let world_to_view = view::look_at_mat4(camera.eye, camera.target, Vec3::Y);
+        let world_to_view = view::look_at_mat4(camera.eye, camera.target, camera.up);
         let windows = self.scene.windows.len().min(MAX_WINDOWS);
 
         let fits = |t: &Targets| t.output == size && t.supersample == supersample;
@@ -531,11 +550,22 @@ impl Renderer {
         let views: Vec<_> = views.take(1 + windows).collect();
         // A line covers both sides of an edge, so its radius is half its width.
         let radius = settings.line_width * 0.5 * supersample as f32 * size.1 as f32 / 1080.0;
+        let samples = Vec2::new(size.0 as f32, size.1 as f32) * supersample as f32;
+        let on_screen = |hole: Option<Hole>| {
+            let Some(hole) = hole else { return [0.0; 4] };
+            let at = projection * world_to_view * hole.position.extend(1.0);
+            if at.w < camera.near {
+                return [0.0; 4];
+            }
+            let place = (at.truncate().truncate() / at.w * Vec2::new(0.5, -0.5) + 0.5) * samples;
+            let looks = hole.radius / at.w * 0.5 * samples.y / (camera.fov * 0.5).tan();
+            [place.x, place.y, looks, at.z / at.w]
+        };
         for (i, (scene, through, clip, targets)) in views.iter().enumerate() {
             let globals = Globals {
                 view_proj: projection * world_to_view * *through,
                 light_view_proj: scene.light_view_proj,
-                to_light: scene.to_light.extend(0.0).into(),
+                to_light: scene.to_light.extend(through.determinant().signum()).into(),
                 clip: (*clip).into(),
                 size: [targets.output.0, targets.output.1].map(|n| (n * supersample) as f32),
                 time: scene.time,
@@ -579,6 +609,7 @@ impl Renderer {
                         let [ascii, pixel, pencil] = m.color;
                         [ascii, pixel, pencil, 0.0]
                     }),
+                    hole: on_screen(scene.hole),
                 }),
             );
         }
@@ -602,7 +633,7 @@ impl Renderer {
             });
             pass.set_pipeline(&self.shadow_pipeline);
             pass.set_bind_group(0, &self.globals_group, &[i as u32 * GLOBALS_STRIDE as u32]);
-            views[i].0.draw(&mut pass, true);
+            views[i].0.draw(&mut pass, None);
         }
         // Windows before the view that shows them.
         for (i, (scene, through, _, targets)) in views.iter().enumerate().rev() {
@@ -635,15 +666,15 @@ impl Renderer {
                     depth_stencil_attachment: Some(depth_attachment(&targets.depth, 0.0)),
                     ..Default::default()
                 });
-                pass.set_pipeline(if through.determinant() < 0.0 {
-                    &self.mirrored_pipeline
+                let pipelines = if through.determinant() < 0.0 {
+                    &self.mirrored_pipelines
                 } else {
-                    &self.scene_pipeline
-                });
+                    &self.scene_pipelines
+                };
                 pass.set_bind_group(0, &self.globals_group, &[i as u32 * GLOBALS_STRIDE as u32]);
                 pass.set_bind_group(1, &scene.shadow_group, &[]);
                 pass.set_bind_group(2, &shown, &[]);
-                scene.draw(&mut pass, false);
+                scene.draw(&mut pass, Some(pipelines));
             }
             let (pipeline, output) = match i {
                 0 => (&self.ink_pipeline, output),
@@ -687,6 +718,8 @@ impl SceneBuffers {
             background: Vec3::ZERO,
             outlines: true,
             media: None,
+            hole: None,
+            still: still(gpu, 1),
             lamps: Vec::new(),
             lamp_color: Vec3::ONE,
             windows: Vec::new(),
@@ -696,12 +729,17 @@ impl SceneBuffers {
 
     fn update(&mut self, gpu: &Gpu, scene: &Scene) {
         self.batches.truncate(scene.meshes.len());
-        for (i, (mesh, version)) in scene.meshes.iter().enumerate() {
-            match self.batches.get(i) {
-                Some(batch) if batch.version == *version => {}
-                Some(_) => self.batches[i] = Batch::new(gpu, mesh, *version),
-                None => self.batches.push(Batch::new(gpu, mesh, *version)),
+        for (i, stored) in scene.meshes.iter().enumerate() {
+            match self.batches.get_mut(i) {
+                Some(batch) => batch.update(gpu, stored),
+                None => self.batches.push(Batch::new(gpu, stored)),
             }
+        }
+        let still_points = scene.meshes.iter().filter(|m| m.mesh.motion.is_empty());
+        let most = still_points.map(|m| m.mesh.vertices.len()).max();
+        let needed = most.unwrap_or(0) * size_of::<Motion>();
+        if self.still.size() < needed as u64 {
+            self.still = still(gpu, needed / size_of::<Motion>() * 2);
         }
         self.lamps.clone_from(&scene.lamps);
         self.lamp_color = scene.lamp_color;
@@ -727,6 +765,7 @@ impl SceneBuffers {
         self.background = scene.background;
         self.outlines = scene.outlines;
         self.media.clone_from(&scene.media);
+        self.hole = scene.hole;
         let to_light = -scene.light.normalize();
         let (centre, radius) = scene.shadows.unwrap_or_else(|| {
             let bounds: Vec<_> = self.batches.iter().map(|b| b.bounds).collect();
@@ -751,7 +790,8 @@ impl SceneBuffers {
         }
     }
 
-    fn draw(&self, pass: &mut wgpu::RenderPass, only_casting: bool) {
+    /// Without pipelines, only what casts shadows.
+    fn draw(&self, pass: &mut wgpu::RenderPass, pipelines: Option<&[wgpu::RenderPipeline; 2]>) {
         pass.set_vertex_buffer(1, self.instances.slice(..));
         let used = self
             .batches
@@ -759,10 +799,13 @@ impl SceneBuffers {
             .filter(|b| b.count > 0 && !b.instances.is_empty());
         for batch in used {
             pass.set_vertex_buffer(0, batch.vertices.slice(..));
+            let motion = batch.motion.as_ref().unwrap_or(&self.still);
+            pass.set_vertex_buffer(2, motion.slice(..));
             pass.set_index_buffer(batch.indices.slice(..), wgpu::IndexFormat::Uint32);
             let mut instances = batch.instances.clone();
-            if only_casting {
-                instances.end = instances.start + batch.casting;
+            match pipelines {
+                Some(pipelines) => pass.set_pipeline(&pipelines[usize::from(batch.two_sided)]),
+                None => instances.end = instances.start + batch.casting,
             }
             pass.draw_indexed(0..batch.count, 0, instances);
         }
@@ -770,26 +813,30 @@ impl SceneBuffers {
 }
 
 impl Batch {
-    fn new(gpu: &Gpu, mesh: &Mesh, version: u64) -> Self {
+    fn new(gpu: &Gpu, stored: &Stored) -> Self {
+        let mesh = &*stored.mesh;
+        // One that has been patched before will probably grow.
+        let spare = if stored.patches.is_empty() { 0 } else { 2 };
         let buffer = |label, contents: &[u8], usage| {
             // Buffers cannot be empty.
-            let contents = if contents.is_empty() {
-                &[0; 64]
-            } else {
-                contents
-            };
-            gpu.device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some(label),
-                    contents,
-                    usage,
-                })
+            let size = (contents.len() + contents.len() * spare / 4).max(64) as u64;
+            let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: size.next_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT),
+                usage: usage | Usage::COPY_DST,
+                mapped_at_creation: false,
+            });
+            gpu.queue.write_buffer(&buffer, 0, contents);
+            buffer
         };
         Self {
-            version,
+            version: stored.version,
             vertices: buffer("vertices", cast_slice(&mesh.vertices), Usage::VERTEX),
+            motion: (!mesh.motion.is_empty())
+                .then(|| buffer("motion", cast_slice(&mesh.motion), Usage::VERTEX)),
             indices: buffer("indices", cast_slice(&mesh.indices), Usage::INDEX),
             count: mesh.indices.len() as u32,
+            two_sided: mesh.two_sided,
             bounds: if mesh.vertices.is_empty() {
                 (Vec3::ZERO, Vec3::ZERO)
             } else {
@@ -799,6 +846,63 @@ impl Batch {
             casting: 0,
         }
     }
+
+    /// Brings the copy on the GPU up to date, writing only what has changed if
+    /// it is known.
+    fn update(&mut self, gpu: &Gpu, stored: &Stored) {
+        if self.version == stored.version {
+            return;
+        }
+        let since = stored.patches.iter().position(|p| p.from == self.version);
+        let mesh = &stored.mesh;
+        let fits = |buffer: &wgpu::Buffer, size: usize| buffer.size() >= size as u64;
+        let has_room = fits(&self.vertices, size_of_val(&*mesh.vertices))
+            && fits(&self.indices, size_of_val(&*mesh.indices))
+            && self.motion.is_some() != mesh.motion.is_empty()
+            && (self.motion.iter()).all(|m| fits(m, size_of_val(&*mesh.motion)));
+        let Some(since) = since.filter(|_| has_room) else {
+            *self = Self::new(gpu, stored);
+            return;
+        };
+        for step in stored.patches.range(since..) {
+            self.patch(gpu, &step.patch);
+        }
+        self.version = stored.version;
+        self.count = mesh.indices.len() as u32;
+    }
+
+    fn patch(&mut self, gpu: &Gpu, patch: &Patch) {
+        for (start, vertices) in &patch.vertices {
+            let offset = u64::from(*start) * size_of::<Vertex>() as u64;
+            gpu.queue
+                .write_buffer(&self.vertices, offset, cast_slice(vertices));
+            for vertex in vertices {
+                let at = Vec3::from(vertex.position);
+                self.bounds = (self.bounds.0.min(at), self.bounds.1.max(at));
+            }
+        }
+        for (start, motion) in &patch.motion {
+            if let Some(buffer) = &self.motion {
+                let offset = u64::from(*start) * size_of::<Motion>() as u64;
+                gpu.queue.write_buffer(buffer, offset, cast_slice(motion));
+            }
+        }
+        for (start, indices) in &patch.indices {
+            let offset = u64::from(*start) * size_of::<u32>() as u64;
+            gpu.queue
+                .write_buffer(&self.indices, offset, cast_slice(indices));
+        }
+    }
+}
+
+/// Motion for this many points that do not move. New buffers hold zeros.
+fn still(gpu: &Gpu, points: usize) -> wgpu::Buffer {
+    gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("still"),
+        size: (points.max(1) * size_of::<Motion>()) as u64,
+        usage: Usage::VERTEX,
+        mapped_at_creation: false,
+    })
 }
 
 /// Lets a shader read a texture.

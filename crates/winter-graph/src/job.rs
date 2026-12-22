@@ -7,7 +7,7 @@
 
 use std::{any::Any, collections::HashMap, fmt, sync::Arc, thread};
 
-use crate::{EdgeId, Graph, NodeId, ObjectId, Value};
+use crate::{EdgeId, Graph, GraphId, NodeId, ObjectId, Value};
 
 /// A rewrite running on another thread. Dropping it lets the thread finish but
 /// throws its work away.
@@ -23,6 +23,7 @@ pub struct Moved {
     nodes: HashMap<NodeId, NodeId>,
     edges: HashMap<EdgeId, EdgeId>,
     objects: HashMap<ObjectId, ObjectId>,
+    graphs: HashMap<GraphId, GraphId>,
 }
 
 /// Something both the job and the live graph changed.
@@ -31,6 +32,8 @@ pub enum Conflict {
     Node(NodeId),
     Edge(EdgeId),
     Object(ObjectId),
+    /// A graph inside the graph.
+    Graph(GraphId),
     Global(usize),
 }
 
@@ -127,18 +130,20 @@ struct Changes {
     changed_edges: Vec<u32>,
     changed_objects: Vec<u32>,
     created_objects: Vec<u32>,
+    changed_graphs: Vec<u32>,
+    created_graphs: Vec<u32>,
     globals: Vec<usize>,
 }
 
 /// Whether an element is the same one, unaltered, in two graphs. A node's edges
 /// are not part of it.
-fn same_node(a: &Graph, b: &Graph, index: u32) -> bool {
+pub(crate) fn same_node(a: &Graph, b: &Graph, index: u32) -> bool {
     let (x, y) = (a.nodes.get(index), b.nodes.get(index));
     (x.generation, x.alive, x.class) == (y.generation, y.alive, y.class)
         && same(a.node_values.get(index), b.node_values.get(index))
 }
 
-fn same_edge(a: &Graph, b: &Graph, index: u32) -> bool {
+pub(crate) fn same_edge(a: &Graph, b: &Graph, index: u32) -> bool {
     let (x, y) = (a.edges.get(index), b.edges.get(index));
     (x.generation, x.alive, x.class, x.ends) == (y.generation, y.alive, y.class, y.ends)
         && same(a.edge_values.get(index), b.edge_values.get(index))
@@ -146,6 +151,13 @@ fn same_edge(a: &Graph, b: &Graph, index: u32) -> bool {
 
 fn same_object(a: &Graph, b: &Graph, index: u32) -> bool {
     same(&a.objects.get(index).values, &b.objects.get(index).values)
+}
+
+fn same_graph(a: &Graph, b: &Graph, index: u32) -> bool {
+    match (a.graphs.get(index), b.graphs.get(index)) {
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        _ => false,
+    }
 }
 
 fn same(a: &Option<Arc<[Value]>>, b: &Option<Arc<[Value]>>) -> bool {
@@ -212,6 +224,13 @@ impl Changes {
                 changes.changed_objects.push(index);
             }
         }
+        for index in done.graphs.changed_since(&start.graphs) {
+            if index >= start.graphs.len() {
+                changes.created_graphs.push(index);
+            } else if !same_graph(start, done, index) {
+                changes.changed_graphs.push(index);
+            }
+        }
         changes.globals = (0..done.globals.len())
             .filter(|&g| start.globals.get(g) != Some(&done.globals[g]))
             .collect();
@@ -255,6 +274,11 @@ impl Changes {
                 return Err(Conflict::Object(ObjectId(index)));
             }
         }
+        for &index in &self.changed_graphs {
+            if !same_graph(start, live, index) {
+                return Err(Conflict::Graph(GraphId(index)));
+            }
+        }
         for &global in &self.globals {
             if start.globals.get(global) != live.globals.get(global) {
                 return Err(Conflict::Global(global));
@@ -272,6 +296,14 @@ impl Changes {
         for &index in &self.created_objects {
             let object = live.add_object(done.objects.get(index).class);
             moved.objects.insert(ObjectId(index), object);
+        }
+        for &index in &self.created_graphs {
+            let shared = done.graphs.get(index).clone();
+            let graph = GraphId(live.graphs.push(shared));
+            moved.graphs.insert(GraphId(index), graph);
+        }
+        for &index in &self.changed_graphs {
+            *live.graphs.get_mut(index) = done.graphs.get(index).clone();
         }
         for &index in &self.created_nodes {
             let node = live.add_node(done.nodes.get(index).class);
@@ -385,6 +417,7 @@ impl Moved {
                 Some(self.edges.get(edge).map_or(Value::Null, |&e| e.into()))
             }
             Value::Object(object) => self.objects.get(object).map(|&o| o.into()),
+            Value::Graph(graph) => self.graphs.get(graph).map(|&g| g.into()),
             Value::Array(items) if items.iter().any(|i| self.value(start, i).is_some()) => {
                 let items = items
                     .iter()

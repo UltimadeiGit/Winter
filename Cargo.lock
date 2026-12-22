@@ -703,6 +703,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "horizon"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "winter",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2883,6 +2891,7 @@ version = "0.1.0"
 dependencies = [
  "winter-app",
  "winter-graph",
+ "winter-mesh",
  "winter-physics",
  "winter-render",
 ]
@@ -2916,6 +2925,15 @@ dependencies = [
 [[package]]
 name = "winter-graph"
 version = "0.1.0"
+
+[[package]]
+name = "winter-mesh"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "winter-graph",
+ "winter-render",
+]
 
 [[package]]
 name = "winter-physics"

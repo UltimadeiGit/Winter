@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::{EdgeId, NodeId, ObjectId, TypeId};
+use crate::{EdgeId, GraphId, NodeId, ObjectId, TypeId};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Value {
@@ -17,6 +17,7 @@ pub enum Value {
     Node(NodeId),
     Edge(EdgeId),
     Object(ObjectId),
+    Graph(GraphId),
     Array(Arc<Vec<Value>>),
     NodeType(TypeId),
     EdgeType(TypeId),
@@ -37,4 +38,4 @@ macro_rules! from {
         })*
     };
 }
-from!(bool => Boolean, i32 => Int, f64 => Double, NodeId => Node, EdgeId => Edge, ObjectId => Object);
+from!(bool => Boolean, i32 => Int, f64 => Double, NodeId => Node, EdgeId => Edge, ObjectId => Object, GraphId => Graph);

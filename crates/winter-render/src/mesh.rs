@@ -25,11 +25,99 @@ impl Vertex {
     }
 }
 
-/// Triangles wind counter-clockwise seen from outside.
+/// Where a vertex goes from its place in the mesh, for meshes whose points move
+/// by themselves. The GPU works out the points in between, along the cubic with
+/// these ends and velocities, so nothing need be sent while a point is under way.
+/// A duration of 0 means it stays put.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct Motion {
+    pub to: [f32; 3],
+    /// In the time of the scene, in seconds.
+    pub start: f32,
+    /// Velocity at the start.
+    pub leaves: [f32; 3],
+    pub duration: f32,
+    /// Velocity at the end.
+    pub arrives: [f32; 3],
+    pub _unused: f32,
+    /// The normal at the end.
+    pub normal: [f32; 3],
+    pub _unused_too: f32,
+}
+
+impl Motion {
+    /// Where a point that starts at `from` is at a time. A little before the
+    /// start and after the end it keeps to the same cubic, and after that it
+    /// goes straight on.
+    pub fn at(&self, from: Vec3, time: f32) -> Vec3 {
+        if self.duration <= 0.0 {
+            return from;
+        }
+        let part = (time - self.start) / self.duration;
+        let s = part.clamp(-0.5, 1.5);
+        let (s2, s3) = (s * s, s * s * s);
+        let (to, leaves) = (Vec3::from(self.to), Vec3::from(self.leaves));
+        let arrives = Vec3::from(self.arrives);
+        let on_path = from * (2.0 * s3 - 3.0 * s2 + 1.0)
+            + to * (3.0 * s2 - 2.0 * s3)
+            + (leaves * (s3 - 2.0 * s2 + s) + arrives * (s3 - s2)) * self.duration;
+        on_path + arrives * (part - s).max(0.0) * self.duration
+    }
+}
+
+/// Triangles wind counter-clockwise seen from outside. A vertex whose normal is
+/// zero is drawn with the normal of each flat triangle it belongs to.
 #[derive(Clone, Debug, Default)]
 pub struct Mesh {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
+    /// Empty, or one for each vertex.
+    pub motion: Vec<Motion>,
+    /// Whether its faces can be seen from behind, for sheets and shreds.
+    pub two_sided: bool,
+}
+
+/// Changes to parts of a mesh: runs of new values, each with the place it starts.
+#[derive(Clone, Debug, Default)]
+pub struct Patch {
+    pub vertices: Vec<(u32, Vec<Vertex>)>,
+    pub motion: Vec<(u32, Vec<Motion>)>,
+    pub indices: Vec<(u32, Vec<u32>)>,
+}
+
+impl Patch {
+    pub fn is_empty(&self) -> bool {
+        self.vertices.is_empty() && self.motion.is_empty() && self.indices.is_empty()
+    }
+}
+
+impl Mesh {
+    /// Changes parts of the mesh, which grows if a run goes past its end. Returns
+    /// the patch that would undo it, except that the mesh keeps its size.
+    pub fn apply(&mut self, patch: &Patch) -> Patch {
+        fn swap<T: Copy + Zeroable>(
+            all: &mut Vec<T>,
+            runs: &[(u32, Vec<T>)],
+        ) -> Vec<(u32, Vec<T>)> {
+            let undo = runs.iter().map(|(start, new)| {
+                let start = *start as usize;
+                let end = start + new.len();
+                if all.len() < end {
+                    all.resize(end, T::zeroed());
+                }
+                let old = all[start..end].to_vec();
+                all[start..end].copy_from_slice(new);
+                (start as u32, old)
+            });
+            undo.collect()
+        }
+        Patch {
+            vertices: swap(&mut self.vertices, &patch.vertices),
+            motion: swap(&mut self.motion, &patch.motion),
+            indices: swap(&mut self.indices, &patch.indices),
+        }
+    }
 }
 
 /// One ring of a lathed shape: radius, height and the normal in that plane.

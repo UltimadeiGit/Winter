@@ -6,5 +6,6 @@ edition.workspace = true
 [dependencies]
 winter-app = { version = "0.1.0", path = "../winter-app" }
 winter-graph = { version = "0.1.0", path = "../winter-graph" }
+winter-mesh = { version = "0.1.0", path = "../winter-mesh" }
 winter-physics = { version = "0.1.0", path = "../winter-physics" }
 winter-render = { version = "0.1.0", path = "../winter-render" }

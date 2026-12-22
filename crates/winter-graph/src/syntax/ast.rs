@@ -430,6 +430,11 @@ pub enum Sequence {
         container: Expr,
         body: Box<Sequence>,
     },
+    /// `in graph { s }`
+    Within {
+        graph: Expr,
+        body: Box<Sequence>,
+    },
     /// `$.(0.6 a, 0.4 b)`
     Weighted(Vec<(f64, Sequence)>),
     /// `{ ... }`

@@ -76,7 +76,25 @@ up to four times in rules that do little else, as GrGen compiles expressions to
 machine code while Winter walks a tree, at about 4 ns a step. Turning expressions
 into flat code over plain numbers is the next thing to try.
 
+## Graphs inside graphs
+An attribute or variable of type `graph` refers to a graph kept in the one it belongs
+to. As in GrGen, copying the value gives the same graph, and `copy(g)` gives a new one.
+`copy(this)` copies the current graph, and `in g { … }` works inside another. Global
+variables belong to the rules, so they are the same in all of them.
+`tests/fixtures/nested.*` holds rules for all this with GrGen's own output.
+
+From Rust, `graph.within(id, …)` does what `in` does. Snapshots, background jobs and
+merging include the graphs inside. If a job and the game both changed the same one,
+that is a conflict.
+
+`graph.changes_since(&earlier)` lists the nodes and edges that differ from a snapshot.
+
 ## Differences to know about
+- Within `in g { … }`, attributes of elements from the graph outside cannot be read.
+  Copy them to variables first.
+- Graphs cannot be compared with `==`, only with `null`.
+- GrGen refuses `if`, loops, procedures and global variables in an `eval` before `---`.
+  Winter allows them there.
 - `copy<x>` is not supported, only `clone<x>`.
 - A global that was never set is an error in GrGen. In Winter it is 0, so a rule
   file can work here and fail there.

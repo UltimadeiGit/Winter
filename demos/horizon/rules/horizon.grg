@@ -1,0 +1,314 @@
+#using "../../../crates/winter-mesh/src/mesh.gm"
+#using "horizon.gm"
+
+var ::tick:int;                     // 30 a second
+var ::begun:int;                    // when the hole woke
+ref ::slipped:array<Ground>;        // points of the land that came loose this tick
+
+// ---- The shape of space
+
+// Bends flat ground into a ball around the hole. This is a special conformal map:
+//
+//      x' = (x + b |x|² up) / (1 + 2 b (x · up) + b² |x|²)
+//
+// It turns planes into spheres and keeps every angle. With b = 0 nothing moves,
+// and the ground becomes a sphere of radius 1 / 2b. b rises with time, later the
+// further away. Also returned is the velocity, which has a formula of its own.
+procedure bent(var x:double, var y:double, var z:double, var time:double)
+        : (double, double, double, double, double, double) {
+    def var far:double = Math::sqrt(x * x + z * z);
+    def var u:double = progress(far, time);
+    def var b:double = 0.0125 * u * u * (3.0 - 2.0 * u);
+    def var faster:double = 0.0125 * 6.0 * u * (1.0 - u) / 9.0;
+    def var s:double = x * x + y * y + z * z;
+    def var d:double = 1.0 + 2.0 * b * y + b * b * s;
+    def var g:double = (2.0 * y + 2.0 * b * s) / d * faster;
+    def var up:double = (y + b * s) / d;
+    return (x / d, up, z / d, 0.0 - x / d * g, s / d * faster - up * g, 0.0 - z / d * g);
+}
+
+// How far the bend has come at a distance, from 0 to 1. It takes 9 seconds, and
+// spreads outwards at 60 metres a second.
+function progress(var far:double, var time:double) : double {
+    return (Math::max(0.0, Math::min(1.0, (time - ::begun / 30.0 - far / 60.0) / 9.0)));
+}
+
+// The pull of the hole, 40 metres up, and the way it drags space around with it.
+procedure pull(var x:double, var y:double, var z:double) : (double, double, double, double) {
+    def var h:double = y - 40.0;
+    def var r:double = Math::max(1.5, Math::sqrt(x * x + h * h + z * z));
+    def var g:double = 5200.0 / (r * r * r);
+    return (0.0 - g * (x + 0.35 * z), 0.0 - g * h, 0.0 - g * (z - 0.35 * x), r);
+}
+
+// ---- The world
+
+rule Advance {
+    w:Land;
+    modify {
+        ---
+        exec({ ::tick = ::tick + 1; } ;> in w.shape { Pass } ;> [Uproot] ;> [Drift]
+            ;> { ::slipped.clear(); });
+    }
+}
+
+// Something torn loose gets a shape of its own, whose points fall one by one.
+rule Uproot {
+    x:Prop;
+    if { !x.free && x.root in ::slipped; }
+    modify {
+        eval { x.free = true; x.shape = copy(x.shape); }
+        ---
+        exec(px:double ;> py:double ;> pz:double ;> yaw:double ;> size:double
+            ;> { px = x.px; } ;> { py = x.py; } ;> { pz = x.pz; } ;> { yaw = x.yaw; } ;> { size = x.size; }
+            ;> in x.shape { [Plant(px, py, pz, yaw, size)] });
+    }
+}
+
+rule Plant(var x:double, var y:double, var z:double, var yaw:double, var size:double) {
+    p:Ground; c:Clock;
+    modify {
+        ---
+        eval {
+            def var sin:double = Math::sin(yaw) * size;
+            def var cos:double = Math::cos(yaw) * size;
+            p.rx = x + p.x * cos + p.z * sin;
+            p.ry = y + p.y * size;
+            p.rz = z + p.z * cos - p.x * sin;
+            def var u:double; def var v:double; def var w:double;
+            (p.tx, p.ty, p.tz, u, v, w) = bent(p.rx, p.ry, p.rz, ::tick / 30.0);
+            p.x = p.tx; p.y = p.ty; p.z = p.tz;
+            p.loose = true;
+            add(Due, p, c.ticks[(::tick + 1) % 32]);
+        }
+    }
+}
+
+rule Drift { x:Prop; if { x.free; } modify { --- exec(in x.shape { Pass }); } }
+
+// ---- One mesh
+
+// One tick. All of it starts from the points that are due, however many others
+// there are.
+rule Pass {
+    t:Tick;
+    if { t.n == ::tick % 32; }
+    modify {
+        ---
+        exec(Swallow(t)* ;> [Spread(t)] ;> [Crack(t)] ;> [Dust(t)] ;> [Bend(t)] ;> [Fall(t)]
+            ;> (Breaking && [Rim]));
+    }
+}
+
+rule Wake { w:Land; modify { --- eval { ::begun = ::tick; } exec(in w.shape { [Stir] }); } }
+
+rule Stir {
+    p:Ground; c:Clock;
+    negative { p -:Due-> :Tick; }
+    if { !p.loose; }
+    modify {
+        ---
+        eval {
+            // Just before the bend arrives, or as late as a clock can say.
+            def var wait:int = (int) (Math::sqrt(p.rx * p.rx + p.rz * p.rz) / 2.0);
+            add(Due, p, c.ticks[(::tick + Math::max(1, Math::min(31, wait))) % 32]);
+        }
+    }
+}
+
+// The next stretch of a point's way as space bends. Its ends are exact, and it is
+// as long as it can be with the middle within 2 cm of the truth. The error grows
+// with the fourth power of the length, which says what length to try.
+rule Bend(t:Tick) {
+    p:Ground -d:Due-> t;
+    c:Clock;
+    if { !p.loose; }
+    modify {
+        ---
+        eval {
+            def var now:double = ::tick / 30.0;
+            def var far:double = Math::sqrt(p.rx * p.rx + p.rz * p.rz);
+            (p.x, p.y, p.z, p.vx, p.vy, p.vz) = bent(p.rx, p.ry, p.rz, now);
+            p.lasts = 0.0;
+            if (::begun > ::tick || progress(far, now) >= 1.0) {
+                rem(d);
+            } else {
+                def var h:int = p.pace;
+                def var good:boolean = false;
+                for(i:int in [1:3]) {
+                    if (!good) {
+                        def var s:double = h / 30.0;
+                        (p.tx, p.ty, p.tz, p.wx, p.wy, p.wz) = bent(p.rx, p.ry, p.rz, now + s);
+                        def var mx:double; def var my:double; def var mz:double;
+                        def var a:double; def var b:double; def var e:double;
+                        (mx, my, mz, a, b, e) = bent(p.rx, p.ry, p.rz, now + s / 2.0);
+                        a = (p.x + p.tx) / 2.0 + (p.vx - p.wx) * s / 8.0 - mx;
+                        b = (p.y + p.ty) / 2.0 + (p.vy - p.wy) * s / 8.0 - my;
+                        e = (p.z + p.tz) / 2.0 + (p.vz - p.wz) * s / 8.0 - mz;
+                        def var off:double = Math::sqrt(a * a + b * b + e * e) / 0.02;
+                        def var fit:double = 0.9 * Math::pow(Math::max(off, 0.001), -0.25);
+                        p.pace = Math::max(1, Math::min(31, (int) (h * fit)));
+                        p.lasts = s;
+                        good = off <= 1.0 || h <= 1;
+                        if (!good) { h = Math::min(h - 1, p.pace); }
+                    }
+                }
+                p.start = now;
+                redirectTarget(d, c.ticks[(::tick + h) % 32]);
+            }
+        }
+    }
+}
+
+// ---- Falling
+
+test Breaking { if { ::tick == ::begun + 420; } }
+
+rule Rim {
+    p:Ground;
+    if { p.rx * p.rx + p.rz * p.rz > 165.0 * 165.0; }
+    modify { --- exec(Loosen(p)); }
+}
+
+rule Loosen(p:Ground) {
+    c:Clock;
+    negative { p -:Due-> :Tick; }
+    if { !p.loose; }
+    modify {
+        ---
+        eval {
+            p.loose = true;
+            p.tx = p.x; p.ty = p.y; p.tz = p.z;
+            p.wx = 0.0; p.wy = 0.0; p.wz = 0.0;
+            add(Due, p, c.ticks[(::tick + 1 + random(4)) % 32]);
+            ::slipped.add(p);
+        }
+    }
+}
+
+// What has just let go pulls its neighbours after it.
+rule Spread(t:Tick) {
+    p:Ground -:Due-> t;
+    p <-:Corner- :Face -:Corner-> q:Ground;
+    if { p.loose && p.falls == 1 && !q.loose; }
+    modify { --- exec(Loosen(q)); }
+}
+
+// Faces stretched too far come apart from those around them.
+rule Crack(t:Tick) {
+    p:Ground -:Due-> t;
+    p <-:Corner- f:Face -:Corner-> q:Ground;
+    if { p.falls > 1 && apart(p, q) > 9.0; }
+    modify { --- exec(Break(f)); }
+}
+
+function apart(p:Ground, q:Ground) : double {
+    return ((p.tx - q.tx) * (p.tx - q.tx) + (p.ty - q.ty) * (p.ty - q.ty)
+        + (p.tz - q.tz) * (p.tz - q.tz));
+}
+
+// Each corner that others share becomes a point of the face's own.
+rule Break(f:Face) {
+    iterated {
+        f -c:Corner-> p:Ground -:Due-> t:Tick;
+        if { p.falls > 0 && countIncoming(p, Corner) > 1; }
+        modify {
+            delete(c);
+            f -n:Corner-> q:clone<p> -:Due-> t;
+            eval { n.at = c.at; }
+        }
+    }
+    modify { }
+}
+
+rule Dust(t:Tick) {
+    p:Ground -:Due-> t;
+    negative { p <-:Corner- :Face; }
+    modify { delete(p); }
+}
+
+// The next stretch of a point's orbit, by leapfrog. Orbits near the hole are
+// quicker, so paths there are shorter.
+rule Fall(t:Tick) {
+    p:Ground -d:Due-> t;
+    c:Clock;
+    if { p.loose; }
+    modify {
+        ---
+        eval {
+            def var a:double; def var b:double; def var e:double; def var r:double;
+            p.x = p.tx; p.y = p.ty; p.z = p.tz;
+            p.vx = p.wx; p.vy = p.wy; p.vz = p.wz;
+            (a, b, e, r) = pull(p.x, p.y, p.z);
+            def var h:int = Math::max(1, Math::min(20, (int) (0.08 * r * Math::sqrt(r) + 0.5)));
+            if (p.falls == 0) { h = 8 + random(5); }
+            def var s:double = h / 30.0;
+            def var u:double = p.vx + a * s / 2.0;
+            def var v:double = p.vy + b * s / 2.0;
+            def var w:double = p.vz + e * s / 2.0;
+            p.tx = p.x + u * s; p.ty = p.y + v * s; p.tz = p.z + w * s;
+            (a, b, e, r) = pull(p.tx, p.ty, p.tz);
+            p.wx = u + a * s / 2.0; p.wy = v + b * s / 2.0; p.wz = w + e * s / 2.0;
+            if (r < 20.0) {
+                // What is already there gets in the way, so orbits wind inwards.
+                def var keeps:double = 1.0 - Math::min(0.5, 1.3 * s);
+                p.wx = p.wx * keeps; p.wy = p.wy * keeps; p.wz = p.wz * keeps;
+            }
+            p.start = ::tick / 30.0;
+            p.lasts = s;
+            p.falls = p.falls + 1;
+            if (r < 15.0) {
+                p.glow = Math::min(1.0, (15.0 - r) / 9.0);
+                p.color = r < 9.0 ? 16756320 : 16738860;
+            }
+            if (r < 4.5) {
+                rem(d);
+                add(End, p, c.ticks[(::tick + h) % 32]);
+            } else {
+                redirectTarget(d, c.ticks[(::tick + h) % 32]);
+            }
+        }
+    }
+}
+
+rule Swallow(t:Tick) {
+    p:Ground -:End-> t;
+    iterated { p <-:Corner- f:Face; modify { delete(f); } }
+    modify { delete(p); }
+}
+
+// ---- Changing the land by hand
+
+rule Heave(p:Ground, var by:double) {
+    modify { --- exec(Lift(p, by) ;> [Around(p, by)] ;> [Beyond(p, by)]); }
+}
+
+rule Around(p:Ground, var by:double) {
+    p <-:Corner- :Face -:Corner-> q:Ground;
+    modify { --- exec(Lift(q, by * 0.7)); }
+}
+
+rule Beyond(p:Ground, var by:double) {
+    p <-:Corner- :Face -:Corner-> m:Ground <-:Corner- :Face -:Corner-> q:Ground;
+    modify { --- exec(Lift(q, by * 0.3)); }
+}
+
+// Only points at rest, so none is lifted twice.
+rule Lift(p:Ground, var by:double) {
+    c:Clock;
+    negative { p -:Due-> :Tick; }
+    if { !p.loose; }
+    modify {
+        ---
+        eval {
+            def var u:double; def var v:double; def var w:double;
+            p.ry = p.ry + by;
+            (p.tx, p.ty, p.tz, u, v, w) = bent(p.rx, p.ry, p.rz, ::tick / 30.0);
+            p.vx = (p.tx - p.x) * 6.0; p.vy = (p.ty - p.y) * 6.0; p.vz = (p.tz - p.z) * 6.0;
+            p.wx = 0.0; p.wy = 0.0; p.wz = 0.0;
+            p.start = ::tick / 30.0;
+            p.lasts = 0.4;
+            add(Due, p, c.ticks[(::tick + 12) % 32]);
+        }
+    }
+}

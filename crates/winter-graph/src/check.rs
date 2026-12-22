@@ -1464,7 +1464,11 @@ impl<'a> Body<'a> {
         match (given, wanted) {
             (
                 Type::Null,
-                ValueType::String | ValueType::Node(_) | ValueType::Edge(_) | ValueType::Object(_),
+                ValueType::String
+                | ValueType::Node(_)
+                | ValueType::Edge(_)
+                | ValueType::Object(_)
+                | ValueType::Graph,
             ) => true,
             (Is(ValueType::Node(a)), ValueType::Node(b)) => model.nodes.is_a(*a, *b),
             (Is(ValueType::Edge(a)), ValueType::Edge(b)) => model.edges.is_a(*a, *b),
@@ -1511,6 +1515,7 @@ impl<'a> Body<'a> {
                 ValueType::Node(class) => model.nodes[*class].name.clone(),
                 ValueType::Edge(class) => model.edges[*class].name.clone(),
                 ValueType::Object(class) => model.objects[*class].name.clone(),
+                ValueType::Graph => "graph".into(),
                 ValueType::Array(item) => {
                     format!("array<{}>", self.describe(&Is((**item).clone())))
                 }
@@ -1805,6 +1810,9 @@ impl<'a> Body<'a> {
             };
             return Ok((op, boolean));
         }
+        if a_type == Is(ValueType::Graph) && b_type == Is(ValueType::Graph) {
+            return Err(at.error("Winter does not support comparing graphs yet"));
+        }
         if let Binary::Equal | Binary::NotEqual = operator {
             // Two elements can be compared if either could be the other.
             let related = match (&a_type, &b_type) {
@@ -1904,6 +1912,16 @@ impl<'a> Body<'a> {
                 }
             };
             return Ok((Op::TypeOf(op.into()), class));
+        }
+        if &*name.text == "copy" {
+            let [of] = arguments else {
+                return Err(name.error("this takes 1 argument"));
+            };
+            let of = match &of.kind {
+                ExprKind::Name(this) if &*this.text == "this" => None,
+                _ => Some(self.expect(of, &ValueType::Graph)?.into()),
+            };
+            return Ok((Op::CopyGraph(of), Is(ValueType::Graph)));
         }
         let any_node = ValueType::Node(TypeId(0));
         let any_edge = ValueType::Edge(TypeId(0));
@@ -2216,6 +2234,10 @@ impl<'a> Body<'a> {
                         body: b.sequence(body)?.into(),
                     })
                 })?
+            }
+            S::Within { graph, body } => {
+                let graph = self.expect(graph, &ValueType::Graph)?;
+                Sequence::Within(graph, self.scoped(|b| b.sequence(body))?.into())
             }
             S::Weighted(choices) => {
                 let choices = choices

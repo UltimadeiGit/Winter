@@ -230,6 +230,24 @@ fn pair() -> Pair {
 }
 
 #[test]
+fn says_exactly_what_changed() {
+    let Pair {
+        mut graph, nodes, ..
+    } = pair();
+    let class = graph.node_class(nodes[0]);
+    let many: Vec<_> = (0..1000).map(|_| graph.add_node(class)).collect();
+    let before = graph.snapshot();
+    assert!(graph.changes_since(&before).nodes.is_empty());
+    graph.delete_node(many[700]);
+    let changed = graph.changes_since(&before);
+    assert_eq!(changed.nodes, [many[700].place()]);
+    // What takes its place is something else.
+    let new = graph.add_node(class);
+    assert_eq!(new.place(), many[700].place());
+    assert_eq!(graph.changes_since(&before).nodes, [new.place()]);
+}
+
+#[test]
 fn both_sides_changes_survive_a_merge() {
     let Pair {
         graph: mut live,

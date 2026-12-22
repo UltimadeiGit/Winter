@@ -94,6 +94,8 @@ pub(crate) enum Op {
     Index(Box<Op>, Box<Op>),
     Array(Vec<Op>),
     New(TypeId, Vec<(u32, Op)>),
+    /// Without anything, of the graph the rule is at work in.
+    CopyGraph(Option<Box<Op>>),
     ToDouble(Box<Op>),
     ToInt(Box<Op>),
     ToText(Box<Op>),
@@ -125,7 +127,7 @@ impl Op {
         let mut each = |ops: &[&Op]| ops.iter().for_each(|op| op.slots(found));
         match self {
             Op::Slot(slot) => found(*slot),
-            Op::Const(_) | Op::Global(_) => {}
+            Op::Const(_) | Op::Global(_) | Op::CopyGraph(None) => {}
             Op::NodeAttribute(a, _)
             | Op::EdgeAttribute(a, _)
             | Op::ObjectAttribute(a, _)
@@ -134,7 +136,8 @@ impl Op {
             | Op::ToText(a)
             | Op::Not(a)
             | Op::Negate(a)
-            | Op::TypeOf(a) => each(&[a]),
+            | Op::TypeOf(a)
+            | Op::CopyGraph(Some(a)) => each(&[a]),
             Op::Index(a, b)
             | Op::And(a, b)
             | Op::Or(a, b)
@@ -241,6 +244,8 @@ pub(crate) enum Sequence {
         body: Box<Sequence>,
     },
     Weighted(Vec<(f64, Sequence)>),
+    /// Runs with another graph as the current one.
+    Within(Op, Box<Sequence>),
     Compute(Vec<Statement>),
 }
 

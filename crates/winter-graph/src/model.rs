@@ -40,6 +40,7 @@ pub enum ValueType {
     Node(TypeId),
     Edge(TypeId),
     Object(TypeId),
+    Graph,
     Array(Box<ValueType>),
 }
 
@@ -452,6 +453,7 @@ impl Model {
             "int" => ValueType::Int,
             "double" => ValueType::Double,
             "string" => ValueType::String,
+            "graph" => ValueType::Graph,
             text => {
                 let found = self
                     .find_enum(text)
@@ -473,9 +475,11 @@ impl Model {
             ValueType::Double => Value::Double(0.0),
             ValueType::Enum(id) => Value::Enum(*id, 0),
             ValueType::Array(_) => Value::Array(Arc::default()),
-            ValueType::String | ValueType::Node(_) | ValueType::Edge(_) | ValueType::Object(_) => {
-                Value::Null
-            }
+            ValueType::String
+            | ValueType::Node(_)
+            | ValueType::Edge(_)
+            | ValueType::Object(_)
+            | ValueType::Graph => Value::Null,
         }
     }
 
@@ -485,7 +489,10 @@ impl Model {
         let suits = match (&value, expected) {
             (Value::Int(i), T::Double) => return Ok(Value::Double((*i).into())),
             (Value::Enum(id, _), T::Enum(wanted)) => id == wanted,
-            (Value::Null, T::String | T::Array(_) | T::Node(_) | T::Edge(_) | T::Object(_))
+            (
+                Value::Null,
+                T::String | T::Array(_) | T::Node(_) | T::Edge(_) | T::Object(_) | T::Graph,
+            )
             | (Value::Boolean(_), T::Boolean)
             | (Value::Int(_), T::Int)
             | (Value::Double(_), T::Double)

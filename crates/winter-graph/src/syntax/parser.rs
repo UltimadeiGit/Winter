@@ -1310,6 +1310,13 @@ impl Parser {
                 body,
             });
         }
+        if self.accept_word("in") {
+            let graph = self.expr()?;
+            self.expect("{")?;
+            let body = self.sequence()?.into();
+            self.expect("}")?;
+            return Ok(Sequence::Within { graph, body });
+        }
         // `x:T`, `x = value` and `x:T = value`
         let is_variable = self.sees("::")
             || self.sees_name() && (self.sees_after(1, ":") || self.sees_after(1, "="));

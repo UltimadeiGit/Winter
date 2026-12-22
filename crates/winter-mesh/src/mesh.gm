@@ -1,0 +1,23 @@
+// A mesh as a graph: each face has three corners, which are points. Rule files
+// that work on meshes start with #using "…/mesh.gm" and extend these classes.
+
+node class Point {
+    x:double; y:double; z:double;
+    color:int = 16777215;           // 0xRRGGBB
+    glow:double;                    // 1 shines by itself
+}
+
+// A point on its way from x, y, z to tx, ty, tz. It leaves with the velocity v
+// and arrives with w, and follows the one cubic for which that is so. Nothing
+// need happen to it until it arrives. If it lasts 0, it is at rest.
+node class Mover extends Point {
+    tx:double; ty:double; tz:double;
+    vx:double; vy:double; vz:double;
+    wx:double; wy:double; wz:double;
+    start:double; lasts:double;     // seconds
+}
+
+node class Face;
+
+// From a face to a point. Corners 0, 1, 2 go counter-clockwise seen from outside.
+edge class Corner { at:int; }

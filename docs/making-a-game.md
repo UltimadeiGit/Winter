@@ -1,0 +1,43 @@
+# Making a game with Winter
+
+A game is a crate in `demos/` that depends on `winter`. The workspace picks it up by
+itself. Start by reading one that is close to what you want:
+
+| Demo | Good example of |
+|---|---|
+| `redraw` | the smallest whole game; rules on a grid; media; a lens onto a copied graph |
+| `horizon` | meshes as graphs, graphs in graphs, a world on its own thread, running backwards |
+| `seasons` | physics, mirrors, portals, lamps, background work, tuning files read while playing |
+
+## The pieces
+- **`winter::graph`**: the state of the world and the rules that change it, in GrGen's
+  language. See [graph-engine.md](graph-engine.md) and
+  [graph-language-coverage.md](graph-language-coverage.md). A snapshot is
+  `graph.snapshot()` and costs very little. `engine.record(true)` keeps which rule made what.
+  `graph.in_background(…)` runs slow work on another thread.
+- **`winter::mesh`**: meshes made of points and faces in a graph. See [meshes.md](meshes.md).
+- **`winter::render`**: `Scene` holds meshes, instances of them, light, lamps, windows
+  and media. Read `scene.rs` and `mesh.rs` in `crates/winter-render/src`. The look is flat
+  tones, ink lines where `object`, `surface` or normals change, and optional `Media`.
+- **`winter::app`**: the `Game` trait, input for keyboard, mouse and gamepad, and scripts.
+- **`winter::physics`**: shapes to walk on and slide along.
+
+There is no sound yet. Text on screen is `Media::text`, which is available only with media.
+Without it, use the window title.
+
+## Playing without a person
+`run_script` plays a script and saves pictures, so anything can be checked without a
+window. `crates/winter-app/src/script.rs` explains the format. There are 120 ticks a second.
+
+## Before calling it done
+- Everything can be done with a gamepad: test `bindings().beyond_gamepads()` is empty.
+- A test plays the game to its end through a script.
+- `cargo fmt`, `cargo clippy` and `cargo test` are clean, and it runs at 60 frames a second.
+- `help` and `README.md` say what it is and how to play.
+
+## Traps
+- Rules that GrGen accepts are the standard. In an `eval` before `---`, it refuses `if`,
+  loops, procedures and global variables.
+- In WGSL, `from` is a reserved word.
+- Instances need an `object` of at least 1. Those that share one have no line between them.
+- Meshes are seen from outside only, unless `two_sided`.

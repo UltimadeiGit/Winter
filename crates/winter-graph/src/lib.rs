@@ -14,7 +14,7 @@ mod value;
 
 pub use code::Program;
 pub use engine::{Engine, Firing, Match, RuntimeError};
-pub use graph::{EdgeId, Graph, NodeId, ObjectId};
+pub use graph::{Changed, EdgeId, Graph, GraphId, NodeId, ObjectId};
 pub use job::{Conflict, Job, JobError, Moved};
 pub use model::{Attribute, Class, Classes, Direction, Enum, Model, TypeId, ValueType};
 pub use value::Value;

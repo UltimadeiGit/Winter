@@ -715,6 +715,19 @@ impl Engine {
                 }
                 result
             }
+            Sequence::Within(inner, body) => {
+                let Value::Graph(id) = self.eval(program, graph, inner) else {
+                    self.fail("there is no graph to work in");
+                    return false;
+                };
+                match graph.within(id, |inner| self.sequence(program, inner, body)) {
+                    Some(result) => result,
+                    None => {
+                        self.fail("a graph is already being worked in");
+                        false
+                    }
+                }
+            }
             Sequence::Weighted(choices) => {
                 let total: f64 = choices.iter().map(|(weight, _)| weight).sum();
                 let mut at = unit(graph.next_random()) * total;
@@ -941,6 +954,19 @@ impl Engine {
                     *graph.object_value_mut(object, *slot as usize) = value;
                 }
                 object.into()
+            }
+            Op::CopyGraph(None) => {
+                let copy = graph.snapshot();
+                graph.add_graph(copy).into()
+            }
+            Op::CopyGraph(Some(of)) => {
+                if let Value::Graph(id) = self.eval(program, graph, of)
+                    && let Some(shared) = graph.graphs.get(id.0).clone()
+                {
+                    return graph.add_shared_graph(shared).into();
+                }
+                self.fail("there is no graph to copy");
+                Value::Null
             }
             Op::ToDouble(value) => match self.eval(program, graph, value) {
                 Value::Int(i) | Value::Enum(_, i) => Value::Double(i.into()),
@@ -1304,6 +1330,7 @@ fn describe(program: &Program, graph: &Graph, value: &Value) -> String {
             object.0,
             model.objects[graph.object_class(*object)].name
         ),
+        Value::Graph(id) => format!("{}:graph", id.0),
         Value::NodeType(class) => model.nodes[*class].name.clone(),
         Value::EdgeType(class) => model.edges[*class].name.clone(),
         Value::Array(items) => {

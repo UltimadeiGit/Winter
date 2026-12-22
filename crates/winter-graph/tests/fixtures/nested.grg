@@ -1,0 +1,61 @@
+#using "nested.gm"
+
+var ::tally:int;
+
+rule Begin {
+    modify {
+        a:Dot@(n=1) -:Next-> b:Dot@(n=2) -:Next-> c:Dot@(n=3);
+        x:Box@(n=1); y:Box@(n=2); z:Box@(n=3);
+        --- eval { ::tally = 0; }
+    }
+}
+
+test Unset { x:Box; if { x.inside == null; } }
+
+// Two boxes that share a graph, and one with a copy of it.
+rule Fill {
+    x:Box; y:Box; z:Box;
+    if { x.n == 1 && y.n == 2 && z.n == 3; }
+    modify {
+        eval { x.inside = copy(this); y.inside = x.inside; z.inside = copy(x.inside); }
+    }
+}
+
+rule Grow { d:Dot; modify { --- eval { d.n = d.n + 10; ::tally = ::tally + d.n; } } }
+rule Extend { d:Dot; negative { d -:Next-> :Dot; } modify { d -:Next-> e:Dot@(n=100); } }
+
+rule InFirst {
+    x:Box; if { x.n == 1; }
+    modify { --- exec(in x.inside { [Grow] ;> Extend }); }
+}
+
+rule InVariable {
+    x:Box; if { x.n == 3; }
+    modify { --- exec(g:graph ;> { g = x.inside; } ;> in g { [Grow] ;> [Grow] }); }
+}
+
+rule Deeper {
+    x:Box; if { x.n == 3; }
+    modify { --- exec(in x.inside { [Pack] ;> InFirst ;> [Report] }); }
+}
+
+rule Pack { x:Box; if { x.n == 1; } modify { eval { x.inside = copy(this); } } }
+
+rule Report { d:Dot; modify { --- emit("  ", d.n, "\n"); } }
+
+rule Failing {
+    x:Box; if { x.n == 1; }
+    modify { --- exec(in x.inside { Never } => r:boolean ;> { emit("in failed: ", !r, "\n"); }); }
+}
+rule Never { d:Dot; if { d.n == -1; } modify { } }
+
+rule Total {
+    modify {
+        --- emit("tally ", ::tally, "\n");
+    }
+}
+
+rule ReportAll {
+    x:Box;
+    modify { --- emit("box ", x.n, "\n"); exec(in x.inside { [Report] }); }
+}

@@ -1,0 +1,8 @@
+[package]
+name = "horizon"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+winter = { path = "../../crates/winter" }

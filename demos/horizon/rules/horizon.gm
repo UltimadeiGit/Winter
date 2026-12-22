@@ -1,0 +1,24 @@
+// The world is one graph. The land and everything on it are meshes, and each mesh
+// is a graph of its own, kept inside the world's.
+
+abstract node class Thing { shape:graph; }
+node class Land extends Thing;
+node class Prop extends Thing {     // shares its shape with others until torn loose
+    root:Ground;                    // the point of the land it stands by
+    px:double; py:double; pz:double; yaw:double; size:double;
+    free:boolean;
+}
+
+// A point of a mesh. r is where it belongs in the world as it was: flat.
+node class Ground extends Mover {
+    rx:double; ry:double; rz:double;
+    pace:int = 4;                   // how many ticks its next path may last
+    loose:boolean; falls:int;
+}
+
+// Every mesh has a clock, whose ticks come round again. A point is due at the
+// tick its path ends, and nothing looks at it before then.
+node class Clock { ticks:array<Tick>; }
+node class Tick { n:int; }
+edge class Due;
+edge class End extends Due;         // it reaches the hole then
