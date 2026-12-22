@@ -1,0 +1,45 @@
+// A page of paper, and where every scrap of it lies.
+
+// A quarter of a square on the desk, the smallest piece that folding along the
+// squares or their diagonals never cuts.
+node class Place { x:double; y:double; }
+edge class Beside;                  // the two share a side
+edge class Across { along:Crease; } // where a fold takes what lies here
+
+// The line where nx * x + ny * y = d.
+node class Crease { nx:double; ny:double; d:double; }
+
+enum Ground { LAND, WATER, SEAL }
+
+// A piece of the page as large as a place. Holes are where there is none.
+node class Scrap {
+    front:Ground; back:Ground;
+    up:boolean = true;              // whether the front faces the ceiling
+    bridged:boolean;
+}
+edge class At { level:int; }        // which layer it is of what lies there
+edge class Shows;                   // from a place to its topmost scrap
+edge class Touch;                   // two scraps on top, side by side
+edge class Way;                     // and one can walk from one to the other
+
+// Folds are remembered, each with all it moved, and undone last to first.
+node class Fold;
+edge class Along;
+edge class After;
+edge class Moved { level:int; }
+
+// Turned over, the page is seen from what was below.
+node class Page { turned:boolean; }
+edge class Last;
+
+// Half of a picture, on one side of a square. Its rim is where the rest belongs.
+node class Half { front:boolean; picture:Picture; }
+enum Picture { BRIDGE, KEY, MOTH }
+edge class On;
+edge class Rim;
+// The picture made whole, which lasts as long as its halves touch.
+node class Whole { picture:Picture; }
+edge class Of;
+
+node class You { key:boolean; moth:boolean; }
+edge class Stands;

@@ -1,0 +1,152 @@
+#using "crease.gm"
+
+var ::way:int;      // which way is up through the layers: 1, or -1 if turned over
+var ::top:int;      // the topmost layer, counted that way
+
+// ---- Folding
+
+// Swings everything on one side of a crease over to the other. Side is 1 or -1.
+rule Fold(c:Crease, var side:double) {
+    h:Page;
+    modify {
+        f:Fold -:Along-> c;
+        ---
+        eval { ::way = h.turned ? -1 : 1; ::top = -1000; }
+        exec([Measure] ;> [Swing(f, c, side)] ;> [Earlier(h, f)] ;> Remember(h, f) ;> Settle);
+    }
+}
+
+rule Measure {
+    :Scrap -a:At-> :Place;
+    modify { --- eval { ::top = Math::max(::top, a.level * ::way); } }
+}
+
+// The topmost layer lands first, so the order of those that move is reversed.
+rule Swing(f:Fold, c:Crease, var side:double) {
+    s:Scrap -a:At-> p:Place -m:Across-> q:Place;
+    if { m.along == c && (p.x * c.nx + p.y * c.ny - c.d) * side > 0.0; }
+    modify {
+        f -w:Moved-> s;
+        eval { w.level = a.level; }
+        ---
+        eval {
+            s.up = !s.up;
+            a.level = ::way * (2 * ::top + 1) - a.level;
+            redirectTarget(a, q);
+        }
+    }
+}
+
+rule Earlier(h:Page, f:Fold) {
+    h -l:Last-> e:Fold;
+    modify { delete(l); f -:After-> e; }
+}
+rule Remember(h:Page, f:Fold) { modify { h -:Last-> f; } }
+
+// Undoes the last fold. If it is you who are on the part that was folded, it stays
+// with you, and the rest of the world turns over instead.
+rule Unfold(var ride:boolean) {
+    h:Page -l:Last-> f:Fold -:Along-> c:Crease;
+    modify {
+        ---
+        eval { h.turned = h.turned != ride; }
+        exec([Return(f, c)] ;> Recall(h, f) ;> Settle);
+    }
+}
+
+rule Return(f:Fold, c:Crease) {
+    f -w:Moved-> s:Scrap -a:At-> p:Place -m:Across-> q:Place;
+    if { m.along == c; }
+    modify { --- eval { s.up = !s.up; a.level = w.level; redirectTarget(a, q); } }
+}
+
+rule Recall(h:Page, f:Fold) {
+    optional { f -:After-> e:Fold; modify { h -:Last-> e; } }
+    modify { delete(f); }
+}
+
+// ---- What touches what
+
+rule Settle {
+    h:Page;
+    modify {
+        ---
+        eval { ::way = h.turned ? -1 : 1; }
+        exec([Hide] ;> [Part] ;> [Close] ;> [Halve] ;> [Show] ;> [Join] ;> Meet(h)* ;> [Span] ;> [Open(h)]);
+    }
+}
+
+rule Hide { :Place -s:Shows-> x:Scrap; modify { delete(s); eval { x.bridged = false; } } }
+rule Part { :Scrap -t:Touch-> :Scrap; modify { delete(t); } }
+rule Close { :Scrap -w:Way-> :Scrap; modify { delete(w); } }
+rule Halve { w:Whole; modify { delete(w); } }
+
+rule Show {
+    s:Scrap -a:At-> p:Place;
+    negative { p <-b:At- :Scrap; if { b.level * ::way > a.level * ::way; } }
+    modify { p -:Shows-> s; }
+}
+
+rule Join {
+    s:Scrap <-:Shows- p:Place -:Beside-> q:Place -:Shows-> t:Scrap;
+    modify { s -:Touch-> t; }
+}
+
+function seen(var front:boolean, var up:boolean, var turned:boolean) : boolean {
+    return (front == (up != turned));
+}
+
+// Two halves of a picture that meet become the thing itself.
+rule Meet(h:Page) {
+    a:Half -:Rim-> s:Scrap -:Touch-> t:Scrap <-:Rim- b:Half;
+    negative { :Whole -:Of-> a; }
+    if { a.picture == b.picture && seen(a.front, s.up, h.turned) && seen(b.front, t.up, h.turned); }
+    modify { w:Whole -:Of-> a; w -:Of-> b; eval { w.picture = a.picture; } }
+}
+
+rule Span {
+    w:Whole -:Of-> :Half -:On-> s:Scrap;
+    if { w.picture == Picture::BRIDGE; }
+    modify { eval { s.bridged = true; } }
+}
+
+function dry(s:Scrap, var turned:boolean) : boolean {
+    return (s.bridged || (s.up != turned ? s.front : s.back) != Ground::WATER);
+}
+
+rule Open(h:Page) {
+    s:Scrap -:Touch-> t:Scrap;
+    if { dry(s, h.turned) && dry(t, h.turned); }
+    modify { s -:Way-> t; }
+}
+
+// ---- You
+
+rule Step(t:Scrap) {
+    y:You -e:Stands-> s:Scrap -:Way-> t;
+    modify { delete(e); y -:Stands-> t; }
+}
+
+// A key is picked up from where it was made, and a moth flies off by itself.
+rule Take {
+    y:You -:Stands-> :Scrap <-:On- :Half <-:Of- w:Whole;
+    if { w.picture == Picture::KEY; }
+    modify { --- eval { y.key = true; } exec(Use(w)); }
+}
+rule Free {
+    y:You; w:Whole;
+    if { w.picture == Picture::MOTH; }
+    modify { --- eval { y.moth = true; } exec(Use(w)); }
+}
+rule Use(w:Whole) {
+    w -:Of-> a:Half; w -:Of-> b:Half;
+    modify { delete(w); delete(a); delete(b); }
+}
+
+// The seal opens to whoever has the key, or to anyone if there was never one.
+test Sealed {
+    h:Page;
+    y:You -:Stands-> s:Scrap;
+    if { (s.up != h.turned ? s.front : s.back) == Ground::SEAL; }
+    negative { k:Half; if { k.picture == Picture::KEY; } }
+}
