@@ -827,6 +827,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "keepsake"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "winter",
+]
+
+[[package]]
 name = "khronos-egl"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,151 @@
+#using "keepsake.gm"
+
+var ::glasses:int;                      // how many there are
+
+// ---- Hands, in the world you are in
+
+rule Pick(b:Body) { modify { eval { b.picked = true; } } }
+rule Unpick { b:Body; if { b.picked; } modify { eval { b.picked = false; } } }
+
+rule Lift(t:Thing) {
+    y:You;
+    negative { y -:Holds-> :Body; }
+    modify { y -:Holds-> t; }
+}
+
+rule Put(var x:double, var h:double, var z:double) {
+    y:You -c:Holds-> t:Thing;
+    modify {
+        delete(c);
+        eval { t.x = x; t.y = h; t.z = z; t.hx = x; t.hz = z; }
+    }
+}
+
+// ---- Hands, from one world into another
+
+// What you hold goes into a glass, where it is nine times as large. If the glass
+// shows the world you are in, the thing goes from your hand into your own sky.
+rule PutIn(h:Here, g:Glass, var x:double, var y:double, var z:double) {
+    modify {
+        ---
+        exec(k:Kind ;> l:int ;> r:int ;> yaw:double ;> ok:boolean
+            ;> in h.place { (k, l, r, yaw) = Held && Drop } => ok
+            ;> if { ok; in g.inside { Make(k, l + 1, r, x, y, z, yaw) } });
+    }
+}
+
+// What was picked in there is nine times smaller out here.
+rule TakeOut(h:Here, g:Glass) {
+    modify {
+        ---
+        exec(k:Kind ;> l:int ;> r:int ;> yaw:double ;> ok:boolean
+            ;> in g.inside { (k, l, r, yaw) = Picked && Remove } => ok
+            ;> if { ok; in h.place { Hand(k, l - 1, r, yaw) } });
+    }
+}
+
+rule Held : (Kind, int, int, double) {
+    :You -:Holds-> t:Thing;
+    modify { return (t.kind, t.level, t.run, t.yaw); }
+}
+rule Drop { :You -:Holds-> t:Thing; modify { delete(t); } }
+
+rule Picked : (Kind, int, int, double) {
+    t:Thing;
+    if { t.picked; }
+    modify { return (t.kind, t.level, t.run, t.yaw); }
+}
+rule Remove { t:Thing; if { t.picked; } modify { delete(t); } }
+
+rule Make(var k:Kind, var l:int, var r:int, var x:double, var y:double, var z:double, var yaw:double) {
+    modify {
+        t:Thing@(kind = k, level = l, run = r, x = x, y = y, z = z, yaw = yaw, hx = x, hz = z);
+    }
+}
+
+rule Hand(var k:Kind, var l:int, var r:int, var yaw:double) {
+    y:You;
+    modify { y -:Holds-> t:Thing@(kind = k, level = l, run = r, yaw = yaw); }
+}
+
+// ---- Going into a glass
+
+// You and what you hold go together, so nothing changes size for you.
+rule Enter(h:Here, g:Glass, var x:double, var y:double, var z:double) {
+    modify {
+        ---
+        exec(k:Kind ;> l:int ;> r:int ;> yaw:double ;> ok:boolean ;> own:int
+            ;> in h.place { ((k, l, r, yaw) = Held && Drop) => ok ;> (own) = Leave }
+            ;> in g.inside { Arrive(own, x, y, z) ;> if { ok; Hand(k, l, r, yaw) } }
+            ;> { h.place = g.inside });
+    }
+}
+
+rule Leave : (int) { y:You; modify { delete(y); return (y.run); } }
+rule Arrive(var r:int, var x:double, var y:double, var z:double) {
+    modify { :You@(run = r, x = x, y = y, z = z); }
+}
+
+// ---- The press
+
+// Only here do worlds part ways. Globes in the new world still hold the glasses
+// they held, so the old world can be found inside the new one.
+rule Print(h:Here, g:Glass, var x:double, var y:double, var z:double) {
+    modify {
+        p:Glass;
+        eval { p.n = ::glasses; p.inside = copy(g.inside); }
+        ---
+        exec({ ::glasses = ::glasses + 1 } ;> in p.inside { [Recolor] ;> [Reprint] ;> [Double] }
+            ;> n:int ;> { n = p.n } ;> in h.place { Deliver(n, x, y, z) });
+    }
+}
+
+rule Recolor { s:Sheet; modify { eval { s.run = s.run + 1; } } }
+rule Reprint { b:Body; modify { eval { b.run = b.run + 1; } } }
+// There is only one of you. In a copy you are a thing.
+rule Double { y:You; modify { t:Thing<y>; eval { t.kind = Kind::TWIN; } } }
+rule Deliver(var n:int, var x:double, var y:double, var z:double) {
+    modify { t:Thing@(kind = Kind::GLOBE, glass = n, x = x, y = y, z = z); }
+}
+
+// ---- Time, in every world at once
+
+rule Turn { modify { --- exec([Advance]); } }
+rule Advance { g:Glass; modify { --- exec(in g.inside { [Rise] ;> [Tread] ;> [Open] ;> [Wander] }); } }
+
+rule Rise { p:Plate; if { p.down; } modify { eval { p.down = false; } } }
+
+// Only feet count, and only of the right size.
+rule Tread {
+    p:Plate; b:Body;
+    if { b.level == p.level && (b.x - p.x) * (b.x - p.x) + (b.z - p.z) * (b.z - p.z) < p.reach * p.reach; }
+    alternative {
+        Living { if { typeof(b) == You; } modify { } }
+        Printed { t:Thing<b>; if { t.kind == Kind::TWIN; } negative { :You -:Holds-> t; } modify { } }
+    }
+    modify { eval { p.down = true; } }
+}
+
+rule Open {
+    g:Gate;
+    if { !g.open; }
+    negative { g <-:Opens- p:Plate; if { !p.down; } }
+    modify { eval { g.open = true; } }
+}
+
+rule Wander {
+    t:Thing;
+    if { t.kind == Kind::SHEEP && random() < 0.04; }
+    negative { :You -:Holds-> t; }
+    modify { eval { t.x = t.hx + random() * 2.4 - 1.2; t.z = t.hz + random() * 2.4 - 1.2; } }
+}
+
+// ---- The way out
+
+// You hold what you picked, and what you picked is you.
+rule LiftYourself {
+    y:You; e:Exit;
+    if { y.picked && (y.x - e.x) * (y.x - e.x) + (y.z - e.z) * (y.z - e.z) < e.reach * e.reach; }
+    negative { y -:Holds-> :Body; }
+    modify { y -:Holds-> y; }
+}
