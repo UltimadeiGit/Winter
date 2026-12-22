@@ -1,0 +1,818 @@
+// How a stroke of the brush grows. Tick is applied ten times a second, and
+// everything else follows from it.
+#using "downstroke.gm"
+
+var ::tick:int;
+var ::birds:int;
+var ::laid:int;
+
+rule Begin { modify { --- eval { ::tick = 0; ::birds = 0; ::laid = 0; } exec([Dress]); } }
+
+rule Tick {
+    modify {
+        ---
+        eval { ::tick = ::tick + 1; ::birds = 0; }
+        exec(
+            [Refill] ;>
+            [Overhang] ;> [Drink] ;> [Lengthen] ;> [Sway] ;> [Bow] ;> [Land] ;> [Rest] ;> [Mount] ;> [Slip] ;>
+            [Leaf] ;> [Sucker] ;> [Drip] ;>
+            [Lift] ;> [Crease] ;> [Echo] ;> [Split] ;> [SplitFar] ;> [Ease] ;> [Foot] ;> [Meet] ;>
+            [Wrinkle] ;> [Deepen] ;> [Seedling] ;> [Catch] ;> [Spring] ;>
+            [Trunk] ;> [Side] ;> [Tuffet] ;>
+            [Pour] ;> [Course] ;> [Run] ;> [Sedge] ;>
+            [Haze] ;> [Open] ;> [Link] ;> [LinkHere] ;> [LinkThere] ;> [Bloom] ;> [Hop] ;>
+            [Crane] ;> [Mate] ;> [Magpie] ;> [Swallow] ;> [Goose] ;> [Count] ;>
+            [Gather] ;> Alight ;> [LinkSpan] ;> [FirstSpan] ;> [LastSpan] ;>
+            [Look]*
+        );
+    }
+}
+
+// Where the ways lead, so that the traveller knows which one to take.
+rule Look {
+    a:Place -:Way-> b:Place;
+    if { b.ahead > a.ahead + 0.001; }
+    modify { eval { a.ahead = b.ahead; } }
+}
+rule Forget { p:Place; modify { eval { p.ahead = p.x; } } }
+
+rule Dress {
+    g:Ground;
+    if { random() < 0.5; }
+    modify {
+        t:Tuft -:On-> g;
+        ---
+        eval { t.x = g.x + random() - 0.5; t.y = g.y; t.a = random(); }
+    }
+}
+
+// ---- The brush
+
+rule PlantBamboo(y:You, p:Place, var x:double, var h:double, var want:int, var toward:double, var cost:double) : (Stroke) {
+    modify {
+        b:Bamboo -:Roots-> p;
+        c:Culm -:Of-> b;
+        ---
+        eval {
+            b.x = x; b.y = h; b.born = ::tick; b.cost = cost; b.want = want; b.toward = toward;
+            c.x = x; c.y = h; c.born = ::tick; c.a = 1.5708; c.ahead = x;
+            y.ink = y.ink - cost;
+        }
+        return (b);
+    }
+}
+rule PlantMountain(y:You, var x:double, var h:double, var cost:double) : (Stroke) {
+    modify {
+        s:Mountain;
+        ---
+        eval { s.x = x; s.y = h; s.born = ::tick; s.cost = cost; y.ink = y.ink - cost; }
+        return (s);
+    }
+}
+rule PlantDistance : (Stroke) { modify { s:Distance; return (s); } }
+rule PlantRiver(y:You, var x:double, var h:double, var way:double, var cost:double) : (Stroke) {
+    modify {
+        s:River;
+        ---
+        eval { s.x = x; s.y = h; s.way = way; s.born = ::tick; s.cost = cost; y.ink = y.ink - cost; }
+        return (s);
+    }
+}
+rule PlantPine(var x:double, var h:double, var tall:int, var size:double) : (Stroke) {
+    modify {
+        p:Pine;
+        ---
+        eval { p.x = x; p.y = h; p.tall = tall; p.size = size; p.born = ::tick; }
+        return (p);
+    }
+}
+// There is only one moon. A new one is the old one moved.
+rule PlantMoon(y:You, var x:double, var h:double, var size:double, var cost:double) : (Stroke) {
+    iterated { o:Moon; modify { --- exec(Remove(o)); } }
+    modify {
+        s:Moon;
+        ---
+        eval { s.x = x; s.y = h; s.size = size; s.born = ::tick; s.cost = cost; y.ink = y.ink - cost; }
+        return (s);
+    }
+}
+rule PlantStone(y:You, var x:double, var h:double, var size:double, var cost:double) : (Stroke) {
+    modify {
+        s:Stone;
+        t:Top -:Of-> s;
+        ---
+        eval {
+            s.x = x; s.y = h; s.size = size; s.born = ::tick; s.cost = cost;
+            t.x = x; t.y = h + size * 0.55; t.ahead = x; t.born = ::tick;
+            y.ink = y.ink - cost;
+        }
+        return (s);
+    }
+}
+rule Dot(s:Stroke, var x:double, var h:double) : (Mark) {
+    modify {
+        m:Mark -:Of-> s;
+        ---
+        eval { m.x = x; m.y = h; m.born = ::tick; }
+        return (m);
+    }
+}
+rule Join(a:Mark, b:Mark) { modify { a -:Then-> b; } }
+
+// Water takes a stroke off the paper again, and most of its ink back.
+rule Wash(y:You, s:Stroke) {
+    negative { y -:Stands-> :Place -:Of-> s; }
+    modify {
+        ---
+        eval { y.ink = Math::min(100.0, y.ink + s.cost * 0.8); }
+        exec(Remove(s) ;> [Forget]);
+    }
+}
+rule Remove(s:Stroke) { modify { --- exec([RemoveChild(s)] ;> [RemovePart(s)] ;> [Shoo(s)] ;> RemoveLast(s)); } }
+rule RemoveChild(s:Stroke) { t:Stroke -:Of-> s; modify { --- exec(Remove(t)); } }
+rule RemovePart(s:Stroke) { t:Thing -:Of-> s; modify { delete(t); } }
+rule Shoo(s:Stroke) { b:Bird -:Likes-> s; negative { b -:Holds-> :Span; } modify { delete(b); } }
+rule RemoveLast(s:Stroke) { modify { delete(s); } }
+
+rule Stand(y:You, p:Place) {
+    optional { y -o:Stands-> :Place; modify { delete(o); } }
+    modify { y -:Stands-> p; }
+}
+rule Sip(y:You, d:Dew) { modify { delete(d); eval { y.ink = Math::min(100.0, y.ink + 14.0); } } }
+
+// Never so little ink that nothing can be painted.
+rule Refill { y:You; if { y.ink < 45.0; } modify { eval { y.ink = y.ink + 0.35; } } }
+
+// ---- Bamboo
+
+rule Lengthen {
+    c:Culm -:Of-> b:Bamboo;
+    if { c.n == b.has - 1 && b.has < b.want && !b.held && ::tick - c.born > 1; }
+    modify {
+        c -:Bears-> d:Culm -:Of-> b;
+        eval { b.has = b.has + 1; d.n = c.n + 1; d.x = c.x; d.y = c.y; d.a = c.a; d.ahead = c.x; }
+        ---
+        eval {
+            d.born = ::tick;
+            d.long = (b.young ? 0.6 : 1.02) + random() * 0.12 - 0.012 * d.n;
+            d.twist = (random() - 0.5) * 0.09;
+        }
+    }
+}
+
+// Beside a drop, bamboo leans out over it.
+rule Overhang {
+    b:Bamboo; e:Brink;
+    if { b.toward == 0.0 && !b.young && b.has >= b.want; }
+    if { Math::abs(e.x - b.x) < 3.2 && Math::abs(e.y - b.y) < 1.5; }
+    modify { eval { b.toward = e.side; } }
+}
+
+rule Bow {
+    b:Bamboo;
+    if { b.toward != 0.0 && b.has >= b.want && !b.held && b.bow < 1.25; }
+    modify { eval { b.bow = Math::min(1.25, b.bow + 0.028); } }
+}
+
+// Every culm follows the one below it, so a movement runs up the stalk.
+rule Sway {
+    p:Culm -:Bears-> c:Culm -:Of-> b:Bamboo;
+    if { !b.held; }
+    modify {
+        ---
+        eval {
+            def var goal:double = 1.5708 + c.twist * c.n * 0.5
+                - b.toward * (0.12 + b.bow * (0.5 + 1.95 * c.n / b.want));
+            c.a = c.a + (goal - c.a) * 0.4;
+            def var out:double = c.long * Math::min(1.0, (::tick - c.born) / 3.0);
+            c.x = p.x + Math::cos(c.a) * out;
+            c.y = p.y + Math::sin(c.a) * out;
+        }
+    }
+}
+
+// Where the tip comes to rest, the stalk becomes a bridge.
+rule Land {
+    c:Culm -:Of-> b:Bamboo;
+    p:Place\Culm;
+    if { !b.held && b.toward != 0.0 && b.bow > 0.12 && c.n == b.has - 1; }
+    if { (p.x - b.x) * b.toward > 3.0; }
+    if { (c.x - p.x) * (c.x - p.x) + (c.y - p.y) * (c.y - p.y) < 2.4; }
+    modify { --- exec(Hold(b, p)); }
+}
+// Checked again, as it may have touched several places at once.
+rule Hold(b:Bamboo, p:Place) {
+    b -:Roots-> g:Place;
+    if { !b.held; }
+    modify {
+        b -:Reaches-> p;
+        eval { b.held = true; }
+        ---
+        exec(Onward(b, g, p) || Back(b, g, p));
+    }
+}
+rule Onward(b:Bamboo, g:Place, p:Place) {
+    f:Culm -:Of-> b; t:Culm -:Of-> b;
+    if { b.toward > 0.0 && f.n == 0 && t.n == b.has - 1; }
+    modify { g -:Way-> f; t -:Way-> p; --- exec([TreadOn(b)]); }
+}
+rule Back(b:Bamboo, g:Place, p:Place) {
+    f:Culm -:Of-> b; t:Culm -:Of-> b;
+    if { f.n == 0 && t.n == b.has - 1; }
+    modify { p -:Way-> t; f -:Way-> g; --- exec([TreadBack(b)]); }
+}
+rule TreadOn(b:Bamboo) { p:Culm -:Bears-> c:Culm -:Of-> b; modify { p -:Way-> c; } }
+rule TreadBack(b:Bamboo) { p:Culm -:Bears-> c:Culm -:Of-> b; modify { c -:Way-> p; } }
+
+// It can be stepped on from the very edge, too, if it passes close by.
+rule Mount {
+    e:Brink; c:Culm -:Of-> b:Bamboo;
+    if { b.held && (c.x - e.x) * e.side > 0.0 && near(e, c) < 1.9; }
+    negative { b -:Roots-> e; }
+    negative { b -:Reaches-> e; }
+    negative { e ?-:Way-? :Culm; }
+    modify { --- exec(MountOn(e, c) || MountBack(e, c)); }
+}
+rule MountOn(e:Brink, c:Culm) {
+    if { e.side > 0.0; }
+    negative { e -:Way-> :Culm; }
+    modify { e -:Way-> c; }
+}
+rule MountBack(e:Brink, c:Culm) {
+    if { e.side < 0.0; }
+    negative { :Culm -:Way-> e; }
+    modify { c -:Way-> e; }
+}
+
+// A bridge sinks into an arch that can be walked.
+rule Rest {
+    c:Culm -:Of-> b:Bamboo -:Reaches-> p:Place;
+    modify {
+        eval {
+            def var s:double = 1.0 * c.n / (b.has - 1);
+            def var rise:double = (0.3 + 0.12 * Math::abs(p.x - b.x)) * 4.0 * s * (1.0 - s);
+            c.x = c.x + (b.x + (p.x - b.x) * s - c.x) * 0.16;
+            c.y = c.y + (b.y + (p.y - b.y) * s + rise - c.y) * 0.16;
+        }
+    }
+}
+// What it rested on has gone.
+rule Slip {
+    b:Bamboo;
+    if { b.held; }
+    negative { b -:Reaches-> :Place; }
+    iterated { c:Culm -:Of-> b; modify { --- exec([Untread(c)]); } }
+    modify { eval { b.held = false; } --- exec([Forget]); }
+}
+rule Untread(c:Culm) { c -w:Way-> :Place; modify { delete(w); } }
+
+rule Drink {
+    b:Bamboo; w:Water;
+    if { !b.held && !b.young && Math::abs(b.x - w.x) < 4.5 && Math::abs(b.y - w.y) < 4.0; }
+    negative { b -:Drinks-> :Water; }
+    modify { --- exec(Feed(b, w)); }
+}
+rule Feed(b:Bamboo, w:Water) {
+    negative { b -:Drinks-> :Water; }
+    modify { b -:Drinks-> w; eval { b.want = b.want + 7; b.bow = b.bow * 0.4; } }
+}
+
+rule Leaf {
+    c:Culm -:Of-> b:Bamboo;
+    if { ::tick - c.born > 5 && c.n >= 2 && c.sprays < (c.n * 2 > b.want ? 3 : 1) && random() < 0.12; }
+    modify {
+        l:Spray -:On-> c; l -:Of-> b;
+        eval { c.sprays = c.sprays + 1; }
+        ---
+        eval { l.born = ::tick; l.a = random(); l.size = (b.young ? 0.6 : 0.8) + random() * 0.5; }
+    }
+}
+
+// Bamboo that has water spreads.
+rule Sucker {
+    b:Bamboo -:Drinks-> :Water; b -:Roots-> g:Ground; g <-:Way-> h:Ground;
+    if { !b.young && b.has >= b.want && random() < 0.05; }
+    negative { :Bamboo -:Roots-> h; }
+    modify {
+        s:Bamboo -:Roots-> h; s -:Of-> b;
+        c:Culm -:Of-> s;
+        ---
+        eval {
+            s.young = true; s.want = 4 + random(4); s.born = ::tick;
+            s.x = h.x + random() * 0.6 - 0.3; s.y = h.y;
+            c.x = s.x; c.y = s.y; c.a = 1.5708; c.born = ::tick; c.ahead = c.x;
+        }
+    }
+}
+
+// Water that has gone through bamboo comes out as ink.
+rule Drip {
+    b:Bamboo -:Drinks-> :Water; b -:Roots-> g:Place;
+    if { ::tick % 40 == 0 && b.has >= b.want; }
+    negative { :Dew -:Of-> b; }
+    modify { d:Dew -:Of-> b; --- eval { d.x = b.x + 0.7; d.y = g.y + 1.6; d.born = ::tick; } }
+}
+
+// ---- Mountains
+
+rule Lift {
+    m:Mark -:Of-> s:Mountain;
+    modify { r:Ridge<m>; --- eval { r.born = ::tick; r.ty = r.y; r.ahead = r.x; } }
+}
+rule Crease { a:Ridge -t:Then-> b:Ridge; modify { a -:Slope<t>-> b; } }
+
+// Between every two points another appears, until the line is as rough as rock.
+rule Split {
+    a:Ridge -s:Slope-> b:Ridge; a -:Of-> m:Mountain;
+    if { ::tick % 2 == 0 && (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) > 0.9; }
+    modify {
+        delete(s);
+        a -:Slope-> c:Ridge -:Slope-> b; c -:Of-> m;
+        ---
+        eval {
+            def var d:double = Math::abs(a.x - b.x) + Math::abs(a.y - b.y);
+            c.x = (a.x + b.x) / 2.0 + (random() - 0.5) * 0.3 * (b.x - a.x);
+            c.y = (a.y + b.y) / 2.0;
+            c.ty = (a.ty + b.ty) / 2.0 + (random() - 0.42) * 0.3 * d;
+            c.born = ::tick; c.ahead = c.x;
+        }
+    }
+}
+rule Ease {
+    r:Ridge;
+    if { Math::abs(r.ty - r.y) > 0.01; }
+    modify { eval { r.y = r.y + (r.ty - r.y) * 0.2; } }
+}
+
+// Behind it stand others like it, larger and fainter.
+rule Echo {
+    m:Mountain;
+    if { m.echoes < 2 && ::tick - m.born == 4 + m.echoes * 8; }
+    modify {
+        eval { m.echoes = m.echoes + 1; }
+        ---
+        exec([EchoPoint(m)] ;> [EchoLine(m)]);
+    }
+}
+rule EchoPoint(m:Mountain) {
+    r:Ridge -:Of-> m;
+    modify {
+        r -:Echoes-> e:Peak -:Of-> m;
+        ---
+        eval {
+            def var k:double = m.echoes;
+            e.k = m.echoes; e.born = ::tick;
+            e.x = m.x + (r.x - m.x) * (1.0 + 0.45 * k) + k * 1.7 - 1.0;
+            e.y = r.ty * (0.86 - 0.12 * k) + 0.9 + 0.5 * k + random() * 1.1;
+        }
+    }
+}
+rule EchoLine(m:Mountain) {
+    a:Ridge -:Slope-> b:Ridge; a -:Of-> m;
+    a -:Echoes-> p:Peak; b -:Echoes-> q:Peak;
+    if { p.k == m.echoes && q.k == m.echoes; }
+    modify { p -:Skyline-> q; }
+}
+rule SplitFar {
+    a:Peak -s:Skyline-> b:Peak; a -:Of-> m:Stroke;
+    if { ::tick % 2 == 0 && Math::abs(a.x - b.x) > 0.8; }
+    modify {
+        delete(s);
+        a -:Skyline-> c:Peak -:Skyline-> b; c -:Of-> m;
+        ---
+        eval {
+            def var d:double = Math::abs(a.x - b.x) + Math::abs(a.y - b.y);
+            c.k = a.k; c.born = a.born;
+            c.x = (a.x + b.x) / 2.0 + (random() - 0.5) * 0.3 * (b.x - a.x);
+            c.y = (a.y + b.y) / 2.0 + (random() - 0.45) * 0.24 * d;
+        }
+    }
+}
+rule Fade {
+    m:Mark -:Of-> :Distance;
+    modify { p:Peak<m>; --- eval { p.k = 3; } }
+}
+rule Horizon { a:Peak -t:Then-> b:Peak; modify { a -:Skyline<t>-> b; } }
+
+// Its feet, and any drop it touches, join the way across.
+rule Foot {
+    m:Mountain;
+    if { !m.joined && ::tick - m.born > 14; }
+    modify { eval { m.joined = true; } --- exec([Path(m)] ;> [Start(m)] ;> [End(m)]); }
+}
+rule Path(m:Mountain) { a:Ridge -:Slope-> b:Ridge; a -:Of-> m; modify { a -:Way-> b; } }
+rule Start(m:Mountain) {
+    r:Ridge -:Of-> m; p:Place\(Ridge + Culm);
+    negative { :Ridge -:Slope-> r; }
+    if { near(r, p) < 0.8; }
+    modify { p -:Way-> r; }
+}
+rule End(m:Mountain) {
+    r:Ridge -:Of-> m; p:Place\(Ridge + Culm);
+    negative { r -:Slope-> :Ridge; }
+    if { near(r, p) < 0.8; }
+    modify { r -:Way-> p; }
+}
+rule Meet {
+    r:Ridge -:Of-> m:Mountain; p:Brink;
+    if { m.joined && near(r, p) < 1.3; }
+    negative { p <-:Way-> :Ridge; }
+    modify { --- exec(MeetHere(r, p) || MeetThere(r, p)); }
+}
+rule MeetHere(r:Ridge, p:Brink) {
+    if { p.side < 0.0; }
+    negative { p <-:Way-> :Ridge; }
+    modify { r -:Way-> p; }
+}
+rule MeetThere(r:Ridge, p:Brink) {
+    if { p.side > 0.0; }
+    negative { p <-:Way-> :Ridge; }
+    modify { p -:Way-> r; }
+}
+function near(a:Place, b:Place) : double {
+    return ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+}
+
+// Folds run down from the ridge, and fork as they go.
+rule Wrinkle {
+    r:Ridge -:Of-> m:Mountain;
+    if { ::tick - m.born > 12 && random() < 0.12; }
+    negative { :Fold -:On-> r; }
+    negative { g:Ground; if { Math::abs(g.x - r.x) < 0.7 && Math::abs(r.ty - 1.0 - g.y) < 1.5; } }
+    modify {
+        f:Fold -:On-> r; f -:Of-> m;
+        ---
+        eval {
+            f.x = r.x; f.y = r.ty - 0.12; f.born = ::tick;
+            f.a = -1.5708 + (random() - 0.5) * 1.3; f.long = 0.5 + random() * 1.1;
+        }
+    }
+}
+rule Deepen {
+    f:Fold -:Of-> m:Mountain;
+    if { f.n < 3 && ::tick - f.born == 5 && random() < 0.8; }
+    negative { o:Ground; if { Math::abs(o.x - f.x) < 0.7 && Math::abs(f.y - 1.4 - o.y) < 1.5; } }
+    modify {
+        g:Fold -:On-> f; g -:Of-> m;
+        ---
+        eval {
+            g.n = f.n + 1; g.born = ::tick;
+            def var s:double = 0.55 + random() * 0.5;
+            g.x = f.x + Math::cos(f.a) * f.long * s; g.y = f.y + Math::sin(f.a) * f.long * s;
+            g.a = -1.5708 + (f.a + 1.5708) * 0.5 + (random() - 0.5) * 0.9;
+            g.long = f.long * (0.7 + random() * 0.35);
+        }
+    }
+}
+
+rule Seedling {
+    a:Ridge -:Slope-> r:Ridge -:Slope-> b:Ridge; r -:Of-> m:Mountain;
+    if { ::tick - m.born > 22 && m.trees < 4 && random() < 0.02; }
+    if { Math::abs(b.y - a.y) < 0.9 * Math::abs(b.x - a.x); }
+    negative { t:Pine; if { Math::abs(t.x - r.x) < 1.9 && Math::abs(t.y - r.y) < 2.2; } }
+    modify { --- exec(Root(r, m)); }
+}
+rule Root(r:Ridge, m:Mountain) {
+    if { m.trees < 4; }
+    negative { t:Pine; if { Math::abs(t.x - r.x) < 1.9 && Math::abs(t.y - r.y) < 2.2; } }
+    modify {
+        p:Pine -:Of-> m;
+        eval { m.trees = m.trees + 1; }
+        ---
+        eval { p.x = r.x; p.y = r.ty - 0.05; p.tall = 3 + random(2); p.size = 0.5 + random() * 0.25; p.born = ::tick; }
+    }
+}
+
+// High ground catches mist, and mist comes down as a spring.
+rule Catch {
+    a:Ridge -:Slope-> r:Ridge -:Slope-> b:Ridge; r -:Of-> m:Mountain;
+    if { ::tick - m.born > 30 && random() < 0.05 && r.y > a.y && r.y > b.y && r.y > m.y + 1.2; }
+    negative { o:Mist -:Of-> m; if { Math::abs(o.x - r.x) < 3.5; } }
+    modify {
+        f:Mist -:Of-> m;
+        ---
+        eval { f.x = r.x + 0.8; f.y = r.y - 1.1 - random() * 0.8; f.wide = 2.6 + random() * 2.0; f.born = ::tick; }
+    }
+}
+rule Spring {
+    f:Mist -:Of-> m:Mountain;
+    if { ::tick - f.born > 35; }
+    negative { :River -:Of-> m; }
+    modify { --- exec(Well(f, m)); }
+}
+rule Well(f:Mist, m:Mountain) {
+    negative { :River -:Of-> m; }
+    modify {
+        s:River -:Of-> m;
+        w:Water -:Of-> s;
+        d:Dew -:Of-> m;
+        ---
+        eval {
+            s.x = f.x; s.y = f.y; s.way = 1.0; s.left = 9; s.born = ::tick;
+            w.x = f.x - 0.3; w.y = f.y - 0.3; w.born = ::tick;
+            d.x = f.x; d.y = f.y + 1.6; d.born = ::tick;
+        }
+    }
+}
+
+// ---- Pines
+
+rule Trunk {
+    p:Pine;
+    modify { --- exec(Sprout(p) || Extend(p)); }
+}
+rule Sprout(p:Pine) {
+    negative { :Bough -:Of-> p; }
+    modify {
+        b:Bough -:Of-> p;
+        ---
+        eval { b.x = p.x; b.y = p.y; b.long = 0.75 * p.size; b.a = 1.5708 + (random() - 0.5) * 0.7; b.born = ::tick; }
+    }
+}
+rule Extend(p:Pine) {
+    b:Bough -:Of-> p;
+    if { !b.side && b.n < p.tall && ::tick - b.born > 3; }
+    negative { b -:Bears-> o:Bough; if { !o.side; } }
+    modify {
+        b -:Bears-> c:Bough -:Of-> p;
+        ---
+        eval {
+            c.n = b.n + 1; c.born = ::tick;
+            c.x = b.x + Math::cos(b.a) * b.long; c.y = b.y + Math::sin(b.a) * b.long;
+            c.long = b.long * 0.94;
+            c.a = 1.5708 + (1.5708 - b.a) * 0.6 + (random() - 0.5) * 1.1;
+        }
+    }
+}
+rule Side {
+    b:Bough -:Of-> p:Pine;
+    if { !b.side && b.n >= 1 && ::tick - b.born > 5; }
+    negative { b -:Bears-> o:Bough; if { o.side; } }
+    modify {
+        b -:Bears-> c:Bough -:Of-> p;
+        ---
+        eval {
+            c.side = true; c.n = b.n; c.born = ::tick;
+            c.x = b.x + Math::cos(b.a) * b.long * 0.8; c.y = b.y + Math::sin(b.a) * b.long * 0.8;
+            c.long = p.size * (1.25 - 0.13 * b.n) * (0.75 + random() * 0.5);
+            c.a = (b.n % 2 == 0 ? 0.1 : 3.04) + (random() - 0.5) * 0.7;
+        }
+    }
+}
+rule Tuffet {
+    b:Bough -:Of-> p:Pine;
+    if { (b.side || b.n == p.tall) && ::tick - b.born > 4; }
+    negative { :Needles -:On-> b; }
+    modify {
+        l:Needles -:On-> b; l -:Of-> p;
+        ---
+        eval {
+            l.x = b.x + Math::cos(b.a) * b.long * 0.8; l.y = b.y + Math::sin(b.a) * b.long * 0.8;
+            l.size = p.size * (0.8 + random() * 0.35); l.born = ::tick;
+        }
+    }
+}
+
+// ---- Water
+
+rule Pour {
+    m:Mark -:Of-> s:River;
+    modify { w:Water<m>; --- eval { w.born = ::tick; } }
+}
+rule Course { a:Water -t:Then-> b:Water; modify { a -:Flow<t>-> b; } }
+
+// Its end finds the way down.
+rule Run {
+    w:Water -:Of-> r:River;
+    if { r.left > 0 && !w.still && ::tick - w.born >= 2; }
+    negative { w -:Flow-> :Water; }
+    modify {
+        eval { r.left = r.left - 1; }
+        ---
+        exec(Along(w, r) || Down(w, r) || Over(w, r) || Drop(w, r) || Plunge(w, r) || Pool(w));
+    }
+}
+rule Along(w:Water, r:River) {
+    w -:On-> p:Ground; p <-:Way-> q:Ground;
+    if { q.y < p.y + 0.22 && (q.x - p.x) * r.way > 0.0; }
+    negative { o:Water -:On-> q; o -:Of-> r; }
+    modify { --- exec(Next(w, r, q)); }
+}
+rule Down(w:Water, r:River) {
+    w -:On-> p:Ground; p <-:Way-> q:Ground;
+    if { q.y < p.y - 0.02; }
+    negative { o:Water -:On-> q; o -:Of-> r; }
+    modify { --- exec(Next(w, r, q)); }
+}
+rule Over(w:Water, r:River) {
+    w -:On-> p:Brink;
+    modify {
+        w -:Flow-> v:Water -:Of-> r;
+        ---
+        eval { v.x = p.x + p.side * 0.55; v.y = p.y - 1.5; v.n = w.n + 1; v.born = ::tick; }
+    }
+}
+rule Drop(w:Water, r:River) {
+    q:Ground;
+    negative { w -:On-> :Ground; }
+    negative { o:Water -:On-> q; o -:Of-> r; }
+    if { Math::abs(q.x - w.x) < 0.75 && q.y < w.y + 2.5; }
+    modify { --- exec(Next(w, r, q)); }
+}
+rule Next(w:Water, r:River, q:Ground) {
+    modify {
+        w -:Flow-> v:Water -:Of-> r; v -:On-> q;
+        ---
+        eval { v.x = q.x; v.y = q.y; v.n = w.n + 1; v.born = ::tick; }
+    }
+}
+rule Plunge(w:Water, r:River) {
+    negative { w -:On-> :Ground; }
+    modify {
+        w -:Flow-> v:Water -:Of-> r;
+        ---
+        eval { v.x = w.x + 0.1; v.y = -7.5; v.n = w.n + 1; v.still = true; v.born = ::tick; }
+    }
+}
+rule Pool(w:Water) { modify { eval { w.still = true; } } }
+
+rule Sedge {
+    w:Water -:On-> g:Ground; w -:Of-> r:River;
+    if { ::tick - w.born > 12 && random() < 0.01; }
+    negative { e:Reed; if { Math::abs(e.x - w.x) < 0.8; } }
+    modify { e:Reed -:Of-> r; --- eval { e.x = g.x + random() - 0.5; e.y = g.y - 0.2; e.a = random(); e.born = ::tick; } }
+}
+
+// ---- The moon
+
+rule Haze {
+    m:Moon;
+    if { m.clouds < 9 && ::tick % 2 == 0; }
+    modify {
+        c:Cloud -:Of-> m;
+        eval { m.clouds = m.clouds + 1; }
+        ---
+        eval {
+            def var a:double = m.clouds * 2.4 + random();
+            def var r:double = m.size * (1.3 + random() * 1.3);
+            c.x = m.x + Math::cos(a) * r * 1.9; c.y = m.y + Math::sin(a) * r * 0.8;
+            c.wide = m.size * (2.2 + random() * 1.6); c.born = ::tick;
+        }
+    }
+}
+
+// Water that the moon shines on opens its flowers. On a lake they can be walked on.
+rule Open {
+    m:Moon; w:Lake;
+    if { Math::abs(m.x - w.x) < 9.5 && random() < 0.07; }
+    negative { :Lotus -:On-> w; }
+    modify {
+        l:Lotus -:On-> w;
+        ---
+        eval {
+            l.x = w.x; l.y = w.y + 0.06; l.ahead = l.x; l.born = ::tick;
+            l.size = 0.55 + random() * 0.2; l.flower = random() < 0.45;
+        }
+    }
+}
+rule Link {
+    a:Lake -:Flow-> b:Lake; p:Lotus -:On-> a; q:Lotus -:On-> b;
+    negative { p -:Way-> q; }
+    modify { p -:Way-> q; }
+}
+rule LinkHere {
+    a:Ground -:Shore-> w:Lake; p:Lotus -:On-> w;
+    negative { a -:Way-> p; }
+    modify { a -:Way-> p; }
+}
+rule LinkThere {
+    w:Lake -:Shore-> a:Ground; p:Lotus -:On-> w;
+    negative { p -:Way-> a; }
+    modify { p -:Way-> a; }
+}
+rule Bloom {
+    m:Moon; w:Water\Lake -:Of-> r:River;
+    if { Math::abs(m.x - w.x) < 9.5 && random() < 0.02; }
+    w -:On-> g:Ground;
+    negative { :Lotus -:On-> w; }
+    modify {
+        l:Lotus -:On-> w; l -:Of-> r;
+        ---
+        eval { l.x = g.x; l.y = g.y - 0.55; l.ahead = -99.0; l.size = 0.3; l.flower = true; l.born = ::tick; }
+    }
+}
+
+// Stones in water are for stepping on.
+rule Hop {
+    t:Top; p:Place\(Culm + Ridge + Lotus);
+    if { p.x > t.x - 3.3 && p.x < t.x + 3.3 && Math::abs(p.y - t.y) < 1.6; }
+    if { typeof(p) != Ground; }
+    negative { t <-:Way-> p; }
+    negative { t -:Of-> s:Stone -:On-> :Ground; }
+    modify { --- exec(HopOn(t, p) || HopBack(t, p)); }
+}
+rule HopOn(t:Top, p:Place) { if { p.x > t.x; } negative { t <-:Way-> p; } modify { t -:Way-> p; } }
+rule HopBack(t:Top, p:Place) { negative { t <-:Way-> p; } modify { p -:Way-> t; } }
+rule Set(s:Stone, g:Ground) { modify { s -:On-> g; } }
+
+// ---- Birds come to what suits them
+
+rule Crane {
+    b:Bamboo -:Drinks-> :Water;
+    if { b.has >= b.want && random() < 0.04; }
+    negative { o:Bird -:Likes-> b; if { o.kind == 1; } }
+    modify { c:Bird -:Likes-> b; --- eval { c.kind = 1; c.x = b.x - 1.6; c.y = b.y; } exec(Fly(c)); }
+}
+rule Mate {
+    b:Bamboo -:Drinks-> w:Water -:Of-> r:River;
+    o:Bird -:Likes-> b;
+    if { o.kind == 1 && ::tick - o.born > 25; }
+    negative { :Bird -:Likes-> r; }
+    modify { c:Bird -:Likes-> r; --- eval { c.kind = 1; c.x = b.x - 3.0; c.y = o.y; } exec(Fly(c)); }
+}
+rule Magpie {
+    p:Pine -:Of-> m:Mountain; l:Needles -:Of-> p;
+    if { random() < 0.01; }
+    modify { --- exec(Perch(p, m, l)); }
+}
+rule Perch(p:Pine, m:Mountain, l:Needles) {
+    negative { :Bird -:Likes-> p; }
+    negative { a:Bird -:Likes-> q:Pine -:Of-> m; b:Bird -:Likes-> r:Pine -:Of-> m; }
+    modify { c:Bird -:Likes-> p; --- eval { c.kind = 2; c.x = l.x; c.y = l.y + 0.2; } exec(Fly(c)); }
+}
+rule Swallow {
+    c:Culm -:Of-> b:Bamboo;
+    if { b.held && c.n == b.has / 2 && random() < 0.04; }
+    negative { o:Bird -:Likes-> b; if { o.kind == 3; } }
+    modify { s:Bird -:Likes-> b; --- eval { s.kind = 3; s.x = c.x; s.y = c.y; } exec(Fly(s)); }
+}
+rule Goose {
+    m:Moon;
+    if { ::tick - m.born > 15 && random() < 0.05; }
+    negative { a:Bird -:Likes-> m; b:Bird -:Likes-> m; }
+    modify { s:Bird -:Likes-> m; --- eval { s.kind = 4; s.x = m.x + 2.6 + random() * 2.5; s.y = m.y - 1.0 - random() * 1.2; } exec(Fly(s)); }
+}
+rule Fly(b:Bird) {
+    modify {
+        ---
+        eval {
+            b.born = ::tick; b.since = ::tick; b.lasts = 28;
+            b.fx = b.x + 9.0 + random() * 6.0; b.fy = 7.5;
+        }
+    }
+}
+rule Count { :Bird; modify { --- eval { ::birds = ::birds + 1; } } }
+
+// ---- The bridge of birds
+
+rule Gather {
+    :You -:Stands-> a:Last; b:Far;
+    if { ::birds >= 7; }
+    negative { :Span; }
+    modify { --- exec({ ::laid = 0; } ;> LaySpan(a, b)*); }
+}
+rule LaySpan(a:Last, b:Far) {
+    if { ::laid < 7; }
+    modify {
+        s:Span;
+        ---
+        eval {
+            s.n = ::laid;
+            def var t:double = (s.n + 0.6) / 7.2;
+            s.x = a.x + (b.x - a.x) * t;
+            s.y = a.y + (b.y - a.y) * t + 5.0 * t * (1.0 - t);
+            s.ahead = s.x;
+            ::laid = ::laid + 1;
+        }
+    }
+}
+rule Alight {
+    b:Bird; s:Span;
+    if { ::tick % 4 == 0; }
+    negative { b -:Holds-> :Span; }
+    negative { :Bird -:Holds-> s; }
+    negative { o:Span; if { o.n < s.n; } negative { :Bird -:Holds-> o; } }
+    modify {
+        b -:Holds-> s;
+        ---
+        eval { b.fx = b.x; b.fy = b.y; b.x = s.x; b.y = s.y; b.since = ::tick; b.lasts = 35; }
+    }
+}
+rule LinkSpan {
+    a:Bird -:Holds-> s:Span; b:Bird -:Holds-> t:Span;
+    if { t.n == s.n + 1 && ::tick > a.since + a.lasts && ::tick > b.since + b.lasts; }
+    negative { s -:Way-> t; }
+    modify { s -:Way-> t; }
+}
+rule FirstSpan {
+    a:Bird -:Holds-> s:Span; g:Last;
+    if { s.n == 0 && ::tick > a.since + a.lasts; }
+    negative { g -:Way-> s; }
+    modify { g -:Way-> s; }
+}
+rule LastSpan {
+    a:Bird -:Holds-> s:Span; g:Far;
+    if { s.n == 6 && ::tick > a.since + a.lasts; }
+    negative { s -:Way-> g; }
+    modify { s -:Way-> g; }
+}
