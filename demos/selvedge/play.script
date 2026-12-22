@@ -1,0 +1,71 @@
+# The whole game, by its real controls. See winter-app/src/script.rs.
+60 axis move 1 0.25
+165 axis move 0 0
+193 press pull
+493 release pull
+499 axis move 1 -0.1
+689 axis move 0 0
+697 press knit
+917 release knit
+923 axis move 1 0
+1113 axis move 0 0
+1121 press pull
+1281 release pull
+1287 axis move 1 0
+1457 axis move 0 0
+1465 press knit
+1685 release knit
+1691 axis move 1 0
+1841 axis move 0 0
+1849 axis move 0 1
+1869 axis move 0 0
+1877 press pull
+2297 release pull
+2303 axis move 1 0
+2478 axis move 0 0
+2486 press knit
+2746 release knit
+2752 axis move 1 0
+2812 axis move 0 0
+2820 axis move 1 0
+2950 axis move 0 0
+2958 axis move 1 0.1
+3008 axis move 0 0
+3016 axis move 1 0
+3126 axis move 0 0
+3134 press knit
+3234 release knit
+3240 axis move 0.6 0
+3240 press knit
+3660 release knit
+3666 axis move 0 0
+3686 tap baa
+3772 press pull
+4072 release pull
+4078 axis move 1 -0.3
+4138 axis move 0 0
+4146 press pull
+4446 release pull
+4452 axis move 1 0.4
+4512 axis move 0 0
+4520 press pull
+4850 release pull
+4856 tap baa
+4942 axis move 1 0
+5052 axis move 0 0
+5060 press pull
+5480 release pull
+5486 axis move 1 -0.05
+5566 axis move 0 0
+5604 press knit
+5664 axis move 0.5 0
+6244 release knit
+6244 axis move 1 0
+6464 axis move 0 0
+6472 axis move 1 0
+6632 axis move 0 0
+6640 press pull
+8940 release pull
+9006 press knit
+11206 release knit
+11312 end

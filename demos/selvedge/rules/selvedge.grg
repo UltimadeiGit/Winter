@@ -1,0 +1,113 @@
+#using "selvedge.gm"
+
+// Runs one stitch: the last one worked, unless something hangs from it.
+rule Pull(h:Holder, c:Cloth) : (Stitch) {
+    c -t:Tip-> s:Stitch -i:In-> r:Row;
+    if { c.loose; }
+    negative { s <-:Hangs- :Stitch; }
+    iterated { s -g:Hangs->; modify { delete(g); } }
+    optional { s -n:Then-> before:Stitch; modify { delete(n); c -:Tip-> before; } }
+    optional { h -w:Winds-> top:Stitch; modify { delete(w); s -:Then-> top; } }
+    modify {
+        delete(t, i);
+        h -:Winds-> s;
+        eval { c.bound = false; }
+        return(s);
+        ---
+        exec(Bare(c, r));
+    }
+}
+
+// A row with no stitches left is no row, and whatever held it lets go.
+rule Bare(c:Cloth, r:Row) {
+    negative { :Stitch -:In-> r; }
+    optional { r -:Above-> under:Row; modify { c -:Last-> under; } }
+    modify { delete(r); }
+}
+
+// The first row of something new, on the edge that this stitch is part of. It is
+// as far from any support as the edge is.
+rule CastOn(edge:Stitch, var pattern:int) : (Cloth) {
+    edge -:In-> r:Row -:Of-> on:Cloth;
+    if { r.reach < reach(pattern) || on.bound; }
+    modify {
+        c:Cloth -:Last-> first:Row -:Of-> c;
+        eval {
+            c.pattern = pattern == 1 ? Pattern::rib : pattern == 2 ? Pattern::lace
+                : pattern == 3 ? Pattern::cable : Pattern::plain;
+            c.loose = true;
+            first.reach = on.bound ? 1 : r.reach + 1;
+        }
+        return(c);
+    }
+}
+
+// A cloth that hangs from nothing, once there is nothing else.
+rule Begin : (Cloth) {
+    modify {
+        c:Cloth -:Last-> :Row -:Of-> c;
+        eval { c.pattern = Pattern::whole; c.loose = true; }
+        return(c);
+    }
+}
+
+// How many rows each pattern can hold out over nothing.
+function reach(var pattern:int) : int {
+    return (pattern == 0 ? 12 : pattern == 1 ? 24 : pattern == 2 ? 4 : pattern == 3 ? 60 : 1000000);
+}
+
+rule NextRow(c:Cloth, var pattern:int) {
+    c -l:Last-> r:Row;
+    if { r.reach < reach(pattern); }
+    modify {
+        delete(l);
+        c -:Last-> q:Row -:Above-> r;
+        q -:Of-> c;
+        eval { q.reach = r.reach + 1; }
+    }
+}
+
+// Works the yarn's end into the last row.
+rule Knit(h:Holder, c:Cloth) : (Stitch) {
+    h -w:Winds-> s:Stitch;
+    c -:Last-> r:Row;
+    optional { s -n:Then-> next:Stitch; modify { delete(n); h -:Winds-> next; } }
+    optional { c -t:Tip-> last:Stitch; modify { delete(t); s -:Then-> last; } }
+    modify {
+        delete(w);
+        c -:Tip-> s -:In-> r;
+        return(s);
+    }
+}
+
+rule Hang(s:Stitch, under:Stitch) { modify { s -:Hangs-> under; } }
+
+rule Bind(c:Cloth) { modify { eval { c.bound = true; } } }
+
+// Light falls through lace, and a flower that has light grows up and holds it.
+rule Bloom(f:Flower, c:Cloth) {
+    c -:Last-> r:Row;
+    if { c.pattern == Pattern::lace; }
+    negative { f -:Holds-> :Row; }
+    modify { f -:Holds-> r; eval { r.reach = 0; } }
+}
+
+// From one winding to another, such as from the moth back to you.
+rule Give(from:Holder, to:Holder) : (Stitch) {
+    from -w:Winds-> s:Stitch;
+    optional { s -n:Then-> next:Stitch; modify { delete(n); from -:Winds-> next; } }
+    optional { to -v:Winds-> top:Stitch; modify { delete(v); s -:Then-> top; } }
+    modify { delete(w); to -:Winds-> s; return(s); }
+}
+
+// Splices the yarn, so that a stitch from inside the ball comes next.
+rule Splice(h:Holder, s:Stitch) {
+    h -w:Winds-> top:Stitch;
+    outer:Stitch -o:Then-> s;
+    hom(top, outer);
+    optional { s -n:Then-> inner:Stitch; modify { delete(n); outer -:Then-> inner; } }
+    modify { delete(w, o); h -:Winds-> s -:Then-> top; }
+}
+
+// At the end, everything is loose.
+rule Loosen { c:Cloth; if { !c.loose; } modify { eval { c.loose = true; } } }

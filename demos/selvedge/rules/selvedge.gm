@@ -1,0 +1,32 @@
+// Knitting. A stitch is a bit of yarn, and no rule makes or destroys one.
+
+node class Stitch { n:int; dye:int; }
+// The way the yarn runs: from each stitch to the one worked before it.
+edge class Then;
+edge class Hangs;       // from a stitch to the one it was drawn through
+edge class In;          // from a stitch to its row
+
+// How far a row is from anything that holds it up.
+node class Row { reach:int; }
+edge class Above;       // from a row to the one below it
+edge class Of;          // from a row to its cloth
+
+// The last is for the end, when everything is one cloth.
+enum Pattern { plain, rib, lace, cable, whole }
+
+node class Cloth {
+    pattern:Pattern;
+    loose:boolean;      // whether its end can be pulled
+    bound:boolean;      // whether its last row is joined to something
+}
+edge class Tip;         // from a cloth to its last stitch, the loose end
+edge class Last;        // from a cloth to its last row
+
+// Whoever has yarn has it wound up, the last bit on the outside.
+abstract node class Holder;
+node class You extends Holder;
+node class Moth extends Holder;
+edge class Winds;
+
+node class Flower;
+edge class Holds;       // from a flower to the row that rests on it
