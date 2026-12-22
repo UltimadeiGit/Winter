@@ -82,6 +82,8 @@ pub struct Scene {
     pub light: Vec3,
     /// Linear RGB. Distant objects fade towards it.
     pub background: Vec3,
+    /// Whether to draw ink lines.
+    pub outlines: bool,
     pub lamps: Vec<Lamp>,
     /// Linear RGB.
     pub lamp_color: Vec3,
@@ -101,6 +103,7 @@ impl Default for Scene {
             instances: Vec::new(),
             light: Vec3::new(-0.5, -1.0, -0.35),
             background: Vec3::splat(0.9),
+            outlines: true,
             lamps: Vec::new(),
             lamp_color: Vec3::ONE,
             windows: Vec::new(),

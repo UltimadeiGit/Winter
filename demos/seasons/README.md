@@ -8,6 +8,10 @@ seasons` plays it, and `seasons help` lists the controls and options.
 - `island.txt` is the premade part: a drawing of the island, to be edited by hand.
 - `tuning.toml` is how the player moves. Changes apply when saved.
 
+The graph view (G, or the view button) shows the world as it really is: every
+node and edge, where the thing it stands for would be. You can still walk around and
+do everything in it. `seasons help` says what the colours mean.
+
 ## What happens, and why
 | Season | What it does | Because |
 |---|---|---|

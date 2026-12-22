@@ -26,6 +26,8 @@ enum Order {
     Tick(Option<NodeId>),
     /// Applies one of the player's rules.
     Act(&'static str, Vec<Value>),
+    /// Whether to include the graph itself from now on.
+    ShowGraph(bool),
 }
 
 enum Ahead {
@@ -65,6 +67,10 @@ impl Flow {
 
     pub fn act(&self, rule: &'static str, on: Vec<Value>) {
         self.order(Order::Act(rule, on));
+    }
+
+    pub fn show_graph(&self, show: bool) {
+        self.order(Order::ShowGraph(show));
     }
 
     fn order(&self, order: Order) {
@@ -114,6 +120,7 @@ fn live(
     ahead: &Sender<Ahead>,
     shapes: Shapes,
 ) {
+    let mut with_web = false;
     let mut stood = None;
     let mut since = REFRESH;
     for order in orders {
@@ -123,6 +130,7 @@ fn live(
                     since = REFRESH;
                 }
             }
+            Order::ShowGraph(show) => with_web = show,
             Order::Tick(standing) => {
                 if standing != stood {
                     match standing {
@@ -143,7 +151,9 @@ fn live(
                 } else {
                     Ahead::Tick
                 };
-                if ahead.send(next).is_err() || looks.send(Look::new(&world, &shapes)).is_err() {
+                if ahead.send(next).is_err()
+                    || looks.send(Look::new(&world, &shapes, with_web)).is_err()
+                {
                     return;
                 }
             }
@@ -179,7 +189,7 @@ fn look_ahead(orders: &Receiver<Ahead>, looks: &Sender<Look>, shapes: Shapes, ti
                 let world = world.as_mut().expect("it starts with one");
                 world.tick().expect("the rules work");
                 behind -= 1;
-                if behind == 0 && looks.send(Look::new(world, &shapes)).is_err() {
+                if behind == 0 && looks.send(Look::new(world, &shapes, false)).is_err() {
                     return;
                 }
             }
@@ -202,7 +212,7 @@ mod tests {
         for _ in 0..301 {
             world.tick().unwrap();
         }
-        let real = Look::new(&world, &shapes);
+        let real = Look::new(&world, &shapes, false);
         assert_eq!(forecast.year, real.year);
         assert_eq!(forecast.ground.vertices, real.ground.vertices);
         assert_eq!(forecast.instances.len(), real.instances.len());

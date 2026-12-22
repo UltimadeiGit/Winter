@@ -10,6 +10,7 @@ use winter::{
 
 use crate::{
     land::{Land, mix, paint},
+    web::{Place, Web},
     world::{Names, World, number},
 };
 
@@ -141,6 +142,10 @@ impl Shapes {
     }
 }
 
+fn fixed(at: Vec3) -> Place {
+    Place { at, floats: None }
+}
+
 /// Something that can be picked up.
 #[derive(Clone, Copy, Debug)]
 pub struct Thing {
@@ -209,10 +214,14 @@ pub struct Look {
     pub sea: Option<f32>,
     pub carried_lamp: bool,
     pub carried_seeds: usize,
+    /// Where each node is, except the player's and what they carry.
+    pub places: HashMap<NodeId, Place>,
+    /// The graph itself, if asked for.
+    pub web: Option<Web>,
 }
 
 impl Look {
-    pub fn new(world: &World, shapes: &Shapes) -> Self {
+    pub fn new(world: &World, shapes: &Shapes, with_web: bool) -> Self {
         let (graph, names) = (&world.graph, &*world.names);
         let land = Land::new(graph, names);
         let mut look = Self {
@@ -229,8 +238,13 @@ impl Look {
             sea: (world.global("mirror") > 1.0).then(|| world.sea() as f32),
             carried_lamp: false,
             carried_seeds: 0,
+            places: HashMap::new(),
+            web: None,
             land,
         };
+        for cell in &look.land.cells {
+            look.places.insert(cell.plot, fixed(cell.middle));
+        }
         look.instances
             .push(Instance::new(shapes.ground, Mat4::IDENTITY, GROUND));
         for plant in graph.nodes_of(names.plant) {
@@ -242,6 +256,7 @@ impl Look {
             if graph.node_class(node) == names.lamp {
                 look.lamps.push(Thing { node, at });
                 let light = at + Vec3::Y * 1.75;
+                look.places.insert(node, fixed(light));
                 look.lights.push(Lamp {
                     position: light,
                     reach: 6.5,
@@ -249,6 +264,7 @@ impl Look {
                 look.lamp(shapes, light, Some(at));
             } else {
                 look.seeds.push(Thing { node, at });
+                look.places.insert(node, fixed(at + Vec3::Y * 0.35));
                 look.instances.push(Instance {
                     color: SEED,
                     glow: 0.6,
@@ -282,6 +298,9 @@ impl Look {
         }
         if let Some(plot) = world.sundial {
             look.sundial(shapes, plot);
+        }
+        if with_web {
+            look.web = Some(Web::new(world, &look));
         }
         look
     }
@@ -373,6 +392,13 @@ impl Look {
         let object = PLANTS + self.planted.len() as u32;
         self.planted.push(graph.target(holds));
 
+        // Its number once it is added below.
+        let floating = floats.then_some(self.floating.len());
+        let place = |at| Place {
+            at,
+            floats: floating,
+        };
+        self.places.insert(plant, place(top + Vec3::Y * 0.3));
         let start = self.instances.len();
         let (stem, bulb) = (mix(seasons, STEMS), mix(seasons, BULBS));
         if floats {
@@ -422,6 +448,8 @@ impl Look {
                 let swell = of(part, "swell");
                 ripest = ripest.max(swell);
                 let radius = 0.1 + swell.max(0.0) * 0.3;
+                let middle = frame.transform_point3(Vec3::Y * radius);
+                self.places.insert(part, place(middle));
                 add(
                     shapes.ball,
                     frame
@@ -455,6 +483,7 @@ impl Look {
                 }
             }
             let end = frame * Mat4::from_translation(Vec3::Y * length);
+            self.places.insert(part, place(end.w_axis.truncate()));
             let next = graph.outgoing(part).filter(bears);
             left.extend(next.map(|e| (graph.target(e), end)));
         }

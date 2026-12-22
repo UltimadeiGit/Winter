@@ -4,6 +4,7 @@ mod flow;
 mod game;
 mod land;
 mod look;
+mod web;
 mod world;
 
 use std::{
@@ -33,6 +34,14 @@ and what you move, plant or pick changes what happens next.
   Gather seeds        Q                     top button (Y)
   Plant a seed        F                     right button (B)
   Hurry time along    hold T                hold a right shoulder button
+  See the graph       G                     view button (left of the middle)
+
+The graph view shows every node and edge. Whatever a rule has just made flashes.
+  Nodes  plots in their season's colour; purple plants, green stems and tips,
+         pink bulbs; lamps and seeds are yellow
+  Edges  seams go from blue to orange as they strain, and are red once broken;
+         thick gold folds; brown roots, cyan tethers; faint purple lines from
+         each part to its plant
 
 Click to capture the mouse. Escape lets it go, then closes the window.
 
@@ -44,6 +53,7 @@ Click to capture the mouse. Escape lets it go, then closes the window.
   --length S    how long a year is, in seconds                         [240]
   --size WxH    how large the window or pictures are                   [1600x900]
   --at X,Z,DEG  where to begin, and which way to look
+  --view graph  begin in the graph view
   --frames N    close after this many frames";
 
 /// The simulation makes many small, short-lived allocations, which this is much
@@ -60,6 +70,7 @@ struct Options {
     size: (u32, u32),
     frames: Option<u32>,
     at: Option<[f32; 3]>,
+    graph: bool,
 }
 
 fn main() {
@@ -115,6 +126,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options, Failure> {
         size: (1600, 900),
         frames: None,
         at: None,
+        graph: false,
     };
     while let Some(word) = args.next() {
         if !word.starts_with("--") {
@@ -126,6 +138,13 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options, Failure> {
             "--year" => options.year = value.parse()?,
             "--length" => options.length = value.parse()?,
             "--frames" => options.frames = Some(value.parse()?),
+            "--view" => {
+                options.graph = match value.as_str() {
+                    "graph" => true,
+                    "world" => false,
+                    _ => return Err("the views are graph and world".into()),
+                }
+            }
             "--at" => {
                 let numbers: Result<Vec<f32>, _> = value.split(',').map(str::parse).collect();
                 options.at = Some(
@@ -163,6 +182,9 @@ fn begin(options: &Options, patient: bool) -> Result<Seasons, Failure> {
     let mut game = Seasons::new(world, options.length, tuning, patient);
     if let Some([x, z, degrees]) = options.at {
         game.place(x, z, degrees.to_radians());
+    }
+    if options.graph {
+        game.toggle_graph();
     }
     Ok(game)
 }

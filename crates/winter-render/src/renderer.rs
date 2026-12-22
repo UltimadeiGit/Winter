@@ -131,6 +131,7 @@ struct SceneBuffers {
     light_view_proj: Mat4,
     to_light: Vec3,
     background: Vec3,
+    outlines: bool,
     lamps: Vec<Lamp>,
     lamp_color: Vec3,
     windows: Vec<Window>,
@@ -553,7 +554,12 @@ impl Renderer {
                     ink: settings.ink.extend(1.0).into(),
                     near: camera.near,
                     fog_distance: settings.fog_distance,
-                    line_radius: radius.round().max(1.0) as i32,
+                    // With no radius, everything is compared with itself.
+                    line_radius: if scene.outlines {
+                        radius.round().max(1.0) as i32
+                    } else {
+                        0
+                    },
                     supersample: supersample as i32,
                     view: settings.view as u32,
                     _pad: [0; 3],
@@ -655,6 +661,7 @@ impl SceneBuffers {
             light_view_proj: Mat4::IDENTITY,
             to_light: Vec3::ZERO,
             background: Vec3::ZERO,
+            outlines: true,
             lamps: Vec::new(),
             lamp_color: Vec3::ONE,
             windows: Vec::new(),
@@ -693,6 +700,7 @@ impl SceneBuffers {
         gpu.queue.write_buffer(&self.instances, 0, cast_slice(&raw));
 
         self.background = scene.background;
+        self.outlines = scene.outlines;
         let to_light = -scene.light.normalize();
         let (centre, radius) = scene.shadows.unwrap_or_else(|| {
             let bounds: Vec<_> = self.batches.iter().map(|b| b.bounds).collect();

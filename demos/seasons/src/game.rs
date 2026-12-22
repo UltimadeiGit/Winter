@@ -18,6 +18,7 @@ use crate::{
     flow::Flow,
     land::Land,
     look::{FOLDS, GROUND, LAMP, Look, MOTES, PLAYER, SEA, SEED, Shapes, Thing},
+    web::{self, News, line},
     world::{TICK, World, noise},
 };
 
@@ -95,6 +96,9 @@ pub struct Seasons {
     yaw: f32,
     pitch: f32,
     seconds: f32,
+    /// Whether the graph has been asked for. It comes with the next tick.
+    graph: bool,
+    news: News,
 }
 
 impl Seasons {
@@ -103,7 +107,7 @@ impl Seasons {
         let shapes = Shapes::new(&mut scene);
         let mut beyond = Scene::default();
         Shapes::new(&mut beyond);
-        let look = Look::new(&world, &shapes);
+        let look = Look::new(&world, &shapes, false);
         let start = world.graph.outgoing(world.walker).next();
         let start = start.map_or(Vec3::ZERO, |e| look.land.cell(world.graph.target(e)).middle);
         let flow = Flow::new(world, shapes, year);
@@ -131,12 +135,20 @@ impl Seasons {
             yaw: 0.4,
             pitch: 0.32,
             seconds: 0.0,
+            graph: false,
+            news: News::default(),
             look,
         };
         game.scene
             .set_mesh(shapes.ground, std::mem::take(&mut game.look.ground));
         game.make_solid();
         game
+    }
+
+    /// Changes between the world and the graph behind it.
+    pub fn toggle_graph(&mut self) {
+        self.graph = !self.graph;
+        self.flow.show_graph(self.graph);
     }
 
     /// Puts the player somewhere, looking along an angle.
@@ -157,6 +169,9 @@ impl Seasons {
     /// Takes in the world as it is after its next tick.
     fn catch_up(&mut self, look: Look) {
         self.risen = look.risen(&self.look);
+        if let (Some(before), Some(after)) = (&self.look.web, &look.web) {
+            self.news.update(before, after, self.seconds);
+        }
         self.sea = [self.sea[1], look.sea.unwrap_or(ABYSS)];
         self.look = look;
         self.scene
@@ -439,9 +454,31 @@ impl Seasons {
     fn furnish(&mut self, at: Vec3, eye: Vec3) {
         let scene = &mut self.scene;
         scene.instances.clear();
-        scene.instances.extend(&self.look.instances);
         let behind = 1.0 - self.progress.min(1.0);
-        for ((_, range), risen) in self.look.floating.iter().zip(&self.risen) {
+        let web = self.look.web.as_ref();
+        if let Some(web) = web {
+            let fallen: Vec<f32> = self.risen.iter().map(|r| r * behind).collect();
+            web.draw(
+                &self.shapes,
+                &fallen,
+                &self.news,
+                self.seconds,
+                &mut scene.instances,
+            );
+            // The player's own edge moves along with them.
+            if self.footing == Footing::Ground
+                && let Some(cell) = self.look.land.nearest(at)
+            {
+                let ends = [at, cell.middle];
+                scene
+                    .instances
+                    .extend(line(&self.shapes, ends, 0.04, web::PLAYER));
+            }
+        } else {
+            scene.instances.extend(&self.look.instances);
+        }
+        let floating = self.look.floating.iter().filter(|_| web.is_none());
+        for ((_, range), risen) in floating.zip(&self.risen) {
             for instance in &mut scene.instances[range.clone()] {
                 instance.transform.w_axis.y -= risen * behind;
             }
@@ -461,7 +498,12 @@ impl Seasons {
         let turn = Quat::from_rotation_y(self.yaw);
         for feet in me {
             scene.instances.push(Instance {
-                color: vec3(0.10, 0.10, 0.13),
+                color: if web.is_some() {
+                    web::PLAYER
+                } else {
+                    vec3(0.10, 0.10, 0.13)
+                },
+                glow: if web.is_some() { 0.5 } else { 0.0 },
                 ..Instance::new(self.shapes.body, Mat4::from_translation(feet), PLAYER)
             });
             scene.instances.push(Instance {
@@ -523,7 +565,9 @@ impl Seasons {
         scene.lamp_color = LAMP;
 
         self.marks();
-        self.motes(at);
+        if self.look.web.is_none() {
+            self.motes(at);
+        }
         self.windows(at, eye);
     }
 
@@ -670,7 +714,8 @@ impl Seasons {
                 ..Instance::new(self.shapes.ring, transform, FOLDS + 100_000)
             });
         }
-        if self.look.sea.is_some() {
+        // It would hide the part of the graph that is under it.
+        if self.look.sea.is_some() && self.look.web.is_none() {
             let level = self.sea[0] + (self.sea[1] - self.sea[0]) * self.progress.min(1.0);
             let window = self.future.then(|| {
                 scene.windows.push(Window {
@@ -736,6 +781,9 @@ impl Game for Seasons {
         let look = tick.input.motion("look");
         self.yaw -= look.x;
         self.pitch = (self.pitch - look.y).clamp(-0.6, 1.4);
+        if tick.input.pressed("graph") {
+            self.toggle_graph();
+        }
         self.flow(tick);
         if let Some(future) = self.flow.future(self.patient && !self.future) {
             let beyond = self.scene.beyond.as_mut().expect("made at the start");
@@ -791,7 +839,9 @@ impl Game for Seasons {
             eye.y = eye.y.max(self.sea_now() + 0.3);
         }
         let (sky, light) = self.look.sky(at);
-        self.scene.background = sky;
+        let as_graph = self.look.web.is_some();
+        self.scene.background = if as_graph { web::BACKGROUND } else { sky };
+        self.scene.outlines = !as_graph;
         self.scene.light = light;
         self.scene.time = self.seconds;
         self.scene.shadows = Some((Vec3::ZERO, 50.0));
@@ -815,10 +865,11 @@ impl Game for Seasons {
         } else {
             first.1.into()
         };
-        Some(format!(
-            "Seasons: {mixed}, year {}",
-            self.look.year as u32 + 1
-        ))
+        let mut title = format!("Seasons: {mixed}, year {}", self.look.year as u32 + 1);
+        if let Some(web) = &self.look.web {
+            title += &format!(" | {} nodes, {} edges", web.nodes, web.edges);
+        }
+        Some(title)
     }
 }
 
@@ -852,6 +903,7 @@ pub fn bindings() -> Bindings {
             ],
         )
         .action("gather", &[key(KeyCode::KeyQ), pad(PadButton::North)])
+        .action("graph", &[key(KeyCode::KeyG), pad(PadButton::Select)])
         .action("plant", &[key(KeyCode::KeyF), pad(PadButton::East)])
         .action(
             "hurry",

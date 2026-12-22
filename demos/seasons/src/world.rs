@@ -34,6 +34,8 @@ pub struct Names {
     pub carries: TypeId,
     /// Where seams keep how far they have opened, and folds how large they are.
     pub gap: usize,
+    pub strain: usize,
+    pub grain: usize,
     pub size: usize,
     program: Arc<Program>,
 }
@@ -61,6 +63,12 @@ impl Names {
             of: edge("Of"),
             stands: edge("Stands"),
             carries: edge("Carries"),
+            strain: model.edges[edge("Joined")]
+                .slot("strain")
+                .expect("seams have it"),
+            grain: model.edges[edge("Joined")]
+                .slot("grain")
+                .expect("seams have it"),
             gap: model.edges[edge("Rift")]
                 .slot("gap")
                 .expect("seams have it"),
@@ -69,6 +77,22 @@ impl Names {
                 .expect("folds have it"),
             program,
         }
+    }
+
+    /// Every class of edge there can be.
+    pub fn edges(&self) -> [TypeId; 10] {
+        [
+            self.joined,
+            self.rift,
+            self.fold,
+            self.on,
+            self.rooted,
+            self.tether,
+            self.bears,
+            self.of,
+            self.stands,
+            self.carries,
+        ]
     }
 
     /// Reads a number kept by a node.
