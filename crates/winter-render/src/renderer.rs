@@ -94,7 +94,11 @@ struct InkParams {
     line_radius: i32,
     supersample: i32,
     view: u32,
-    _pad: [u32; 3],
+    /// 0 for a scene without media.
+    sky: u32,
+    time: f32,
+    lines: u32,
+    color: [f32; 4],
 }
 
 #[repr(C)]
@@ -132,6 +136,7 @@ struct SceneBuffers {
     to_light: Vec3,
     background: Vec3,
     outlines: bool,
+    media: Option<crate::Media>,
     lamps: Vec<Lamp>,
     lamp_color: Vec3,
     windows: Vec<Window>,
@@ -147,6 +152,7 @@ struct Targets {
     id: wgpu::TextureView,
     depth: wgpu::TextureView,
     ink_params: wgpu::Buffer,
+    letters: wgpu::Buffer,
     ink_group: wgpu::BindGroup,
 }
 
@@ -562,9 +568,27 @@ impl Renderer {
                     },
                     supersample: supersample as i32,
                     view: settings.view as u32,
-                    _pad: [0; 3],
+                    sky: scene.media.as_ref().map_or(0, |m| u32::from(m.sky).max(1)),
+                    time: scene.time,
+                    // Text only goes over the finished picture.
+                    lines: match &scene.media {
+                        Some(media) if i == 0 => media.text.len().min(3) as u32,
+                        _ => 0,
+                    },
+                    color: scene.media.as_ref().map_or([1.0; 4], |m| {
+                        let [ascii, pixel, pencil] = m.color;
+                        [ascii, pixel, pencil, 0.0]
+                    }),
                 }),
             );
+        }
+
+        for (scene, _, _, targets) in &views {
+            if let Some(media) = &scene.media {
+                let packed = crate::media::pack(media);
+                gpu.queue
+                    .write_buffer(&targets.letters, 0, cast_slice(&packed));
+            }
         }
 
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
@@ -662,6 +686,7 @@ impl SceneBuffers {
             to_light: Vec3::ZERO,
             background: Vec3::ZERO,
             outlines: true,
+            media: None,
             lamps: Vec::new(),
             lamp_color: Vec3::ONE,
             windows: Vec::new(),
@@ -701,6 +726,7 @@ impl SceneBuffers {
 
         self.background = scene.background;
         self.outlines = scene.outlines;
+        self.media.clone_from(&scene.media);
         let to_light = -scene.light.normalize();
         let (centre, radius) = scene.shadows.unwrap_or_else(|| {
             let bounds: Vec<_> = self.batches.iter().map(|b| b.bounds).collect();
@@ -816,6 +842,12 @@ impl Targets {
             usage: Usage::UNIFORM | Usage::COPY_DST,
             mapped_at_creation: false,
         });
+        let letters = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("letters"),
+            size: (crate::media::SIZE * 4) as u64,
+            usage: Usage::STORAGE | Usage::COPY_DST,
+            mapped_at_creation: false,
+        });
         let size = (output.0 * supersample, output.1 * supersample);
         let color = texture(gpu, "color", size, COLOR);
         let normal = texture(gpu, "normal", size, NORMAL);
@@ -833,6 +865,10 @@ impl Targets {
                 picture(2, &normal),
                 picture(3, &id),
                 picture(4, &depth),
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: letters.as_entire_binding(),
+                },
             ],
         });
         Self {
@@ -843,6 +879,7 @@ impl Targets {
             id,
             depth,
             ink_params,
+            letters,
             ink_group,
         }
     }

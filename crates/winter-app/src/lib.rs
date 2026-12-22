@@ -4,6 +4,7 @@ mod input;
 mod live;
 mod run;
 mod script;
+mod sony;
 mod time;
 
 pub use input::{AxisSource, Bindings, Button, Input, MotionSource};

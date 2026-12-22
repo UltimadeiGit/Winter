@@ -7,7 +7,7 @@ use std::sync::{
 
 use glam::{Mat4, Vec3, Vec4};
 
-use crate::Mesh;
+use crate::{Media, Mesh};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MeshId(pub(crate) u32);
@@ -84,6 +84,8 @@ pub struct Scene {
     pub background: Vec3,
     /// Whether to draw ink lines.
     pub outlines: bool,
+    /// Draws each surface in a medium of its own.
+    pub media: Option<Media>,
     pub lamps: Vec<Lamp>,
     /// Linear RGB.
     pub lamp_color: Vec3,
@@ -104,6 +106,7 @@ impl Default for Scene {
             light: Vec3::new(-0.5, -1.0, -0.35),
             background: Vec3::splat(0.9),
             outlines: true,
+            media: None,
             lamps: Vec::new(),
             lamp_color: Vec3::ONE,
             windows: Vec::new(),

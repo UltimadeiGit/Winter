@@ -6,6 +6,8 @@ use gilrs::{Axis, Gilrs};
 use glam::Vec2;
 use winit::{event::MouseButton, keyboard::KeyCode};
 
+use crate::sony::Sony;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Button {
     Key(KeyCode),
@@ -175,6 +177,7 @@ pub(crate) struct Devices {
     tapped: HashSet<Button>,
     mouse: Vec2,
     pads: Option<Gilrs>,
+    sony: Option<Sony>,
 }
 
 impl Devices {
@@ -191,6 +194,7 @@ impl Devices {
             tapped: HashSet::new(),
             mouse: Vec2::ZERO,
             pads,
+            sony: Some(Sony::new()),
         }
     }
 
@@ -214,6 +218,14 @@ impl Devices {
     }
 
     pub fn poll_pads(&mut self) {
+        let sony: Vec<_> = self
+            .sony
+            .iter()
+            .flat_map(|s| s.changes.try_iter())
+            .collect();
+        for (button, down) in sony {
+            self.button(Button::Pad(button), down);
+        }
         let Some(pads) = &mut self.pads else { return };
         let mut changes = Vec::new();
         while let Some(event) = pads.next_event() {
@@ -279,6 +291,10 @@ impl Devices {
         let pads = self.pads.iter().flat_map(|pads| pads.gamepads());
         let tilt = pads
             .map(|(_, pad)| Vec2::new(pad.value(x), pad.value(y)))
+            .chain(self.sony.iter().map(|s| {
+                let sticks = s.sticks.lock().expect("never panics while held");
+                sticks[usize::from(x == Axis::RightStickX)]
+            }))
             .max_by(|a, b| a.length_squared().total_cmp(&b.length_squared()))
             .unwrap_or_default();
         let amount = ((tilt.length() - DEAD_ZONE) / (1.0 - DEAD_ZONE)).clamp(0.0, 1.0);
@@ -311,6 +327,7 @@ mod tests {
             tapped: HashSet::new(),
             mouse: Vec2::ZERO,
             pads: None,
+            sony: None,
         };
         (bindings, input, devices)
     }
