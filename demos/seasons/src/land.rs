@@ -175,7 +175,7 @@ impl Land {
                 let area = u.perp_dot(v);
                 let (s, t) = (w.perp_dot(v) / area, u.perp_dot(w) / area);
                 (s >= 0.0 && t >= 0.0 && s + t <= 1.0)
-                    .then(|| a.y + (b.y - a.y) * s + (c.y - a.y) * t)
+                    .then_some(a.y + (b.y - a.y) * s + (c.y - a.y) * t)
             })
         })
     }

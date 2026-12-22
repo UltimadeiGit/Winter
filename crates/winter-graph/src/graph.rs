@@ -459,8 +459,19 @@ impl Graph {
     }
 
     pub fn node_value_mut(&mut self, node: NodeId, slot: usize) -> &mut Value {
-        assert!(self.has_node(node), "{node:?} is gone");
-        writable(self.node_values.get_mut(node.index), slot)
+        self.node_place(node, slot).expect("the node is gone")
+    }
+
+    #[inline]
+    pub(crate) fn node_place(&mut self, node: NodeId, slot: usize) -> Option<&mut Value> {
+        self.has_node(node)
+            .then(|| writable(self.node_values.get_mut(node.index), slot))
+    }
+
+    #[inline]
+    pub(crate) fn edge_place(&mut self, edge: EdgeId, slot: usize) -> Option<&mut Value> {
+        self.has_edge(edge)
+            .then(|| writable(self.edge_values.get_mut(edge.index), slot))
     }
 
     #[inline]

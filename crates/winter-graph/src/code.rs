@@ -105,6 +105,10 @@ pub(crate) enum Op {
     Equal(Box<Op>, Box<Op>),
     NotEqual(Box<Op>, Box<Op>),
     Compare(Compare, Box<Op>, Box<Op>),
+    /// These two are for operands known to be doubles, which is most of what
+    /// simulations work out.
+    CompareDoubles(Compare, Box<Op>, Box<Op>),
+    DoubleArithmetic(Arithmetic, Box<Op>, Box<Op>),
     /// Whether one class derives from another.
     Derives(Compare, Kind, Box<Op>, Box<Op>),
     Arithmetic(Arithmetic, Box<Op>, Box<Op>),
@@ -137,6 +141,8 @@ impl Op {
             | Op::Equal(a, b)
             | Op::NotEqual(a, b)
             | Op::Compare(_, a, b)
+            | Op::CompareDoubles(_, a, b)
+            | Op::DoubleArithmetic(_, a, b)
             | Op::Derives(_, _, a, b)
             | Op::Arithmetic(_, a, b)
             | Op::Concatenate(a, b)
@@ -353,6 +359,7 @@ pub(crate) enum Later {
 }
 
 #[derive(Clone, Debug)]
+#[expect(clippy::large_enum_variant, reason = "there are only ever a few")]
 pub(crate) enum PartRewrite {
     Alternative(Slot, Vec<Rewrite>),
     Iterated {

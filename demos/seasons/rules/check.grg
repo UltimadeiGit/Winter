@@ -1,0 +1,19 @@
+// A small island for checking the rules against GrGen itself. check.txt is what
+// GrGen 8.6 makes of Go: to see for yourself, run it in GrShell.
+#include "seasons.grg"
+rule Zero { modify { --- eval { ::plots = 0.0; ::warm = 0.0; ::cold = 0.0; } } }
+rule Row { modify { p:Plot; ---
+  eval { def var i:int = (int)(::plots); ::plots = ::plots + 1.0;
+    p.x = i % 7 * 2.0 + i / 7 % 2; p.z = i / 7 * 1.7; p.base = 1.0 + (i * 5 % 7) * 0.1; p.lag = i * 0.004; } } }
+rule JoinAll { a:Plot; b:Plot; if { a.x < b.x || a.x == b.x && a.z < b.z; } if { (a.x-b.x)*(a.x-b.x)+(a.z-b.z)*(a.z-b.z) < 4.5; }
+  modify { a -s:Joined-> b; eval { s.grain = 0.6 + a.base * 0.4; } } }
+rule Lamps { p:Plot; if { p.z < 1.0 && (p.x == 0.0 || p.x == 12.0) || p.z > 9.0 && p.x == 6.0; } modify { :Lamp -:On-> p; } }
+rule Seeds { p:Plot; if { p.x == 4.0 || p.x == 9.0; } modify { :Seed -:On-> p; } }
+rule Sum { p:Plot; modify { --- eval { ::plots = ::plots + p.water; ::warm = ::warm + p.heat; ::cold = ::cold + p.sink; } } }
+rule Lifts { n:Plant; modify { --- eval { ::depth = ::depth + n.height; ::below = ::below + n.sap; } } }
+rule Widths { -r:Rift->; modify { --- eval { ::level = ::level + r.gap; } } }
+rule Say { modify { --- eval {
+   def var keep:double = ::level;
+   emit("water " + ::plots + " heat " + ::warm + " sink " + ::cold + " sky " + ::sky + " mirror " + ::mirror + " heights " + ::depth + " sap " + ::below + " level " + ::level + "\n"); } } }
+rule Go { modify { --- exec(Zero ;> Row[49] ;> [JoinAll] ;> [Lamps] ;> [Seeds] ;> Begin(60.0) ;> Tick[1200]
+  ;> Zero ;> [Sum] ;> [Lifts] ;> [Widths] ;> Say); } }

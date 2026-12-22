@@ -35,6 +35,48 @@ that added a bridge because there was none can still land after the game has add
 one. Until rules record what they matched, keep the part of the world a job reads
 from changing, or check again after merging.
 
-## Remembered causes (not built yet)
-Recorded where a rule is applied: the rule, what it matched and what it made.
-It belongs with rule application and is off unless asked for.
+## Remembered causes
+`engine.record(true)` keeps which rule fired, what it matched and what it made, for
+`engine.take_history()`. It is off unless asked for.
+
+## Which match comes first
+GrGen promises no order, but rules come to rely on the one it has, so Winter
+follows it. This was found by experiment, against GrGen 8.6:
+- Elements of a class are looked at newest first, and edges at a node oldest first.
+- A search that stops at its first match carries on after it the next time.
+- A pattern is searched for from its first edge outwards. Nodes that no edge
+  leads to come last, the last one written being the outermost loop.
+
+Winter departs from this only to use an attribute that names the element, or when
+starting elsewhere is far cheaper.
+
+## How it is checked against GrGen
+- `crates/winter-graph/tests/fixtures/meaning.*`: small rules for each part of the
+  language, with GrGen's own output.
+- `demos/seasons/rules/check.*`: 53 rules applied for 1,200 ticks. All fifteen
+  digits of every total match.
+- The dungeon grammar in GrGenRef, over many seeds. The two draw different random
+  numbers, so only averages can be compared, and those agree.
+
+## Speed
+Times in milliseconds, with GrGen warmed up, on a Ryzen 5600X.
+
+| Work | GrGen | Winter |
+|---|---|---|
+| The dungeon grammar, median | 2.0 | 2.2 to 2.4 |
+| Adding 100,000 nodes one by one | 206 | 46 |
+| Linking them | 48 | 16 |
+| Matching triangles | 17 | 6.3 |
+| Deleting one by one | 16 | 6.4 |
+| Changing an attribute of 100,000 nodes | 13 | 15 to 18 |
+| One tick of the seasons on 49 plots | 0.113 | 0.168 |
+
+Matching and changing structure are level or faster. **Arithmetic is slower**, by
+up to four times in rules that do little else, as GrGen compiles expressions to
+machine code while Winter walks a tree, at about 4 ns a step. Turning expressions
+into flat code over plain numbers is the next thing to try.
+
+## Differences to know about
+- `copy<x>` is not supported, only `clone<x>`.
+- A global that was never set is an error in GrGen. In Winter it is 0, so a rule
+  file can work here and fail there.

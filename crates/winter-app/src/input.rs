@@ -64,6 +64,20 @@ impl Bindings {
     }
 }
 
+impl Bindings {
+    /// What cannot be done with a gamepad, which a game should have none of.
+    pub fn beyond_gamepads(&self) -> Vec<&'static str> {
+        let on_pad = |b: &Button| matches!(b, Button::Pad(_));
+        let actions = self.actions.iter().filter(|(_, on)| !on.iter().any(on_pad));
+        let stick = |a: &AxisSource| !matches!(a, AxisSource::Keys { .. });
+        let axes = self.axes.iter().filter(|(_, on)| !on.iter().any(stick));
+        let turns = |m: &MotionSource| !matches!(m, MotionSource::Mouse(_));
+        let motions = self.motions.iter().filter(|(_, on)| !on.iter().any(turns));
+        let names = actions.map(|(n, _)| *n).chain(axes.map(|(n, _)| *n));
+        names.chain(motions.map(|(n, _)| *n)).collect()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct Action {
     held: bool,
@@ -169,6 +183,9 @@ impl Devices {
         let pads = Gilrs::new()
             .inspect_err(|e| eprintln!("gamepads unavailable: {e}"))
             .ok();
+        for (_, pad) in pads.iter().flat_map(Gilrs::gamepads) {
+            println!("gamepad ready: {}", pad.name());
+        }
         Self {
             down: HashSet::new(),
             tapped: HashSet::new(),
@@ -203,6 +220,9 @@ impl Devices {
             match event.event {
                 gilrs::EventType::ButtonPressed(b, _) => changes.push((b, true)),
                 gilrs::EventType::ButtonReleased(b, _) => changes.push((b, false)),
+                gilrs::EventType::Connected => {
+                    println!("gamepad connected: {}", pads.gamepad(event.id).name());
+                }
                 gilrs::EventType::Disconnected => {
                     self.down.retain(|b| !matches!(b, Button::Pad(_)));
                 }
@@ -304,6 +324,19 @@ mod tests {
         assert!(input.pressed("jump") && input.released("jump") && !input.held("jump"));
         devices.read(&bindings, &mut input, 0.01);
         assert!(!input.pressed("jump") && !input.released("jump"));
+    }
+
+    #[test]
+    fn gamepad_buttons_work_like_keys() {
+        let (bindings, _, mut devices) = setup();
+        let south = Button::Pad(gilrs::Button::South);
+        assert_eq!(bindings.beyond_gamepads(), ["jump", "move", "look"]);
+        let bindings = bindings.action("jump", &[JUMP, south]);
+        assert_eq!(bindings.beyond_gamepads(), ["move", "look"]);
+        let mut input = Input::new(&bindings);
+        devices.button(south, true);
+        devices.read(&bindings, &mut input, 0.01);
+        assert!(input.pressed("jump") && input.held("jump"));
     }
 
     #[test]

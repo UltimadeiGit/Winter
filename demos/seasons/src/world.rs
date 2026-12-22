@@ -325,6 +325,19 @@ mod tests {
     }
 
     #[test]
+    fn two_years_go_as_they_do_in_grgen() {
+        let rules = concat!(env!("CARGO_MANIFEST_DIR"), "/rules/check.grg");
+        let program = Arc::new(Program::new(&syntax::load(rules).unwrap()).unwrap());
+        let mut graph = program.new_graph();
+        let mut engine = Engine::new(program);
+        engine.apply(&mut graph, "Go", &[]).unwrap();
+        assert_eq!(
+            engine.output,
+            include_str!("../rules/check.txt").replace('\r', "")
+        );
+    }
+
+    #[test]
     fn water_is_neither_made_nor_lost() {
         let mut world = World::new(60.0).unwrap();
         let all = |world: &World| {

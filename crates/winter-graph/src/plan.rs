@@ -361,11 +361,13 @@ impl<'a> Search<'a> {
         if best.is_none() {
             for (i, element) in self.pattern.elements.iter().enumerate() {
                 if !self.known.contains(&element.slot) && element.cast_from.is_none() {
-                    offer(
-                        &mut best,
-                        count(self.graph, element.kind, &element.classes) as f64 + 1.0,
-                        Choice::Lookup(i),
-                    );
+                    // Edges in the order they were written, then nodes in the
+                    // opposite order. This is what GrGen does.
+                    let place = match element.kind {
+                        Kind::Edge => i as f64,
+                        Kind::Node => 1e6 - i as f64,
+                    };
+                    offer(&mut best, place, Choice::Lookup(i));
                 }
             }
         }

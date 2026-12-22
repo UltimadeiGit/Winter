@@ -29,7 +29,7 @@ const BODY: Capsule = Capsule {
 const ABYSS: f32 = -22.0;
 const SKY: f32 = 34.0;
 /// How far around the player the ground is solid.
-const SOLID: f32 = 7.0;
+const SOLID: f32 = 9.0;
 /// How far you sink into the mirror before it lets go of you.
 const DEEP: f32 = 1.6;
 
@@ -142,7 +142,8 @@ impl Seasons {
     /// Puts the player somewhere, looking along an angle.
     pub fn place(&mut self, x: f32, z: f32, yaw: f32) {
         let at = vec3(x, 0.0, z);
-        let height = self.look.land.height(at).unwrap_or(0.0);
+        let sea = self.look.sea.unwrap_or(ABYSS);
+        let height = self.look.land.height(at).unwrap_or(0.0).max(sea);
         self.feet = [at.with_y(height + 0.05); 2];
         self.velocity = Vec3::ZERO;
         self.yaw = yaw;
@@ -260,7 +261,8 @@ impl Seasons {
             } else {
                 self.sea_now() - self.sunk
             };
-            if self.footing == Footing::Mirror {
+            // It also lifts whoever it rises around.
+            if self.footing == Footing::Mirror || (feet.y < top && feet.y > top - 1.2) {
                 carried = top - feet.y;
             }
             self.solid
@@ -416,7 +418,7 @@ impl Seasons {
     /// One line about how things are, for scripts.
     pub fn describe(&self) -> String {
         format!(
-            "year {:.2}, at {:.1} on {:?}, carrying {} seeds{}; {} plants of which {} float, {} folds, mirror at {:.2}",
+            "year {:.2}, at {:.1} on {:?}, carrying {} seeds{}; {} plants of which {} float, folds {:.1?}, mirror at {:.2}",
             self.look.year,
             self.feet(),
             self.footing,
@@ -428,7 +430,7 @@ impl Seasons {
             },
             self.look.planted.len(),
             self.look.floating.len(),
-            self.look.folds.len(),
+            self.look.folds.iter().map(|f| f.ends).collect::<Vec<_>>(),
             self.look.sea.unwrap_or(ABYSS),
         )
     }
@@ -470,6 +472,17 @@ impl Seasons {
                     Mat4::from_translation(feet + Vec3::Y * 1.22 + turn * Vec3::NEG_Z * 0.17)
                         * Mat4::from_scale(vec3(0.2, 0.2, 0.17)),
                     PLAYER + 100_000,
+                )
+            });
+            scene.instances.push(Instance {
+                color: vec3(0.80, 0.10, 0.08),
+                glow: 0.25,
+                ..Instance::new(
+                    self.shapes.ring,
+                    Mat4::from_translation(feet + Vec3::Y * 1.02)
+                        * Mat4::from_rotation_x(TAU / 4.0)
+                        * Mat4::from_scale(vec3(0.28, 0.28, 1.6)),
+                    PLAYER + 100_003,
                 )
             });
             if self.look.carried_lamp {
@@ -749,6 +762,14 @@ impl Game for Seasons {
         let turn = Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(-self.pitch);
         let mut target = at + Vec3::Y * 0.5;
         let mut eye = target + turn * Vec3::Z * self.tuning.camera_distance;
+        // Never inside the ground.
+        let back = (eye - target).normalize();
+        let reach = self.tuning.camera_distance + 0.3;
+        if let Some(wall) = self.solid.ray(target, back, reach)
+            && wall.object == GROUND
+        {
+            eye = target + back * ((wall.position - target).length() - 0.3).max(0.6);
+        }
         // The camera follows through folds: seen from the end it has not yet
         // gone through, the player is on the other side of the window.
         for fold in &self.look.folds {
@@ -766,7 +787,7 @@ impl Game for Seasons {
         {
             eye.y = height + 0.35;
         }
-        if self.look.sea.is_some() && self.footing == Footing::Mirror {
+        if self.look.sea.is_some() && at.y > self.sea_now() {
             eye.y = eye.y.max(self.sea_now() + 0.3);
         }
         let (sky, light) = self.look.sky(at);
@@ -867,6 +888,21 @@ mod tests {
     fn play(game: &mut Seasons, script: &str) {
         let script = Script::parse(script, &bindings()).unwrap();
         run_script(game, &script, Path::new("."), &Config::default()).unwrap();
+    }
+
+    #[test]
+    fn everything_can_be_done_with_a_gamepad() {
+        assert!(bindings().beyond_gamepads().is_empty());
+    }
+
+    #[test]
+    fn the_mirror_lifts_whoever_it_rises_around() {
+        let mut game = game(0.7);
+        game.place(16.0, 10.0, 0.0);
+        play(&mut game, "2400 end");
+        // Less however far standing still has let them sink.
+        let surface = game.sea_now() - game.sunk;
+        assert!(game.feet().y >= surface - 0.05, "{}", game.describe());
     }
 
     #[test]

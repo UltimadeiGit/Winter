@@ -28,6 +28,8 @@ rule Begin(var long:double) {
             ::sky = 0.0;
             ::mirror = 0.0;
             ::level = -6.0;
+            ::below = 0.0;
+            ::depth = 0.0;
         }
         exec([Climate] ;> [Warm]);
     }

@@ -98,7 +98,7 @@ impl Shapes {
                 angle.sin() * radius * uneven,
             )
         };
-        let (grass, earth) = (white, paint(Vec3::splat(0.5), 0.0));
+        let (grass, earth) = (white, paint(vec3(0.85, 0.62, 0.45), 0.12));
         let top: Vec<Vec3> = (0..8).rev().map(|k| edge(k, 1.15, 0.0)).collect();
         clod.face(&top, grass);
         for k in 0..8 {
@@ -379,6 +379,17 @@ impl Look {
             self.instances.push(Instance {
                 color,
                 ..Instance::new(shapes.clod, Mat4::from_translation(top), object)
+            });
+            // What it is still held by.
+            let long = (top.y - middle.y - 1.2).max(0.01);
+            self.instances.push(Instance {
+                color: stem,
+                ..Instance::new(
+                    shapes.rod,
+                    Mat4::from_translation(top - Vec3::Y * (1.2 + long))
+                        * Mat4::from_scale(vec3(0.018, long, 0.018)),
+                    object,
+                )
             });
         }
         let parts: Vec<NodeId> = graph

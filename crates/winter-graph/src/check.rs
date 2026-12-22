@@ -1857,7 +1857,11 @@ impl<'a> Body<'a> {
         let a = self.convert(a, a_type, &wanted, at)?.into();
         let b = self.convert(b, b_type, &wanted, at)?.into();
         if let Some(compare) = compare {
-            return Ok((Op::Compare(compare, a, b), boolean));
+            let op = match wanted {
+                ValueType::Double => Op::CompareDoubles(compare, a, b),
+                _ => Op::Compare(compare, a, b),
+            };
+            return Ok((op, boolean));
         }
         let arithmetic = match operator {
             Binary::Add => Arithmetic::Add,
@@ -1867,7 +1871,11 @@ impl<'a> Body<'a> {
             Binary::Remainder => Arithmetic::Remainder,
             _ => return Err(at.error("Winter does not support this operator yet")),
         };
-        Ok((Op::Arithmetic(arithmetic, a, b), Is(wanted)))
+        let op = match wanted {
+            ValueType::Double => Op::DoubleArithmetic(arithmetic, a, b),
+            _ => Op::Arithmetic(arithmetic, a, b),
+        };
+        Ok((op, Is(wanted)))
     }
 
     fn function(&mut self, name: &Name, arguments: &[ast::Expr]) -> Checked<(Op, Type)> {

@@ -772,8 +772,9 @@ impl Engine {
         arguments: &[Value],
         limit: usize,
     ) -> Applied {
-        let matches = self.matches(program, graph, number, arguments, limit);
-        let results = self.apply_matches(program, graph, number, &matches, 0..matches.count);
+        let mut matches = self.matches(program, graph, number, arguments, limit);
+        let all = 0..matches.count;
+        let results = self.apply_matches(program, graph, number, &mut matches, all);
         let mut values = matches.values;
         if values.capacity() > self.spare.capacity() {
             values.clear();
@@ -787,10 +788,19 @@ impl Engine {
         program: &Program,
         graph: &mut Graph,
         number: usize,
-        matches: &Matches,
+        matches: &mut Matches,
         which: impl Iterator<Item = usize>,
     ) -> Applied {
         let rule = &program.rules[number];
+        if rule.rewrite.only_evaluates && rule.changes && self.history.is_none() {
+            // Works right where the matches are, which saves copying each one.
+            std::mem::swap(&mut self.values, &mut matches.values);
+            let outer = self.base;
+            let applied = self.evaluate_matches(program, graph, rule, &matches.parts, which);
+            self.base = outer;
+            std::mem::swap(&mut self.values, &mut matches.values);
+            return applied;
+        }
         let mut applied = Applied::default();
         let deletions = graph.deletions;
         for i in which {
@@ -813,14 +823,6 @@ impl Engine {
                 continue;
             }
             let recording = self.history.is_some();
-            if rule.rewrite.only_evaluates && !recording {
-                self.with_frame(rule.frame, values, |engine| {
-                    for body in &rule.rewrite.evaluate {
-                        engine.block(program, graph, body);
-                    }
-                });
-                continue;
-            }
             let made = std::mem::take(&mut self.made);
             let result = self.with_frame(rule.frame, values, |engine| {
                 let mut later = Vec::new();
@@ -851,6 +853,41 @@ impl Engine {
             });
             self.made = made;
             applied.returned.extend(result);
+        }
+        applied
+    }
+
+    /// For rules that change no structure. The matches are in `values` already.
+    fn evaluate_matches(
+        &mut self,
+        program: &Program,
+        graph: &mut Graph,
+        rule: &Rule,
+        parts: &[Parts],
+        which: impl Iterator<Item = usize>,
+    ) -> Applied {
+        let mut applied = Applied::default();
+        let deletions = graph.deletions;
+        for i in which {
+            self.base = i * rule.frame;
+            // A procedure called for an earlier match may have deleted things.
+            if graph.deletions != deletions {
+                let values = &self.values[self.base..self.base + rule.frame];
+                let given = &values[..rule.parameters.len()];
+                let parts = parts.get(i).unwrap_or(&NO_PARTS);
+                if !given.iter().all(|v| is_alive(graph, v))
+                    || !is_intact(graph, &rule.pattern, values, 0, parts)
+                {
+                    continue;
+                }
+            }
+            if self.error.is_some() {
+                break;
+            }
+            applied.count += 1;
+            for body in &rule.rewrite.evaluate {
+                self.block(program, graph, body);
+            }
         }
         applied
     }

@@ -11,6 +11,7 @@ use crate::{
 };
 
 const NO_NODE: &str = "cannot change an attribute of a node that is null or deleted";
+const NO_EDGE: &str = "cannot change an attribute of an edge that is null or deleted";
 
 /// How a block of statements ended.
 enum Flow {
@@ -489,15 +490,21 @@ impl Engine {
     fn put(&mut self, program: &Program, graph: &mut Graph, place: &Place, value: Value) {
         match place {
             Place::Slot(slot) => self.set(*slot, value),
-            Place::NodeAttribute(of, slot) => {
-                let of = self.eval(program, graph, of);
-                match of {
-                    Value::Node(node) if graph.has_node(node) => {
-                        *graph.node_value_mut(node, *slot as usize) = value;
-                    }
-                    _ => self.fail(NO_NODE),
-                }
-            }
+            Place::NodeAttribute(of, slot) => match self.eval(program, graph, of) {
+                Value::Node(node) => match graph.node_place(node, *slot as usize) {
+                    Some(place) => *place = value,
+                    None => self.fail(NO_NODE),
+                },
+                _ => self.fail(NO_NODE),
+            },
+            Place::EdgeAttribute(of, slot) => match self.eval(program, graph, of) {
+                Value::Edge(edge) => match graph.edge_place(edge, *slot as usize) {
+                    Some(place) => *place = value,
+                    None => self.fail(NO_EDGE),
+                },
+                _ => self.fail(NO_EDGE),
+            },
+            Place::Global(number) => *graph.global_mut(*number as usize) = value,
             _ => {
                 let change = |_: &mut Self, place: &mut Value| *place = value;
                 self.change_place(program, graph, place, Box::new(change));
@@ -531,7 +538,7 @@ impl Engine {
                 Value::Edge(edge) if graph.has_edge(edge) => {
                     change(self, graph.edge_value_mut(edge, *slot as usize))
                 }
-                _ => self.fail("cannot change an attribute of an edge that is null or deleted"),
+                _ => self.fail(NO_EDGE),
             },
             Place::ObjectAttribute(of, slot) => match self.eval(program, graph, of) {
                 Value::Object(object) => {
@@ -590,7 +597,8 @@ impl Engine {
                             > 0;
                     }
                     Apply::Random(count) => {
-                        let matches = self.matches(program, graph, *rule, &arguments, usize::MAX);
+                        let mut matches =
+                            self.matches(program, graph, *rule, &arguments, usize::MAX);
                         let mut order: Vec<usize> = (0..matches.count).collect();
                         let count = (*count as usize).min(order.len());
                         for i in 0..count {
@@ -599,7 +607,7 @@ impl Engine {
                             order.swap(i, other);
                         }
                         order.truncate(count);
-                        self.apply_matches(program, graph, *rule, &matches, order.into_iter())
+                        self.apply_matches(program, graph, *rule, &mut matches, order.into_iter())
                     }
                 };
                 if applied.count == 0 {
@@ -735,7 +743,22 @@ impl Engine {
 
     #[inline]
     pub(crate) fn truth(&mut self, program: &Program, graph: &mut Graph, op: &Op) -> bool {
-        matches!(self.eval(program, graph, op), Value::Boolean(true))
+        match op {
+            Op::CompareDoubles(compare, a, b) => {
+                let a = self.double(program, graph, a);
+                let b = self.double(program, graph, b);
+                match compare {
+                    Compare::Less => a < b,
+                    Compare::LessEqual => a <= b,
+                    Compare::Greater => a > b,
+                    Compare::GreaterEqual => a >= b,
+                }
+            }
+            Op::And(a, b) => self.truth(program, graph, a) && self.truth(program, graph, b),
+            Op::Or(a, b) => self.truth(program, graph, a) || self.truth(program, graph, b),
+            Op::Not(a) => !self.truth(program, graph, a),
+            _ => matches!(self.eval(program, graph, op), Value::Boolean(true)),
+        }
     }
 
     fn number(&mut self, program: &Program, graph: &mut Graph, op: &Op) -> f64 {
@@ -759,6 +782,14 @@ impl Engine {
                 },
                 _ => None,
             },
+            Op::EdgeAttribute(of, slot) => match &**of {
+                Op::Slot(of) => match self.get(*of) {
+                    Value::Edge(edge) => Some(&graph.last_edge_values(*edge)?[*slot as usize]),
+                    _ => None,
+                },
+                _ => None,
+            },
+            Op::Global(number) => Some(graph.global(*number as usize)),
             _ => None,
         }
     }
@@ -769,39 +800,57 @@ impl Engine {
         if let Some(value) = self.peek(graph, op) {
             return value.clone();
         }
-        if let Op::Arithmetic(arithmetic, a, b) = op {
-            let number = |value: &Value| match value {
-                Value::Double(d) => Some(*d),
-                _ => None,
-            };
-            let a = match self.peek(graph, a) {
-                Some(value) => number(value).ok_or(()),
-                None => match self.eval(program, graph, a) {
-                    Value::Double(d) => Ok(d),
-                    other => {
-                        let b = self.eval(program, graph, b);
-                        return self.arithmetic(*arithmetic, other, b);
-                    }
-                },
-            };
-            if let Ok(a) = a {
-                let b = match self.peek(graph, b) {
-                    Some(value) => number(value),
-                    None => number(&self.eval(program, graph, b)),
-                };
-                return match b {
-                    Some(b) => Value::Double(match arithmetic {
+        if let Op::DoubleArithmetic(..) = op {
+            return Value::Double(self.double(program, graph, op));
+        }
+        self.eval_other(program, graph, op)
+    }
+
+    /// Works out something known to be a double, without making values on the way.
+    fn double(&mut self, program: &Program, graph: &mut Graph, op: &Op) -> f64 {
+        if let Some(value) = self.peek(graph, op) {
+            if let Value::Double(d) = value {
+                return *d;
+            }
+        } else {
+            match op {
+                Op::DoubleArithmetic(arithmetic, a, b) => {
+                    let a = self.double(program, graph, a);
+                    let b = self.double(program, graph, b);
+                    return match arithmetic {
                         Arithmetic::Add => a + b,
                         Arithmetic::Subtract => a - b,
                         Arithmetic::Multiply => a * b,
                         Arithmetic::Divide => a / b,
                         Arithmetic::Remainder => a % b,
-                    }),
-                    None => self.arithmetic(*arithmetic, Value::Double(a), Value::Null),
-                };
+                    };
+                }
+                Op::Choose(condition, yes, no) => {
+                    let chosen = if self.truth(program, graph, condition) {
+                        yes
+                    } else {
+                        no
+                    };
+                    return self.double(program, graph, chosen);
+                }
+                Op::Negate(of) => return -self.double(program, graph, of),
+                Op::Builtin(Builtin::Min, of) => {
+                    let a = self.double(program, graph, &of[0]);
+                    return a.min(self.double(program, graph, &of[1]));
+                }
+                Op::Builtin(Builtin::Max, of) => {
+                    let a = self.double(program, graph, &of[0]);
+                    return a.max(self.double(program, graph, &of[1]));
+                }
+                _ => {
+                    if let Value::Double(d) = self.eval_other(program, graph, op) {
+                        return d;
+                    }
+                }
             }
         }
-        self.eval_other(program, graph, op)
+        self.fail("cannot do arithmetic with null");
+        0.0
     }
 
     #[inline(never)]
@@ -909,18 +958,15 @@ impl Engine {
                     value => describe(program, graph, &value).as_str().into(),
                 }
             }
-            Op::Not(value) => Value::Boolean(!self.truth(program, graph, value)),
+            Op::Not(_) | Op::And(..) | Op::Or(..) | Op::CompareDoubles(..) => {
+                Value::Boolean(self.truth(program, graph, op))
+            }
+            Op::DoubleArithmetic(..) => Value::Double(self.double(program, graph, op)),
             Op::Negate(value) => match self.eval(program, graph, value) {
                 Value::Int(i) => Value::Int(i.wrapping_neg()),
                 Value::Double(d) => Value::Double(-d),
                 value => value,
             },
-            Op::And(a, b) => {
-                Value::Boolean(self.truth(program, graph, a) && self.truth(program, graph, b))
-            }
-            Op::Or(a, b) => {
-                Value::Boolean(self.truth(program, graph, a) || self.truth(program, graph, b))
-            }
             Op::Choose(condition, yes, no) => {
                 let chosen = if self.truth(program, graph, condition) {
                     yes
