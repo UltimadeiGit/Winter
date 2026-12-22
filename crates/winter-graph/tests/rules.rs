@@ -1,0 +1,81 @@
+use std::sync::Arc;
+
+use winter_graph::{Engine, Program, Value, syntax};
+
+fn program(name: &str) -> Arc<Program> {
+    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    Arc::new(Program::new(&syntax::load(path).unwrap()).unwrap())
+}
+
+/// Every rule must behave as it does in GrGen.
+#[test]
+fn means_the_same_as_in_grgen() {
+    let program = program("meaning.grg");
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    for rule in [
+        "Basics", "Chainlet", "Counts", "Total", "Walk", "Copy", "Turn", "Retype", "Merge",
+    ] {
+        assert!(
+            engine.apply(&mut graph, rule, &[]).unwrap().is_some(),
+            "{rule}"
+        );
+    }
+    engine.apply_all(&mut graph, "Clear", &[]).unwrap();
+    assert_eq!((graph.node_count(), graph.edge_count()), (0, 0));
+    engine.apply(&mut graph, "Star", &[]).unwrap();
+    engine.apply(&mut graph, "Gather", &[]).unwrap();
+    let least = engine.apply(&mut graph, "Least", &[]).unwrap();
+    assert!(least.is_none(), "all the balls are gone");
+
+    let expected = include_str!("fixtures/meaning.txt");
+    let said: Vec<&str> = engine.output.lines().collect();
+    assert_eq!(said, expected.lines().collect::<Vec<_>>());
+}
+
+#[test]
+fn a_copy_develops_like_the_original() {
+    let program = program("meaning.grg");
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    engine.apply(&mut graph, "Chainlet", &[]).unwrap();
+    let mut copy = graph.snapshot();
+    let mut other = Engine::new(program);
+    for (engine, graph) in [(&mut engine, &mut graph), (&mut other, &mut copy)] {
+        for rule in ["Counts", "Walk", "Copy", "Turn", "Retype", "Merge"] {
+            engine.apply(graph, rule, &[]).unwrap();
+        }
+    }
+    assert_eq!(engine.output, other.output);
+}
+
+#[test]
+fn records_why_things_exist() {
+    let program = program("meaning.grg");
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    engine.apply(&mut graph, "Chainlet", &[]).unwrap();
+    engine.record(true);
+    engine.apply(&mut graph, "Copy", &[]).unwrap();
+    let history = engine.take_history();
+    assert_eq!(&*history[0].rule, "Copy");
+    let (matched, made) = (&history[0].matched[0], &history[0].made[0]);
+    let (&Value::Node(matched), &Value::Node(made)) = (matched, made) else {
+        panic!("both are nodes");
+    };
+    let v = program.model().nodes[graph.node_class(made)]
+        .slot("v")
+        .unwrap();
+    assert_eq!(graph.node_value(matched, v), &Value::Int(1));
+    assert_eq!(graph.node_value(made, v), &Value::Int(51));
+}
+
+#[test]
+fn mistakes_are_reported_and_not_fatal() {
+    let program = program("meaning.grg");
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    assert!(engine.apply(&mut graph, "Nonsense", &[]).is_err());
+    assert!(engine.apply(&mut graph, "Say", &[]).is_err());
+    assert!(engine.apply(&mut graph, "Zero", &[]).is_ok());
+}

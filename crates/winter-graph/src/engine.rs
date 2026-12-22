@@ -48,9 +48,13 @@ pub struct Engine {
     /// remember where they stopped.
     resume: Option<usize>,
     parts: Vec<(u16, Vec<Arc<Found>>)>,
-    rule_plans: Vec<Option<Arc<Plan>>>,
-    subpattern_plans: Vec<Option<Arc<Plan>>>,
+    rule_plans: Vec<Planned>,
+    subpattern_plans: Vec<Planned>,
     pub(crate) seen: Vec<bool>,
+    /// What the function called last returned.
+    pub(crate) returned: Vec<Value>,
+    /// Memory for the next matches.
+    spare: Vec<Value>,
     pub(crate) error: Option<String>,
     /// What rules have emitted, until it is taken.
     pub output: String,
@@ -61,6 +65,15 @@ pub struct Engine {
 /// Matches of nested patterns: what belongs to each site.
 pub(crate) type Parts = Vec<(u16, Vec<Arc<Found>>)>;
 
+/// What came of applying a rule.
+#[derive(Default)]
+pub(crate) struct Applied {
+    /// To how many matches.
+    pub count: usize,
+    /// What it returned for the first, then for the second, and so on.
+    pub returned: Vec<Value>,
+}
+
 /// A match of a subpattern, or one repetition of an iterated pattern.
 #[derive(Debug)]
 pub(crate) struct Found {
@@ -68,7 +81,10 @@ pub(crate) struct Found {
     pub parts: Parts,
 }
 
-/// All the matches of a rule, packed together.
+static NO_PARTS: Parts = Vec::new();
+
+/// All the matches of a rule, packed together. There are no parts for rules
+/// without nested patterns.
 #[derive(Default)]
 pub(crate) struct Matches {
     pub count: usize,
@@ -95,6 +111,31 @@ impl Match {
     }
 }
 
+/// The plan for a rule, once there is one.
+#[derive(Clone, Default)]
+struct Planned {
+    plan: Option<Arc<Plan>>,
+    uses: u32,
+}
+
+impl Planned {
+    fn get(&mut self, rule: &Rule, graph: &Graph) -> Arc<Plan> {
+        self.uses += 1;
+        // Seeing whether a plan still suits the graph takes longer than many
+        // searches do.
+        let is_due = self.uses.is_power_of_two() || self.uses.is_multiple_of(32);
+        match &self.plan {
+            Some(plan) if !is_due || plan.still_suits(graph) => plan.clone(),
+            _ => {
+                let given = 0..rule.parameters.len() as Slot;
+                let plan = Arc::new(Plan::new(&rule.pattern, given, graph));
+                self.plan = Some(plan.clone());
+                plan
+            }
+        }
+    }
+}
+
 type Continue<'a> = &'a mut dyn FnMut(&mut Engine, &mut Graph) -> bool;
 
 impl Engine {
@@ -108,9 +149,11 @@ impl Engine {
             trail: Vec::new(),
             resume: None,
             parts: Vec::new(),
-            rule_plans: vec![None; program.rules.len()],
-            subpattern_plans: vec![None; program.subpatterns.len()],
+            rule_plans: vec![Planned::default(); program.rules.len()],
+            subpattern_plans: vec![Planned::default(); program.subpatterns.len()],
             seen: Vec::new(),
+            returned: Vec::new(),
+            spare: Vec::new(),
             error: None,
             output: String::new(),
             history: None,
@@ -141,9 +184,8 @@ impl Engine {
         arguments: &[Value],
     ) -> Result<Option<Vec<Value>>, RuntimeError> {
         self.outside(rule, arguments, |engine, program, number| {
-            engine
-                .apply_rule(program, graph, number, arguments, 1)
-                .pop()
+            let applied = engine.apply_rule(program, graph, number, arguments, 1);
+            (applied.count > 0).then_some(applied.returned)
         })
     }
 
@@ -158,7 +200,7 @@ impl Engine {
         self.outside(rule, arguments, |engine, program, number| {
             engine
                 .apply_rule(program, graph, number, arguments, usize::MAX)
-                .len()
+                .count
         })
     }
 
@@ -285,6 +327,7 @@ impl Engine {
         if self.error.is_some() || !Self::accepts(rule, graph, arguments) {
             return matches;
         }
+        matches.values = std::mem::take(&mut self.spare);
         for (stamps, needed) in self
             .stamps
             .iter_mut()
@@ -292,18 +335,8 @@ impl Engine {
         {
             stamps.resize(stamps.len().max(needed as usize), 0);
         }
-        let plan = match &self.rule_plans[number] {
-            Some(plan) if plan.still_suits(graph) => plan.clone(),
-            _ => {
-                let plan = Arc::new(Plan::new(
-                    &rule.pattern,
-                    0..rule.parameters.len() as Slot,
-                    graph,
-                ));
-                self.rule_plans[number] = Some(plan.clone());
-                plan
-            }
-        };
+        let plan = self.rule_plans[number].get(rule, graph);
+        let has_parts = !rule.pattern.parts.is_empty();
         let outer_scope = self.enter_scope();
         let (trail, parts) = (self.trail.len(), self.parts.len());
         self.with_frame(rule.frame, arguments, |engine| {
@@ -326,7 +359,9 @@ impl Engine {
                     matches
                         .values
                         .extend_from_slice(&engine.values[base..base + rule.frame]);
-                    matches.parts.push(engine.parts[parts..].to_vec());
+                    if has_parts {
+                        matches.parts.push(engine.parts[parts..].to_vec());
+                    }
                     matches.count += 1;
                     let enough = matches.count == limit;
                     if enough {
@@ -484,6 +519,17 @@ impl Engine {
                 }
                 false
             }
+            Step::Beyond { edge, near, to } => {
+                let ends = graph.edges.get(self.index(*edge)).ends;
+                let far = if ends[0] == self.index(*near) {
+                    ends[1]
+                } else {
+                    ends[0]
+                };
+                let stop = self.bind_node(graph, to, far) && self.run(program, graph, rest, done);
+                self.unlock_to(trail);
+                stop
+            }
             Step::Ends {
                 edge,
                 either_way,
@@ -510,6 +556,26 @@ impl Engine {
                 }
                 false
             }
+            Step::Check(check) => {
+                self.truth(program, graph, check) && self.run(program, graph, rest, done)
+            }
+            _ => self.run_rest(program, graph, step, rest, done),
+        }
+    }
+
+    /// The less common steps, kept apart so that the others need less stack and
+    /// run faster.
+    #[inline(never)]
+    fn run_rest(
+        &mut self,
+        program: &Program,
+        graph: &mut Graph,
+        step: &Step,
+        rest: &[Step],
+        done: Continue,
+    ) -> bool {
+        let trail = self.trail.len();
+        match step {
             Step::Take { kind, bind, value } => {
                 let value = self.eval(program, graph, value);
                 let (alive, class, index) = match value {
@@ -559,9 +625,6 @@ impl Engine {
                         .is_a(graph.edges.get(a).class, graph.edges.get(b).class),
                 };
                 fits && self.run(program, graph, rest, done)
-            }
-            Step::Check(check) => {
-                self.truth(program, graph, check) && self.run(program, graph, rest, done)
             }
             Step::Define(slot, value) => {
                 let value = self.eval(program, graph, value);
@@ -656,18 +719,7 @@ impl Engine {
                 if !Self::accepts(rule, graph, &arguments) {
                     return false;
                 }
-                let plan = match &self.subpattern_plans[*subpattern] {
-                    Some(plan) if plan.still_suits(graph) => plan.clone(),
-                    _ => {
-                        let plan = Arc::new(Plan::new(
-                            &rule.pattern,
-                            0..rule.parameters.len() as Slot,
-                            graph,
-                        ));
-                        self.subpattern_plans[*subpattern] = Some(plan.clone());
-                        plan
-                    }
-                };
+                let plan = self.subpattern_plans[*subpattern].get(rule, graph);
                 for argument in &arguments {
                     let (kind, index) = match argument {
                         Value::Node(node) => (Kind::Node, node.index),
@@ -705,6 +757,7 @@ impl Engine {
                 self.block(program, graph, body);
                 self.run(program, graph, rest, done)
             }
+            _ => unreachable!("handled by `run`"),
         }
     }
 
@@ -718,9 +771,15 @@ impl Engine {
         number: usize,
         arguments: &[Value],
         limit: usize,
-    ) -> Vec<Vec<Value>> {
+    ) -> Applied {
         let matches = self.matches(program, graph, number, arguments, limit);
-        self.apply_matches(program, graph, number, &matches, 0..matches.count)
+        let results = self.apply_matches(program, graph, number, &matches, 0..matches.count);
+        let mut values = matches.values;
+        if values.capacity() > self.spare.capacity() {
+            values.clear();
+            self.spare = values;
+        }
+        results
     }
 
     pub(crate) fn apply_matches(
@@ -730,16 +789,18 @@ impl Engine {
         number: usize,
         matches: &Matches,
         which: impl Iterator<Item = usize>,
-    ) -> Vec<Vec<Value>> {
+    ) -> Applied {
         let rule = &program.rules[number];
-        let mut results = Vec::new();
-        for (turn, i) in which.enumerate() {
+        let mut applied = Applied::default();
+        let deletions = graph.deletions;
+        for i in which {
+            let parts = matches.parts.get(i).unwrap_or(&NO_PARTS);
             let values = &matches.values[i * rule.frame..(i + 1) * rule.frame];
             // An earlier match may have deleted part of this one.
-            if turn > 0 && rule.changes {
+            if graph.deletions != deletions {
                 let given = &values[..rule.parameters.len()];
                 if !given.iter().all(|v| is_alive(graph, v))
-                    || !is_intact(graph, &rule.pattern, values, 0, &matches.parts[i])
+                    || !is_intact(graph, &rule.pattern, values, 0, parts)
                 {
                     continue;
                 }
@@ -747,16 +808,23 @@ impl Engine {
             if self.error.is_some() {
                 break;
             }
+            applied.count += 1;
             if !rule.changes && rule.rewrite.returns.is_empty() {
-                results.push(Vec::new());
                 continue;
             }
             let recording = self.history.is_some();
+            if rule.rewrite.only_evaluates && !recording {
+                self.with_frame(rule.frame, values, |engine| {
+                    for body in &rule.rewrite.evaluate {
+                        engine.block(program, graph, body);
+                    }
+                });
+                continue;
+            }
             let made = std::mem::take(&mut self.made);
             let result = self.with_frame(rule.frame, values, |engine| {
                 let mut later = Vec::new();
-                let result =
-                    engine.rewrite(program, graph, &rule.rewrite, &matches.parts[i], &mut later);
+                let result = engine.rewrite(program, graph, &rule.rewrite, parts, &mut later);
                 if recording {
                     let is_element = |v: &&Value| matches!(v, Value::Node(_) | Value::Edge(_));
                     let matched = values.iter().filter(is_element).cloned().collect();
@@ -782,9 +850,9 @@ impl Engine {
                 result
             });
             self.made = made;
-            results.push(result);
+            applied.returned.extend(result);
         }
-        results
+        applied
     }
 
     pub(crate) fn emit(&mut self, program: &Program, graph: &mut Graph, values: &[Op]) {

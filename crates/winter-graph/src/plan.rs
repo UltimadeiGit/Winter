@@ -35,6 +35,12 @@ pub(crate) enum Step {
         edge: Bind,
         to: Option<Bind>,
     },
+    /// From an edge that was followed to the node beyond.
+    Beyond {
+        edge: Slot,
+        near: Slot,
+        to: Bind,
+    },
     /// From an edge to its nodes.
     Ends {
         edge: Slot,
@@ -238,7 +244,9 @@ fn search(
         work: 0.0,
     };
     search.settle();
-    if let Some(first) = first {
+    // An attribute that says exactly which element it is beats any search.
+    let is_given = matches!(search.cheapest(), Some(Choice::Take { .. }));
+    if let Some(first) = first.filter(|_| !is_given) {
         search.take(Choice::Lookup(first));
     }
     while let Some(choice) = search.cheapest() {
@@ -382,6 +390,11 @@ impl<'a> Search<'a> {
         }
     }
 
+    fn has_ready_check(&self) -> bool {
+        let mut checks = self.pattern.checks.iter().zip(&self.checks);
+        checks.any(|(check, done)| !done && self.ready(check))
+    }
+
     fn ready(&self, op: &Op) -> bool {
         let mut ready = true;
         op.slots(&mut |slot| ready &= self.known.contains(&slot));
@@ -419,12 +432,31 @@ impl<'a> Search<'a> {
                     (false, _) => &[1],
                 };
                 self.known.insert(link.edge);
-                self.steps.push(Step::Follow {
-                    from: near,
-                    ends,
-                    edge,
-                    to,
-                });
+                // Whatever can be checked about the edge alone comes before
+                // going on to the node beyond.
+                let checkable = self.has_ready_check();
+                match to {
+                    Some(to) if checkable && !to.known => {
+                        self.steps.push(Step::Follow {
+                            from: near,
+                            ends,
+                            edge,
+                            to: None,
+                        });
+                        self.settle();
+                        self.steps.push(Step::Beyond {
+                            edge: link.edge,
+                            near,
+                            to,
+                        });
+                    }
+                    to => self.steps.push(Step::Follow {
+                        from: near,
+                        ends,
+                        edge,
+                        to,
+                    }),
+                }
                 if let Some(to) = link.ends[1 - from] {
                     self.arrive(to);
                 }

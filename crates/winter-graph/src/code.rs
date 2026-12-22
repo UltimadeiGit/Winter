@@ -364,6 +364,8 @@ pub(crate) enum PartRewrite {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Rewrite {
+    /// Whether there is nothing in here but `evaluate`.
+    pub only_evaluates: bool,
     pub defines: Vec<(Slot, Op)>,
     pub nodes: Vec<NewElement>,
     pub node_retypes: Vec<Retype>,

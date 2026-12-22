@@ -1,0 +1,9 @@
+enum Mood { calm, cross = 5, asleep }
+class Pair { a:int; b:int = 7; }
+abstract node class Thing { v:int; d:double; s:string; b:boolean; m:Mood; l:array<int>; p:Pair; }
+node class Box extends Thing { n:int = 3; }
+node class BigBox extends Box { extra:int = 40; }
+node class Ball extends Thing;
+edge class Rope { w:int; }
+edge class Chain extends Rope { k:int = 2; }
+undirected edge class Tie { w:int; }

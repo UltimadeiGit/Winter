@@ -1,0 +1,87 @@
+// Goes through what rules, sequences and expressions mean. What it should say is
+// in meaning.txt, which was written by GrGen 8.6 itself.
+#using "meaning.gm"
+var ::tally:int;
+ref ::seen:array<int>;
+
+function twice(var x:int) : int { return (x * 2); }
+function fact(var n:int) : int { if (n <= 1) { return (1); } return (n * fact(n - 1)); }
+procedure halve(var x:int) : (int, int) { def var h:int = x / 2; return (h, x - h); }
+
+rule Clear { x:Node; modify { delete(x); } }
+
+rule Basics {
+  modify {
+    a:Box@(v=5, s="hi", d=1.5); 
+    ---
+    eval {
+      a.v = a.v + 1; a.n = a.v + a.n;
+      a.l.add(3); a.l.add(4); a.l.add(a.v);
+      a.m = Mood::cross; a.b = a.v > 5 && !(a.n == 0);
+      (def var h:int, def var r:int) = halve(9);
+      def ref q:Pair = new Pair@(a=h); q.b = q.b + r; a.p = q;
+      ::tally = 0; ::seen = array<int>[];
+      for (i:int in [3:1]) { ::seen.add(i); }
+      def ref l:array<int> = ::seen; for (i:int in l) { if (i == 2) { continue; } ::tally = ::tally + i * 10; }
+      while (::tally < 100) { ::tally = ::tally * 2; }
+    }
+    emit("basics ", a.v, " ", a.n, " ", a.d, " ", a.b, " ", a.m, " ", a.l.size(), " ", a.l[2], " ", a.p.a, " ", a.p.b, " ", ::tally, " ", fact(5), " ", -7/2, " ", -7%3, " ", twice(4), "\n");
+    emit("text ", "a" + 1 + 2.5, " ", 10.0/4, " ", 1.0/3, " ", (int)3.9, " ", (double)2, " ", Math::max(3, 4), " ", Math::abs(-2.5), "\n");
+  }
+}
+
+rule Chainlet { modify { a:Box@(v=1) -:Rope@(w=1)-> b:Box@(v=2) -:Chain@(w=2)-> c:Ball@(v=3) -:Rope@(w=3)-> d:BigBox@(v=4); a -:Tie@(w=9)- d; } }
+
+rule Count { x:Thing; modify { --- eval { ::tally = ::tally + 1; } } }
+rule CountHom { x:Thing; y:Thing; hom(x, y); modify { --- eval { ::tally = ::tally + 1; } } }
+rule CountPairs { x:Thing; y:Thing; modify { --- eval { ::tally = ::tally + 1; } } }
+rule CountUndirected { x:Thing -:Tie- y:Thing; modify { --- eval { ::tally = ::tally + 1; } } }
+rule CountEither { x:Thing ?-:Rope-? y:Thing; modify { --- eval { ::tally = ::tally + 1; } } }
+rule CountNot { x:Thing; negative { x -:Chain->; } modify { --- eval { ::tally = ::tally + 1; } } }
+rule CountHas { x:Thing; independent { x -:Rope-> :Ball; } modify { --- eval { ::tally = ::tally + 1; } } }
+rule CountType { x:Thing\BigBox; if { typeof(x) <= Box; } modify { --- eval { ::tally = ::tally + 1; } } }
+rule Zero { modify { --- eval { ::tally = 0; } } }
+rule Say(var what:string) { modify { --- emit(what, " ", ::tally, "\n"); } }
+rule Counts { modify { --- exec(
+  Zero ;> [Count] ;> Say("things") ;> Zero ;> [CountHom] ;> Say("hom") ;> Zero ;> [CountPairs] ;> Say("pairs") ;>
+  Zero ;> [CountUndirected] ;> Say("undirected") ;> Zero ;> [CountEither] ;> Say("either") ;> Zero ;> [CountNot] ;> Say("not") ;>
+  Zero ;> [CountHas] ;> Say("has") ;> Zero ;> [CountType] ;> Say("type")); } }
+
+rule Retype {
+  x:Box; if { x.v == 2 && typeof(x) == Box; }
+  modify { y:BigBox<x>; eval { y.v = x.v + 10; y.extra = y.extra + x.n; } --- emit("retype ", y.v, " ", y.n, " ", y.extra, " ", typeof(y), "\n"); }
+}
+rule Merge {
+  a:Box; b:Ball; if { a.v == 1; }
+  modify { m:Box<a, b>; eval { m.v = a.v * 100 + b.v; } --- emit("merge ", m.v, " ", countOutgoing(m, Rope), " ", countIncoming(m), " ", countIncident(m), "\n"); }
+}
+rule Turn {
+  a:Thing -e:Chain-> b:Thing;
+  modify { b !-e->! a; eval { e.w = e.w + 100; } --- emit("turn ", source(e) == b, " ", target(e) == a, " ", e.w, " ", e.k, "\n"); }
+}
+rule Copy { a:Box; if { a.v == 1; } modify { a; c:clone<a>; eval { c.v = c.v + 50; } --- emit("copy ", a.v, " ", c.v, " ", c.n, "\n"); } }
+
+pattern Reach(x:Thing) modify (--- def var total:int) {
+  alternative {
+    More { x -:Rope-> y:Thing; r:Reach(y); modify { r(--- yield below); --- def var below:int = 0; eval { yield total = below + x.v; } } }
+    Last { negative { x -:Rope->; } modify { --- eval { yield total = x.v; } } }
+  }
+  modify { --- }
+}
+rule Total { x:Box; if { x.v == 1; } r:Reach(x); modify { r(--- yield sum); --- def var sum:int = 0; emit("total ", sum, "\n"); } }
+
+rule Star { modify { c:Box@(v=1000); c -:Rope@(w=1)-> :Ball@(v=1); c -:Rope@(w=2)-> :Ball@(v=2); c -:Rope@(w=3)-> :Ball@(v=3); c -:Rope-> :BigBox@(v=9); } }
+rule Gather {
+  c:Box; if { c.v == 1000; }
+  iterated { c -e:Rope-> x:Ball; modify { eval { c.v = c.v + x.v; } delete(x); } }
+  optional { c -:Rope-> y:BigBox; modify { eval { c.v = c.v + y.v * 100; } } }
+  modify { --- emit("gather ", c.v, " ", countOutgoing(c), "\n"); }
+}
+rule Least { c:Box; if { c.v > 1000; } multiple { c -:Rope-> x:Ball; modify { } } modify { --- emit("least\n"); } }
+
+rule Step(x:Thing) : (Thing) { x -:Rope-> y:Thing; modify { return (y); } }
+rule First : (Thing) { x:Box; if { x.v == 1; } modify { return (x); } }
+rule Tell(x:Thing) { x; modify { --- emit("at ", x.v, "\n"); } }
+rule Fail { x:Box; if { x.v == -1; } modify { } }
+rule Walk { modify { --- exec((x:Thing) = First ;> ((x) = Step(x) && Tell(x))* ;> (Fail || Tell(x)) ;> (Fail && Tell(x) | true) ;> if { Fail; Say("yes"); Say("no") } ;> (y:array<Thing>) = [Thing2] ;> { ::tally = y.size() } ;> Say("array") ;> !Fail ^ false ;> for { t:Thing in y ; Zero } ;> Say("after")[2]); } }
+rule Thing2 : (Thing) { x:Ball; modify { return (x); } }

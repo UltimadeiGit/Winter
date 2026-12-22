@@ -593,6 +593,17 @@ impl<'a> Body<'a> {
             _ => Rewrite::default(),
         };
         rewrite.parts = parts;
+        rewrite.only_evaluates = rewrite.defines.is_empty()
+            && rewrite.nodes.is_empty()
+            && rewrite.node_retypes.is_empty()
+            && rewrite.edge_retypes.is_empty()
+            && rewrite.moves.is_empty()
+            && rewrite.edges.is_empty()
+            && rewrite.parts.is_empty()
+            && rewrite.here.is_empty()
+            && rewrite.delete.is_empty()
+            && rewrite.returns.is_empty()
+            && rewrite.later.is_empty();
         Ok((pattern, rewrite))
     }
 

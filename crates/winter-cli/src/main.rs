@@ -15,7 +15,7 @@ Winter
   winter play         walk around the test room in a window
   winter run SCRIPT   play a script without a window
   winter check FILE   read a GrGen model or rule file and report mistakes
-  winter graph FILE RULE  apply a rule to an empty graph and show what it makes
+  winter graph FILE RULE...  apply rules to an empty graph and show what they make
   winter shot         save a picture of the test room
   winter bench        time how long frames take
 
@@ -32,6 +32,11 @@ Options
   --supersample N    samples along each side of a pixel  [2]
   --line WIDTH       line thickness at 1080p      [2]
   --frames N         frames to time, or to show before closing";
+
+/// Rules make many small, short-lived allocations, which this is much faster at
+/// than the heap Windows provides.
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 type Failure = Box<dyn std::error::Error>;
 
@@ -62,11 +67,8 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<(), Failure> {
         return check(&args.next().ok_or("say which file to check")?);
     }
     if command == "graph" {
-        let (path, rule) = args
-            .next()
-            .zip(args.next())
-            .ok_or("say which file and rule to run")?;
-        return graph(&path, &rule, args);
+        let path = args.next().ok_or("say which file and rules to run")?;
+        return graph(&path, args);
     }
     let script = if command == "run" { args.next() } else { None };
     let mut options = parse(args)?;
@@ -153,10 +155,15 @@ fn check(path: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Applies a rule once for each seed.
-fn graph(path: &str, rule: &str, mut args: impl Iterator<Item = String>) -> Result<(), Failure> {
+/// Applies rules one after another, starting again for each seed.
+fn graph(path: &str, mut args: impl Iterator<Item = String>) -> Result<(), Failure> {
     let mut seeds = 1..=1;
+    let mut rules = Vec::new();
     while let Some(flag) = args.next() {
+        if !flag.starts_with("--") {
+            rules.push(flag);
+            continue;
+        }
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
             "--seeds" => seeds = 1..=numbers::<u64, 1>(&flag, &value, ',')?[0],
@@ -168,16 +175,18 @@ fn graph(path: &str, rule: &str, mut args: impl Iterator<Item = String>) -> Resu
     for seed in seeds {
         let mut graph = program.new_graph();
         graph.seed(seed);
-        let start = Instant::now();
-        let matched = engine.apply(&mut graph, rule, &[])?.is_some();
-        let taken = start.elapsed().as_secs_f64() * 1000.0;
-        print!("{}", std::mem::take(&mut engine.output));
-        println!(
-            "seed {seed}: {} in {taken:.2} ms, {} nodes, {} edges",
-            if matched { "applied" } else { "no match" },
-            graph.node_count(),
-            graph.edge_count()
-        );
+        for rule in &rules {
+            let start = Instant::now();
+            let matched = engine.apply(&mut graph, rule, &[])?.is_some();
+            let taken = start.elapsed().as_secs_f64() * 1000.0;
+            print!("{}", std::mem::take(&mut engine.output));
+            println!(
+                "seed {seed}: {rule} {} in {taken:.2} ms, {} nodes, {} edges",
+                if matched { "applied" } else { "no match" },
+                graph.node_count(),
+                graph.edge_count()
+            );
+        }
         let model = program.model();
         let mut made: Vec<String> = Vec::new();
         let of_class = |classes: &winter_graph::Classes,

@@ -10,16 +10,21 @@ use crate::{
     syntax::ast::{Apply, Join},
 };
 
+const NO_NODE: &str = "cannot change an attribute of a node that is null or deleted";
+
 /// How a block of statements ended.
 enum Flow {
     Next,
     Break,
     Continue,
-    Return(Vec<Value>),
+    /// The values are in the engine.
+    Return,
 }
 
 /// Work put off until a rule has finished: a frame, and what to do in it.
 pub(crate) type Deferred<'p> = Vec<(Vec<Value>, &'p [Later])>;
+
+type PlaceChange<'a> = Box<dyn FnOnce(&mut Engine, &mut Value) + 'a>;
 
 impl Engine {
     pub(crate) fn rewrite<'p>(
@@ -30,6 +35,12 @@ impl Engine {
         parts: &Parts,
         later: &mut Deferred<'p>,
     ) -> Vec<Value> {
+        if rewrite.only_evaluates {
+            for body in &rewrite.evaluate {
+                self.block(program, graph, body);
+            }
+            return Vec::new();
+        }
         for (slot, value) in &rewrite.defines {
             let value = self.eval(program, graph, value);
             self.set(*slot, value);
@@ -253,7 +264,7 @@ impl Engine {
     fn statements(&mut self, program: &Program, graph: &mut Graph, body: &[Statement]) -> Flow {
         for statement in body {
             if self.error.is_some() {
-                return Flow::Return(Vec::new());
+                return Flow::Return;
             }
             match self.statement(program, graph, statement) {
                 Flow::Next => {}
@@ -270,11 +281,12 @@ impl Engine {
                 self.put(program, graph, place, value);
             }
             Statement::Call(procedure, arguments, targets) => {
-                let arguments = self.all(program, graph, arguments);
-                let results =
-                    self.routine(program, graph, &program.procedures[*procedure], &arguments);
-                for (place, value) in targets.iter().zip(results) {
-                    self.put(program, graph, place, value);
+                self.call(program, graph, &program.procedures[*procedure], arguments);
+                if !targets.is_empty() {
+                    let results = std::mem::take(&mut self.returned);
+                    for (place, value) in targets.iter().zip(results) {
+                        self.put(program, graph, place, value);
+                    }
                 }
             }
             Statement::Change(change, arguments, targets) => {
@@ -340,7 +352,7 @@ impl Engine {
                     self.set(*slot, i.into());
                     match self.statements(program, graph, body) {
                         Flow::Break => break,
-                        flow @ Flow::Return(_) => return flow,
+                        flow @ Flow::Return => return flow,
                         Flow::Next | Flow::Continue => {}
                     }
                     if i == to {
@@ -357,7 +369,7 @@ impl Engine {
                     self.set(*slot, item.clone());
                     match self.statements(program, graph, body) {
                         Flow::Break => break,
-                        flow @ Flow::Return(_) => return flow,
+                        flow @ Flow::Return => return flow,
                         Flow::Next | Flow::Continue => {}
                     }
                 }
@@ -366,14 +378,24 @@ impl Engine {
                 while self.error.is_none() && self.truth(program, graph, condition) {
                     match self.statements(program, graph, body) {
                         Flow::Break => break,
-                        flow @ Flow::Return(_) => return flow,
+                        flow @ Flow::Return => return flow,
                         Flow::Next | Flow::Continue => {}
                     }
                 }
             }
             Statement::Break => return Flow::Break,
             Statement::Continue => return Flow::Continue,
-            Statement::Return(values) => return Flow::Return(self.all(program, graph, values)),
+            Statement::Return(values) => {
+                // Working out one value may call something that returns too.
+                if let [value] = &values[..] {
+                    let value = self.eval(program, graph, value);
+                    self.returned.clear();
+                    self.returned.push(value);
+                } else {
+                    self.returned = self.all(program, graph, values);
+                }
+                return Flow::Return;
+            }
             Statement::Execute(sequence) => {
                 self.sequence(program, graph, sequence);
             }
@@ -381,24 +403,24 @@ impl Engine {
         Flow::Next
     }
 
-    fn routine(
-        &mut self,
-        program: &Program,
-        graph: &mut Graph,
-        routine: &Routine,
-        arguments: &[Value],
-    ) -> Vec<Value> {
+    /// Calls a function or procedure, leaving what it returns in `returned`.
+    fn call(&mut self, program: &Program, graph: &mut Graph, routine: &Routine, arguments: &[Op]) {
         // Deep enough for any sensible recursion, but short of the stack's end.
         if self.values.len() > 4_000_000 {
             self.fail("this calls itself without end");
-            return Vec::new();
+            return;
         }
-        self.with_frame(routine.frame, arguments, |engine| {
-            match engine.statements(program, graph, &routine.body) {
-                Flow::Return(values) => values,
-                _ => Vec::new(),
-            }
-        })
+        let (outer, base) = (self.base, self.values.len());
+        for argument in arguments {
+            let value = self.eval(program, graph, argument);
+            self.values.push(value);
+        }
+        self.values.resize(base + routine.frame, Value::Null);
+        self.base = base;
+        self.returned.clear();
+        self.statements(program, graph, &routine.body);
+        self.values.truncate(base);
+        self.base = outer;
     }
 
     fn change(&mut self, graph: &mut Graph, change: Change, arguments: &[Value]) -> Value {
@@ -467,7 +489,19 @@ impl Engine {
     fn put(&mut self, program: &Program, graph: &mut Graph, place: &Place, value: Value) {
         match place {
             Place::Slot(slot) => self.set(*slot, value),
-            _ => self.change_place(program, graph, place, Box::new(|_, place| *place = value)),
+            Place::NodeAttribute(of, slot) => {
+                let of = self.eval(program, graph, of);
+                match of {
+                    Value::Node(node) if graph.has_node(node) => {
+                        *graph.node_value_mut(node, *slot as usize) = value;
+                    }
+                    _ => self.fail(NO_NODE),
+                }
+            }
+            _ => {
+                let change = |_: &mut Self, place: &mut Value| *place = value;
+                self.change_place(program, graph, place, Box::new(change));
+            }
         }
     }
 
@@ -476,7 +510,7 @@ impl Engine {
         program: &Program,
         graph: &mut Graph,
         place: &Place,
-        change: Box<dyn FnOnce(&mut Self, &mut Value) + '_>,
+        change: PlaceChange,
     ) {
         // Take the value out, so that changing it needs neither the frame nor
         // the graph, and arrays held only here are not copied.
@@ -491,7 +525,7 @@ impl Engine {
                 Value::Node(node) if graph.has_node(node) => {
                     change(self, graph.node_value_mut(node, *slot as usize))
                 }
-                _ => self.fail("cannot change an attribute of a node that is null or deleted"),
+                _ => self.fail(NO_NODE),
             },
             Place::EdgeAttribute(of, slot) => match self.eval(program, graph, of) {
                 Value::Edge(edge) if graph.has_edge(edge) => {
@@ -543,7 +577,7 @@ impl Engine {
                 how,
             } => {
                 let arguments = self.all(program, graph, arguments);
-                let results = match how {
+                let applied = match how {
                     Apply::First => self.apply_rule(program, graph, *rule, &arguments, 1),
                     Apply::All => self.apply_rule(program, graph, *rule, &arguments, usize::MAX),
                     Apply::TestOnly => {
@@ -568,16 +602,17 @@ impl Engine {
                         self.apply_matches(program, graph, *rule, &matches, order.into_iter())
                     }
                 };
-                if results.is_empty() {
+                if applied.count == 0 {
                     return false;
                 }
                 let many = matches!(how, Apply::All | Apply::Random(_));
                 for (i, place) in outputs.iter().enumerate() {
-                    let value = match many {
-                        true => {
-                            Value::Array(Arc::new(results.iter().map(|r| r[i].clone()).collect()))
-                        }
-                        false => results[0][i].clone(),
+                    let value = if many {
+                        let width = program.rules[*rule].rewrite.returns.len();
+                        let values = applied.returned.iter().skip(i).step_by(width);
+                        Value::Array(Arc::new(values.cloned().collect()))
+                    } else {
+                        applied.returned[i].clone()
                     };
                     self.put(program, graph, place, value);
                 }
@@ -711,7 +746,96 @@ impl Engine {
         }
     }
 
+    /// The value of something simple, without copying it.
+    #[inline]
+    fn peek<'a>(&'a self, graph: &'a Graph, op: &'a Op) -> Option<&'a Value> {
+        match op {
+            Op::Const(value) => Some(value),
+            Op::Slot(slot) => Some(self.get(*slot)),
+            Op::NodeAttribute(of, slot) => match (&**of, slot) {
+                (Op::Slot(of), slot) => match self.get(*of) {
+                    Value::Node(node) => Some(&graph.last_node_values(*node)?[*slot as usize]),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Works out an expression. Only the most common ones are handled here,
+    /// which keeps this small enough to be fast.
     pub(crate) fn eval(&mut self, program: &Program, graph: &mut Graph, op: &Op) -> Value {
+        if let Some(value) = self.peek(graph, op) {
+            return value.clone();
+        }
+        if let Op::Arithmetic(arithmetic, a, b) = op {
+            let number = |value: &Value| match value {
+                Value::Double(d) => Some(*d),
+                _ => None,
+            };
+            let a = match self.peek(graph, a) {
+                Some(value) => number(value).ok_or(()),
+                None => match self.eval(program, graph, a) {
+                    Value::Double(d) => Ok(d),
+                    other => {
+                        let b = self.eval(program, graph, b);
+                        return self.arithmetic(*arithmetic, other, b);
+                    }
+                },
+            };
+            if let Ok(a) = a {
+                let b = match self.peek(graph, b) {
+                    Some(value) => number(value),
+                    None => number(&self.eval(program, graph, b)),
+                };
+                return match b {
+                    Some(b) => Value::Double(match arithmetic {
+                        Arithmetic::Add => a + b,
+                        Arithmetic::Subtract => a - b,
+                        Arithmetic::Multiply => a * b,
+                        Arithmetic::Divide => a / b,
+                        Arithmetic::Remainder => a % b,
+                    }),
+                    None => self.arithmetic(*arithmetic, Value::Double(a), Value::Null),
+                };
+            }
+        }
+        self.eval_other(program, graph, op)
+    }
+
+    #[inline(never)]
+    fn arithmetic(&mut self, arithmetic: Arithmetic, a: Value, b: Value) -> Value {
+        match (a, b) {
+            (Value::Double(a), Value::Double(b)) => Value::Double(match arithmetic {
+                Arithmetic::Add => a + b,
+                Arithmetic::Subtract => a - b,
+                Arithmetic::Multiply => a * b,
+                Arithmetic::Divide => a / b,
+                Arithmetic::Remainder => a % b,
+            }),
+            (Value::Int(a), Value::Int(b)) => {
+                let result = match arithmetic {
+                    Arithmetic::Add => Some(a.wrapping_add(b)),
+                    Arithmetic::Subtract => Some(a.wrapping_sub(b)),
+                    Arithmetic::Multiply => Some(a.wrapping_mul(b)),
+                    Arithmetic::Divide => a.checked_div(b),
+                    Arithmetic::Remainder => a.checked_rem(b),
+                };
+                if result.is_none() {
+                    self.fail("division by zero");
+                }
+                result.map_or(Value::Null, Value::Int)
+            }
+            _ => {
+                self.fail("cannot do arithmetic with null");
+                Value::Null
+            }
+        }
+    }
+
+    #[inline(never)]
+    fn eval_other(&mut self, program: &Program, graph: &mut Graph, op: &Op) -> Value {
         match op {
             Op::Const(value) => value.clone(),
             Op::Slot(slot) => self.get(*slot).clone(),
@@ -844,32 +968,8 @@ impl Engine {
                 })
             }
             Op::Arithmetic(arithmetic, a, b) => {
-                match (self.eval(program, graph, a), self.eval(program, graph, b)) {
-                    (Value::Double(a), Value::Double(b)) => Value::Double(match arithmetic {
-                        Arithmetic::Add => a + b,
-                        Arithmetic::Subtract => a - b,
-                        Arithmetic::Multiply => a * b,
-                        Arithmetic::Divide => a / b,
-                        Arithmetic::Remainder => a % b,
-                    }),
-                    (Value::Int(a), Value::Int(b)) => {
-                        let result = match arithmetic {
-                            Arithmetic::Add => Some(a.wrapping_add(b)),
-                            Arithmetic::Subtract => Some(a.wrapping_sub(b)),
-                            Arithmetic::Multiply => Some(a.wrapping_mul(b)),
-                            Arithmetic::Divide => a.checked_div(b),
-                            Arithmetic::Remainder => a.checked_rem(b),
-                        };
-                        if result.is_none() {
-                            self.fail("division by zero");
-                        }
-                        result.map_or(Value::Null, Value::Int)
-                    }
-                    _ => {
-                        self.fail("cannot do arithmetic with null");
-                        Value::Null
-                    }
-                }
+                let (a, b) = (self.eval(program, graph, a), self.eval(program, graph, b));
+                self.arithmetic(*arithmetic, a, b)
             }
             Op::Concatenate(a, b) => {
                 let (a, b) = (self.eval(program, graph, a), self.eval(program, graph, b));
@@ -895,10 +995,8 @@ impl Engine {
                 }
             },
             Op::Call(function, arguments) => {
-                let arguments = self.all(program, graph, arguments);
-                let results =
-                    self.routine(program, graph, &program.functions[*function], &arguments);
-                results.into_iter().next().unwrap_or_default()
+                self.call(program, graph, &program.functions[*function], arguments);
+                self.returned.pop().unwrap_or_default()
             }
             Op::Builtin(builtin, arguments) => self.builtin(program, graph, *builtin, arguments),
         }
@@ -932,8 +1030,11 @@ impl Engine {
             let base = self.number(program, graph, &arguments[0]);
             return Value::Double(base.powf(self.number(program, graph, &arguments[1])));
         }
-        let values = self.all(program, graph, arguments);
-        match (builtin, &values[..]) {
+        let mut values: [Value; 4] = Default::default();
+        for (value, op) in values.iter_mut().zip(arguments) {
+            *value = self.eval(program, graph, op);
+        }
+        match (builtin, &values[..arguments.len()]) {
             (Builtin::RandomBelow, &[Value::Int(limit)]) if limit > 0 => {
                 Value::Int((graph.next_random() % limit as u64) as i32)
             }
@@ -1129,7 +1230,11 @@ fn describe(program: &Program, graph: &Graph, value: &Value) -> String {
         // As GrGen writes them.
         Value::Boolean(b) => if *b { "True" } else { "False" }.into(),
         Value::Int(i) => i.to_string(),
-        Value::Double(d) => d.to_string(),
+        // To 15 digits, also like GrGen.
+        Value::Double(d) => {
+            let rounded = format!("{d:.14e}").parse().unwrap_or(*d);
+            f64::to_string(&rounded)
+        }
         Value::String(text) => text.to_string(),
         Value::Enum(id, number) => {
             let found = model.enums[usize::from(*id)]

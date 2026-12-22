@@ -1,0 +1,24 @@
+basics 6 9 1.5 True cross 3 6 4 12 160 120 -3 -1 8
+text a12.5 2.5 0.333333333333333 3 2 4 2.5
+things 5
+hom 25
+pairs 20
+undirected 2
+either 6
+not 4
+has 1
+type 3
+total 10
+at 2
+at 3
+at 4
+at 4
+no 3
+array 1
+after 0
+after 0
+copy 1 51 3
+turn True True 102 2
+retype 12 3 43 BigBox
+merge 103 3 0 4
+gather 1906 1

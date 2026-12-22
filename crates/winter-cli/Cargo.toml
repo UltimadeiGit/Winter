@@ -9,6 +9,7 @@ path = "src/main.rs"
 
 [dependencies]
 glam.workspace = true
+mimalloc = { version = "0.1.52", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }
 winter-app = { version = "0.1.0", path = "../winter-app" }
 winter-graph = { version = "0.1.0", path = "../winter-graph" }

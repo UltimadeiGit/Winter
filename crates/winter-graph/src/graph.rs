@@ -121,6 +121,8 @@ pub struct Graph {
     pub(crate) globals: Vec<Value>,
     /// How many nodes and edges there are.
     pub(crate) alive: [u32; 2],
+    /// How many times a node or an edge has been deleted.
+    pub(crate) deletions: u64,
     /// Where the random numbers used by rules have got to. Being part of the
     /// graph, it makes a copy develop just as the original would.
     pub(crate) random: u64,
@@ -140,6 +142,7 @@ impl Graph {
             free_edges: Paged::default(),
             globals: Vec::new(),
             alive: [0; 2],
+            deletions: 0,
             random: 0,
             model,
         }
@@ -238,6 +241,7 @@ impl Graph {
         slot.alive = false;
         slot.generation += 1;
         self.alive[0] -= 1;
+        self.deletions += 1;
         self.free_nodes.push(node.index);
     }
 
@@ -355,6 +359,7 @@ impl Graph {
         slot.alive = false;
         slot.generation += 1;
         self.alive[1] -= 1;
+        self.deletions += 1;
         self.free_edges.push(edge.index);
     }
 
