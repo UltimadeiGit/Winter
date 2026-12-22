@@ -22,8 +22,8 @@ impl fmt::Display for RuntimeError {
 
 impl std::error::Error for RuntimeError {}
 
-/// One use of a rule: what it was, what it matched and what it made. Following
-/// these back from an element says why it exists.
+/// One use of a rule: what it was, what it matched, nested patterns included, and
+/// what it made. Following these back from an element says why it exists.
 #[derive(Clone, Debug)]
 pub struct Firing {
     pub rule: Arc<str>,
@@ -828,8 +828,15 @@ impl Engine {
                 let mut later = Vec::new();
                 let result = engine.rewrite(program, graph, &rule.rewrite, parts, &mut later);
                 if recording {
+                    let mut matched = Vec::new();
+                    note_matched(program, &rule.pattern, values, 0, parts, &mut matched);
+                    let given = values[..rule.parameters.len()].iter();
                     let is_element = |v: &&Value| matches!(v, Value::Node(_) | Value::Edge(_));
-                    let matched = values.iter().filter(is_element).cloned().collect();
+                    for value in given.filter(is_element) {
+                        if !matched.contains(value) {
+                            matched.push(value.clone());
+                        }
+                    }
                     let firing = Firing {
                         rule: rule.name.clone(),
                         matched,
@@ -940,6 +947,48 @@ fn is_intact(
             // missing elements.
             Part::Use { .. } => true,
         })
+}
+
+/// Adds everything a pattern matched, nested patterns included. Like `is_intact`,
+/// it passes over what was only looked at.
+fn note_matched(
+    program: &Program,
+    pattern: &Pattern,
+    values: &[Value],
+    first: Slot,
+    parts: &Parts,
+    all: &mut Vec<Value>,
+) {
+    let value = |slot: Slot| &values[(slot - first) as usize];
+    for element in &pattern.elements {
+        let value = value(element.slot);
+        if !all.contains(value) {
+            all.push(value.clone());
+        }
+    }
+    for part in &pattern.parts {
+        match part {
+            Part::Alternative(slot, cases) => {
+                if let Value::Int(case) = value(*slot) {
+                    note_matched(program, &cases[*case as usize], values, first, parts, all);
+                }
+            }
+            Part::Iterated(repeated) => {
+                let (pattern, first) = (&repeated.pattern, repeated.slots[0]);
+                for found in found_at(parts, repeated.site) {
+                    note_matched(program, pattern, &found.values, first, &found.parts, all);
+                }
+            }
+            Part::Use {
+                site, subpattern, ..
+            } => {
+                let pattern = &program.subpatterns[*subpattern].pattern;
+                for found in found_at(parts, *site) {
+                    note_matched(program, pattern, &found.values, 0, &found.parts, all);
+                }
+            }
+        }
+    }
 }
 
 pub(crate) fn found_at(parts: &Parts, site: u16) -> impl Iterator<Item = &Arc<Found>> {
