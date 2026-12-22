@@ -1,8 +1,50 @@
+//! A small island whose year is simulated by graph rewriting.
+
+mod flow;
+mod game;
+mod land;
+mod look;
 mod world;
 
-use std::time::Instant;
+use std::{
+    path::{Path, PathBuf},
+    time::Instant,
+};
 
+use winter::{
+    app::{Config, Live, Script, run_script, run_window},
+    render::Settings,
+};
+
+use game::Seasons;
 use world::{TICK, World};
+
+const HELP: &str = "\
+An island where spring lifts plants off the ground, summer folds places
+together, autumn breaks the land apart, and winter lays down a mirror that shows
+what is to come. Nothing here is scripted: it is all rules applied to a graph,
+and what you move, plant or pick changes what happens next.
+
+                      Keyboard and mouse    Gamepad
+  Walk                W A S D               left stick
+  Look                mouse                 right stick
+  Jump                Space                 bottom button (A)
+  Take or put a lamp  E or left click       left button (X)
+  Gather seeds        Q                     top button (Y)
+  Plant a seed        F                     right button (B)
+  Hurry time along    hold T                hold a right shoulder button
+
+Click to capture the mouse. Escape lets it go, then closes the window.
+
+  seasons                      play
+  seasons run SCRIPT FOLDER    play a script, saving its pictures in a folder
+  seasons years N              let years pass with nobody there, and report
+
+  --year Y      when to begin, in years: 0.375 is the middle of summer  [0.05]
+  --length S    how long a year is, in seconds                         [240]
+  --size WxH    how large the window or pictures are                   [1600x900]
+  --at X,Z,DEG  where to begin, and which way to look
+  --frames N    close after this many frames";
 
 /// The simulation makes many small, short-lived allocations, which this is much
 /// faster at than the heap Windows provides.
@@ -11,20 +53,122 @@ static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 
-fn main() -> Result<(), Failure> {
-    let mut args = std::env::args().skip(1);
-    match args.next().as_deref() {
-        Some("years") => {
-            let years = args.next().map_or(Ok(2.0), |n| n.parse())?;
-            report(years)
-        }
-        _ => Err("try 'seasons years 2'".into()),
+struct Options {
+    words: Vec<String>,
+    year: f64,
+    length: f64,
+    size: (u32, u32),
+    frames: Option<u32>,
+    at: Option<[f32; 3]>,
+}
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("error: {e}");
+        std::process::exit(1);
     }
 }
 
+fn run() -> Result<(), Failure> {
+    let options = parse(std::env::args().skip(1))?;
+    let words: Vec<&str> = options.words.iter().map(String::as_str).collect();
+    let config = Config {
+        title: "Seasons".into(),
+        size: options.size,
+        render: Settings {
+            fog_distance: 95.0,
+            ..Settings::default()
+        },
+        frames: options.frames,
+        ..Config::default()
+    };
+    match words[..] {
+        [] => {
+            println!("{HELP}");
+            let game = begin(&options, false)?;
+            run_window(game, config).map_err(|e| e.to_string().into())
+        }
+        ["run", script, folder] => {
+            let script = std::fs::read_to_string(script)?;
+            let script = Script::parse(&script, &game::bindings()).map_err(|e| e.to_string())?;
+            let mut game = begin(&options, true)?;
+            std::fs::create_dir_all(folder)?;
+            run_script(&mut game, &script, Path::new(folder), &config)
+                .map_err(|e| e.to_string())?;
+            println!("{}", game.describe());
+            Ok(())
+        }
+        ["years", years] => report(years.parse()?, options.length),
+        ["help"] => {
+            println!("{HELP}");
+            Ok(())
+        }
+        _ => Err("that is not something this can do; see 'seasons help'".into()),
+    }
+}
+
+fn parse(mut args: impl Iterator<Item = String>) -> Result<Options, Failure> {
+    let mut options = Options {
+        words: Vec::new(),
+        year: 0.05,
+        length: 240.0,
+        size: (1600, 900),
+        frames: None,
+        at: None,
+    };
+    while let Some(word) = args.next() {
+        if !word.starts_with("--") {
+            options.words.push(word);
+            continue;
+        }
+        let value = args.next().ok_or(format!("{word} needs a value"))?;
+        match word.as_str() {
+            "--year" => options.year = value.parse()?,
+            "--length" => options.length = value.parse()?,
+            "--frames" => options.frames = Some(value.parse()?),
+            "--at" => {
+                let numbers: Result<Vec<f32>, _> = value.split(',').map(str::parse).collect();
+                options.at = Some(
+                    numbers?
+                        .try_into()
+                        .map_err(|_| "--at needs three numbers")?,
+                );
+            }
+            "--size" => {
+                let (w, h) = value.split_once('x').ok_or("sizes look like 1600x900")?;
+                options.size = (w.parse()?, h.parse()?);
+            }
+            _ => return Err(format!("there is no option {word}").into()),
+        }
+    }
+    if options.length < 10.0 {
+        return Err("a year has to last at least 10 seconds".into());
+    }
+    Ok(options)
+}
+
+/// The game at the time of year asked for.
+fn begin(options: &Options, patient: bool) -> Result<Seasons, Failure> {
+    let mut world = World::new(options.length)?;
+    let start = world
+        .standing()
+        .expect("the island says where the player is");
+    world.leave();
+    while world.year() < options.year {
+        world.tick()?;
+    }
+    world.act("Stand", &[start.into()])?;
+    let tuning = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/tuning.toml"));
+    let tuning = Live::load(tuning).map_err(|e| e.to_string())?;
+    let mut game = Seasons::new(world, options.length, tuning, patient);
+    if let Some([x, z, degrees]) = options.at {
+        game.place(x, z, degrees.to_radians());
+    }
+    Ok(game)
+}
+
 /// Lets years pass with nobody there, and says what happened in them.
-fn report(years: f64) -> Result<(), Failure> {
-    let seconds = 240.0;
+fn report(years: f64, seconds: f64) -> Result<(), Failure> {
     let mut world = World::new(seconds)?;
     let names = world.names.clone();
     println!(
@@ -32,7 +176,9 @@ fn report(years: f64) -> Result<(), Failure> {
         world.graph.exactly_nodes(names.plot),
         world.graph.exactly_edges(names.joined)
     );
-    println!(" year  rift fold  rooted float parts bulbs seeds |  sky  mirror level  water heat  sunk | ms/tick");
+    println!(
+        " year  rift fold  rooted float parts bulbs seeds |  sky  mirror level  water heat  sunk | ms/tick"
+    );
     let ticks = (years * seconds / TICK) as usize;
     let every = (seconds / TICK / 16.0) as usize;
     let (mut spent, mut slowest) = (0.0f64, 0.0f64);

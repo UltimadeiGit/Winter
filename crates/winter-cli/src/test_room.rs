@@ -41,6 +41,9 @@ impl Builder {
             color,
             object,
             surface,
+            glow: 0.0,
+            shadow: true,
+            window: None,
         });
         let (_, shape) = self
             .meshes

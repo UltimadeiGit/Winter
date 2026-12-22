@@ -40,7 +40,7 @@ rule Tick {
         exec(
             [Climate] ;> [Shine] ;> [ShineNear] ;> [ShineFar] ;> [Shade] ;> [ShadeNear] ;>
             [Warm] ;> [Spread] ;>
-            Weather ;> [Rain] ;> [Reckon] ;> Settle ;>
+            Weather ;> [Rain] ;> [Melt] ;> [MeltNear] ;> [Reckon] ;> Settle ;>
             [Tire] ;> [Tread] ;> [Tear] ;> [Crack] ;> [Widen] ;> [Heal] ;> [Loosen] ;>
             [Gather] ;> [Meet] ;> [Fade] ;> [Part] ;>
             [Wait] ;> [Rot] ;> [Wake] ;> [Drink] ;> [Swell] ;> [SwellBulb] ;> [Fork] ;> [Lengthen] ;> [Bloom] ;>
@@ -169,6 +169,24 @@ rule Rain {
     }
 }
 
+// A lamp melts a little of the mirror, enough to keep what grows beside it alive.
+rule Melt {
+    :Lamp -:On-> p:Plot;
+    if { p.water < 0.7 && ::mirror > 1.0; }
+    modify {
+        ---
+        eval { p.water = p.water + p.winter * 0.02; ::mirror = ::mirror - p.winter * 0.02; }
+    }
+}
+rule MeltNear {
+    :Lamp -:On-> a:Plot; a <-:Open-> p:Plot;
+    if { p.water < 0.7 && ::mirror > 1.0; }
+    modify {
+        ---
+        eval { p.water = p.water + p.winter * 0.012; ::mirror = ::mirror - p.winter * 0.012; }
+    }
+}
+
 // How much the mirror would hold as high as it stands now.
 rule Reckon {
     p:Plot;
@@ -186,7 +204,7 @@ rule Settle {
         ---
         eval {
             // What it really holds is a little more or less, so it rises or falls.
-            def var off:double = (::mirror * 1.3 - ::depth) / (::below + 12.0);
+            def var off:double = (::mirror * 1.0 - ::depth) / (::below + 12.0);
             ::level = ::level + Math::max(-0.05, Math::min(0.05, off));
             ::level = Math::max(::level, -6.0);
             ::below = 0.0;
@@ -211,7 +229,7 @@ rule Tire {
 
 rule Tread {
     :Walker -:Stands-> a:Plot; a <-s:Joined-> :Plot;
-    modify { eval { s.strain = s.strain + a.autumn * 0.03; } }
+    modify { eval { s.strain = s.strain + a.autumn * 0.012; } }
 }
 
 // The end of a crack pulls hardest at the seams that meet it.
@@ -306,6 +324,8 @@ rule Wake {
     s:Seed -:On-> p:Plot;
     if { p.water > 0.4 && p.light > 0.55 && p.heat > 0.2; }
     negative { :Plant -:Holds-> p; }
+    // Plants keep their distance from each other.
+    negative { p <-:Seam-> q:Plot; :Plant -:Holds-> q; }
     modify { eval { s.wait = s.wait - 0.1; } --- exec(Sprout(s, p)); }
 }
 // Seeds that never get their chance do not last.

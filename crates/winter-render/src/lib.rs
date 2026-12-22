@@ -8,4 +8,4 @@ mod scene;
 pub use gpu::{Error, Gpu, Image, WindowTarget};
 pub use mesh::{Mesh, Vertex};
 pub use renderer::{Renderer, Settings, View};
-pub use scene::{Camera, Instance, MeshId, Scene};
+pub use scene::{Camera, Instance, Lamp, MAX_LAMPS, MAX_WINDOWS, MeshId, Scene, Window};

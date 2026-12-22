@@ -1,0 +1,20 @@
+# Read while the game runs. Changes apply as soon as you save.
+
+walk_speed = 5.5
+# How quickly walking speed is reached, per second, on the ground and off it.
+grip = 12.0
+air_grip = 3.0
+jump_speed = 7.0
+
+# How hard things fall in spring, summer, autumn and winter. In between, it is a
+# mixture, and it differs from place to place as the seasons do.
+gravity = [6.5, 13.0, 22.0, 15.0]
+
+# How far away things can be picked up from.
+reach = 2.4
+# How much faster time goes while it is being hurried.
+hurry = 8.0
+# How fast you sink into the mirror while standing still on it.
+sinking = 0.45
+
+camera_distance = 7.5

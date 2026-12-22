@@ -70,6 +70,9 @@ impl Sandbox {
             color: Vec3::splat(0.95),
             object: room.next_object,
             surface: 0,
+            glow: 0.0,
+            shadow: true,
+            window: None,
         });
         let feet = vec3(1.2, 0.5, 3.2);
         Self {

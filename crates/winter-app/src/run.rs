@@ -34,6 +34,11 @@ pub trait Game {
     /// Says what to show. `blend` runs from 0 at the last tick to 1 at the next;
     /// easing between the two keeps motion smooth at any frame rate.
     fn view(&mut self, blend: f32) -> (&Scene, Camera);
+
+    /// What the window's title should say now, if not simply its usual one.
+    fn title(&self) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -122,6 +127,7 @@ struct Open {
     target: WindowTarget,
     renderer: Renderer,
     last_frame: Instant,
+    title: Option<String>,
 }
 
 struct App<G> {
@@ -154,6 +160,7 @@ impl<G: Game> App<G> {
             target,
             renderer,
             last_frame: Instant::now(),
+            title: None,
         })
     }
 
@@ -192,6 +199,12 @@ impl<G: Game> App<G> {
                 number: self.ticks,
             });
             self.ticks += 1;
+        }
+        let title = self.game.title();
+        if title != open.title {
+            open.window
+                .set_title(title.as_deref().unwrap_or(&self.config.title));
+            open.title = title;
         }
         let (scene, camera) = self.game.view(self.clock.blend());
         open.renderer.update(&open.gpu, scene);

@@ -10,6 +10,19 @@ use glam::{Vec2, Vec3};
 pub struct Vertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
+    /// Linear RGB, multiplied with the colour of the instance, and how much of
+    /// it shows without any light.
+    pub color: [u8; 4],
+}
+
+impl Vertex {
+    pub fn new(position: Vec3, normal: Vec3) -> Self {
+        Self {
+            position: position.into(),
+            normal: normal.into(),
+            color: [255, 255, 255, 0],
+        }
+    }
 }
 
 /// Triangles wind counter-clockwise seen from outside.
@@ -152,7 +165,24 @@ impl Mesh {
         }
     }
 
-    fn append(&mut self, other: Self) {
+    /// Adds a flat face, whose corners go counter-clockwise seen from outside.
+    pub fn face(&mut self, corners: &[Vec3], color: [u8; 4]) {
+        let normal = corners[1..]
+            .windows(2)
+            .map(|w| (w[0] - corners[0]).cross(w[1] - corners[0]))
+            .sum::<Vec3>()
+            .normalize_or(Vec3::Y);
+        let base = self.vertices.len() as u32;
+        self.vertices.extend(corners.iter().map(|&p| Vertex {
+            color,
+            ..Vertex::new(p, normal)
+        }));
+        for i in 1..corners.len() as u32 - 1 {
+            self.indices.extend([base, base + i, base + i + 1]);
+        }
+    }
+
+    pub fn append(&mut self, other: Self) {
         let base = self.vertices.len() as u32;
         self.vertices.extend(other.vertices);
         self.indices
@@ -160,10 +190,7 @@ impl Mesh {
     }
 
     fn push(&mut self, position: Vec3, normal: Vec3) {
-        self.vertices.push(Vertex {
-            position: position.into(),
-            normal: normal.into(),
-        });
+        self.vertices.push(Vertex::new(position, normal));
     }
 }
 

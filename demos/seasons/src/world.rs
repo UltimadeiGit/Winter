@@ -6,8 +6,6 @@ use winter::graph::{Engine, Graph, NodeId, Program, RuntimeError, TypeId, Value,
 
 /// Distance between the middles of neighbouring plots.
 pub const SPACING: f64 = 2.0;
-/// Distance from a plot's middle to its corners.
-pub const RADIUS: f64 = SPACING / 1.732_050_8;
 /// Seconds between ticks of the simulation.
 pub const TICK: f64 = 0.1;
 
@@ -22,7 +20,6 @@ pub struct Names {
     pub seed: TypeId,
     pub plant: TypeId,
     pub walker: TypeId,
-    pub stem: TypeId,
     pub tip: TypeId,
     pub bulb: TypeId,
     pub joined: TypeId,
@@ -35,6 +32,9 @@ pub struct Names {
     pub of: TypeId,
     pub stands: TypeId,
     pub carries: TypeId,
+    /// Where seams keep how far they have opened, and folds how large they are.
+    pub gap: usize,
+    pub size: usize,
     program: Arc<Program>,
 }
 
@@ -49,7 +49,6 @@ impl Names {
             seed: node("Seed"),
             plant: node("Plant"),
             walker: node("Walker"),
-            stem: node("Stem"),
             tip: node("Tip"),
             bulb: node("Bulb"),
             joined: edge("Joined"),
@@ -62,6 +61,12 @@ impl Names {
             of: edge("Of"),
             stands: edge("Stands"),
             carries: edge("Carries"),
+            gap: model.edges[edge("Rift")]
+                .slot("gap")
+                .expect("seams have it"),
+            size: model.edges[edge("Fold")]
+                .slot("size")
+                .expect("folds have it"),
             program,
         }
     }
@@ -73,7 +78,7 @@ impl Names {
         number(graph.node_value(node, slot.expect("the class has it")))
     }
 
-    fn slot(&self, class: TypeId, attribute: &str) -> usize {
+    pub fn slot(&self, class: TypeId, attribute: &str) -> usize {
         let slot = self.program.model().nodes[class].slot(attribute);
         slot.expect("the class has it")
     }
@@ -91,6 +96,7 @@ pub struct World {
     pub graph: Graph,
     pub names: Arc<Names>,
     pub walker: NodeId,
+    pub sundial: Option<NodeId>,
     program: Arc<Program>,
     engine: Engine,
 }
@@ -102,13 +108,14 @@ impl World {
         let names = Arc::new(Names::new(program.clone()));
         let mut graph = program.new_graph();
         graph.seed(7);
-        let walker = lay_out(&mut graph, &names);
+        let (walker, sundial) = lay_out(&mut graph, &names);
         let mut engine = Engine::new(program.clone());
         engine.apply(&mut graph, "Begin", &[seconds.into()])?;
         Ok(Self {
             graph,
             names,
             walker,
+            sundial,
             program,
             engine,
         })
@@ -120,6 +127,7 @@ impl World {
             graph: self.graph.snapshot(),
             names: self.names.clone(),
             walker: self.walker,
+            sundial: self.sundial,
             program: self.program.clone(),
             engine: Engine::new(self.program.clone()),
         }
@@ -133,12 +141,37 @@ impl World {
     pub fn act(&mut self, rule: &str, on: &[Value]) -> Result<bool, RuntimeError> {
         let mut arguments = vec![self.walker.into()];
         arguments.extend_from_slice(on);
-        Ok(self.engine.apply(&mut self.graph, rule, &arguments)?.is_some())
+        Ok(self
+            .engine
+            .apply(&mut self.graph, rule, &arguments)?
+            .is_some())
     }
 
     pub fn global(&self, name: &str) -> f64 {
         let number_of = self.program.global(name).expect("the rules define it");
         number(self.graph.global(number_of))
+    }
+
+    /// How high the mirror stands. It comes up from far below, and goes back.
+    pub fn sea(&self) -> f64 {
+        let missing = 1.0 - (self.global("mirror") / 45.0).clamp(0.0, 1.0);
+        self.global("level") - missing * missing * 9.0
+    }
+
+    pub fn standing(&self) -> Option<NodeId> {
+        let mut mine = self.graph.outgoing(self.walker);
+        let stands = mine.find(|&e| self.graph.edge_class(e) == self.names.stands);
+        stands.map(|e| self.graph.target(e))
+    }
+
+    /// Forgets the player, to see what happens with nobody there.
+    pub fn leave(&mut self) {
+        let mine: Vec<_> = self.graph.outgoing(self.walker).collect();
+        for edge in mine {
+            if self.graph.edge_class(edge) == self.names.stands {
+                self.graph.delete_edge(edge);
+            }
+        }
     }
 
     /// The part of the year at a place that keeps up with it, from 0 to 1.
@@ -148,7 +181,7 @@ impl World {
 }
 
 /// Builds the island from its drawing.
-fn lay_out(graph: &mut Graph, names: &Names) -> NodeId {
+fn lay_out(graph: &mut Graph, names: &Names) -> (NodeId, Option<NodeId>) {
     let rows: Vec<&[u8]> = ISLAND
         .lines()
         .skip_while(|line| line.starts_with('#') || line.is_empty())
@@ -162,6 +195,7 @@ fn lay_out(graph: &mut Graph, names: &Names) -> NodeId {
 
     let mut plots = vec![vec![None; widest + 1]; rows.len()];
     let walker = graph.add_node(names.walker);
+    let mut sundial = None;
     for (r, row) in rows.iter().enumerate() {
         for (c, place) in row.chunks(2).enumerate() {
             let height = place[0];
@@ -176,12 +210,7 @@ fn lay_out(graph: &mut Graph, names: &Names) -> NodeId {
             // The year comes in from the south-west, bending as it goes.
             let across = (x - z * 0.5) / (widest as f64 * SPACING) + 0.5;
             let lag = across * 0.2 + noise(x * 0.07 + 40.0, z * 0.07) * 0.07;
-            for (slot, value) in [
-                (x_slot, x),
-                (z_slot, z),
-                (base_slot, base),
-                (lag_slot, lag),
-            ] {
+            for (slot, value) in [(x_slot, x), (z_slot, z), (base_slot, base), (lag_slot, lag)] {
                 *graph.node_value_mut(plot, slot) = value.into();
             }
             match place.get(1) {
@@ -193,6 +222,7 @@ fn lay_out(graph: &mut Graph, names: &Names) -> NodeId {
                     let seed = graph.add_node(names.seed);
                     graph.add_edge(names.on, seed, plot);
                 }
+                Some(b'D') => sundial = Some(plot),
                 Some(b'P') => {
                     graph.add_edge(names.stands, walker, plot);
                 }
@@ -201,7 +231,9 @@ fn lay_out(graph: &mut Graph, names: &Names) -> NodeId {
         }
     }
 
-    let grain = model.edges[names.joined].slot("grain").expect("seams have it");
+    let grain = model.edges[names.joined]
+        .slot("grain")
+        .expect("seams have it");
     for r in 0..rows.len() {
         for c in 0..=widest {
             let Some(a) = plots[r][c] else { continue };
@@ -225,7 +257,7 @@ fn lay_out(graph: &mut Graph, names: &Names) -> NodeId {
             }
         }
     }
-    walker
+    (walker, sundial)
 }
 
 /// Smooth noise between 0 and 1.
@@ -241,4 +273,69 @@ pub fn noise(x: f64, y: f64) -> f64 {
     let top = mix(hash(i, j), hash(i + 1.0, j), u);
     let bottom = mix(hash(i, j + 1.0), hash(i + 1.0, j + 1.0), u);
     mix(top, bottom, v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn until(world: &mut World, year: f64) {
+        while world.year() < year {
+            world.tick().unwrap();
+        }
+    }
+
+    /// The plot that holds a plant.
+    fn plot_of(world: &World, plant: NodeId) -> NodeId {
+        let graph = &world.graph;
+        let holds = [world.names.rooted, world.names.tether];
+        let mut edges = graph.outgoing(plant);
+        let edge = edges.find(|&e| holds.contains(&graph.edge_class(e)));
+        graph.target(edge.expect("something holds it"))
+    }
+
+    #[test]
+    fn a_lamp_decides_whether_a_plant_lives() {
+        let mut alone = World::new(240.0).unwrap();
+        alone.leave();
+        until(&mut alone, 0.62);
+        // The same world, but for one lamp carried to each of some plants.
+        let mut lit = alone.split();
+        let names = alone.names.clone();
+        let lamps: Vec<_> = lit.graph.nodes_of(names.lamp).collect();
+        let young = |p: &NodeId| names.of(&alone.graph, *p, "sap") > 1.0;
+        let plants: Vec<_> = alone
+            .graph
+            .nodes_of(names.plant)
+            .filter(young)
+            .take(4)
+            .collect();
+        assert_eq!(plants.len(), 4);
+        for (lamp, plant) in lamps.into_iter().zip(&plants) {
+            let plot = plot_of(&lit, *plant);
+            assert!(lit.act("TakeLamp", &[lamp.into()]).unwrap());
+            assert!(lit.act("PutLamp", &[plot.into()]).unwrap());
+        }
+        until(&mut alone, 1.1);
+        until(&mut lit, 1.1);
+        let living = |world: &World| plants.iter().filter(|&&p| world.graph.has_node(p)).count();
+        println!("{} live alone, {} by a lamp", living(&alone), living(&lit));
+        assert_eq!(living(&alone), 0);
+        assert!(living(&lit) >= 3);
+    }
+
+    #[test]
+    fn water_is_neither_made_nor_lost() {
+        let mut world = World::new(60.0).unwrap();
+        let all = |world: &World| {
+            let plots = world.graph.nodes_of(world.names.plot);
+            let ground: f64 = plots
+                .map(|p| world.names.of(&world.graph, p, "water"))
+                .sum();
+            ground + world.global("sky") + world.global("mirror")
+        };
+        let before = all(&world);
+        until(&mut world, 1.0);
+        assert!((all(&world) - before).abs() < 1e-6);
+    }
 }
