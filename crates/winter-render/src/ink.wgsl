@@ -185,7 +185,7 @@ fn edge_at(p: vec2i, reach: i32) -> f32 {
             let r = clamp(q + offset * side, vec2i(0), limit);
             bend += textureLoad(depth_map, r, 0);
             if textureLoad(id_map, r, 0).r != id { line = 1.0; }
-            if dot(textureLoad(normal_map, r, 0).xyz, normal) < 0.75 { line = max(line, 0.7); }
+            if id != 0u && dot(textureLoad(normal_map, r, 0).xyz, normal) < 0.75 { line = max(line, 0.7); }
         }
         if abs(bend) > 0.08 * depth { line = 1.0; }
     }

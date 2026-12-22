@@ -1,0 +1,8 @@
+[package]
+name = "redraw"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+winter = { path = "../../crates/winter" }

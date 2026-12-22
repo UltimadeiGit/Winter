@@ -1,0 +1,23 @@
+// A world drawn in three media at once.
+
+// A piece of ground. Its medium is 1 for ASCII, 2 for pixels, 3 for pencil.
+node class Plot {
+    x:double; z:double; base:double;
+    medium:int;
+    // How much further a redrawing still spreads from here.
+    wet:int;
+    soon:int;
+}
+edge class Beside;
+
+// What stands on the ground. Its class is the word it is written with.
+abstract node class Thing;
+node class Wall extends Thing;
+node class Water extends Thing;
+node class Tree extends Thing;
+node class Star extends Thing { gives:int; }
+edge class On;
+
+node class You;
+edge class Carries;
+edge class Has;
