@@ -1,0 +1,19 @@
+name = "winter"
+title = "Winter, a game engine built around graph rewriting"
+
+[tutor]
+# Read first by the tutor, as the project's overview.
+overview = ["docs/making-a-game.md", "docs/graph-engine.md"]
+
+[examples]
+# Games that show this engine in use. Engine notes may link to them.
+because = "demos/because"
+bylaw = "demos/bylaw"
+crease = "demos/crease"
+downstroke = "demos/downstroke"
+horizon = "demos/horizon"
+keepsake = "demos/keepsake"
+leadlight = "demos/leadlight"
+redraw = "demos/redraw"
+seasons = "demos/seasons"
+selvedge = "demos/selvedge"

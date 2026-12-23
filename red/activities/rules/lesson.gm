@@ -1,0 +1,3 @@
+// What the activities' rules are about.
+node class Ball { n:int; }
+edge class Rope;

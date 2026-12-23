@@ -1,0 +1,73 @@
+Notes on scripts: input written down in advance.
+
+## file
+at: file
+kind: overview usage
+concepts: fixed-step scripted-play
+hash: 52c441b88da8
+up: 107f9b00
+
+A script is a text file of input, one line per instruction, each starting with the tick it happens on (120 ticks a second, by default). `axis` holds until changed, `tap` presses and releases in one tick, `shot` saves a picture, and `end` stops. The format is in the comment at the top of the file.
+
+Because games run on fixed ticks ([[concept:fixed-step]]), the same script always plays the same game the same way. That makes scripts usable as tests ([[redraw:src/game.rs#tests]]) and as demos ([[redraw:demo:lake-script]]). Names are checked against the game's bindings when the script is parsed ([[crates/winter-app/src/input.rs#bindings]]).
+
+A script goes through two steps: [[#parse]] once, then [[#play]] for every tick.
+
+## parse
+at: 38-84
+sym: impl Script {
+kind: usage pitfall
+ask: activity:predict-last-shot
+hash: bcb942478e3e
+up: be4e7baa
+
+Reads the whole script and stops at the first mistake, with its line number. Names are checked by trying each instruction out on a throwaway `Input`, so what counts as bound is decided in one place ([[crates/winter-app/src/input.rs#set-held]]).
+
+Rules that aren't obvious:
+- Lines must be in order of tick. Lines on the *same* tick are fine, and happen in the order written.
+- `end` is required and must be last.
+- **Nothing on the `end` tick happens.** `40 shot a.png` followed by `40 end` parses and saves no picture, without a word. End at least one tick later.
+- An action can be given an axis's instruction only if both are bound under that name, so `axis jump 0 1` is refused as "not bound" even though `jump` exists.
+
+## devices-count
+at: 90-94
+sym: /// How many devices it plays on.
+kind: runtime
+hash: d1fe9a7c7d9a
+up: d6d8b8f6
+
+One more than the largest device number any line names, so `Tick::each` is just long enough for the script. A game that looks at `each[1]` without checking will work in a script that says `1/…` somewhere and panic in one that doesn't.
+
+With real devices `each` has at least the keyboard, and one more for each gamepad seen ([[crates/winter-app/src/run.rs#tick-struct]]).
+
+## play
+at: 96-114
+sym: /// Updates the input for a tick.
+kind: runtime pitfall
+concepts: scripted-play
+hash: 7c138d61e6eb
+up: ab010bc9
+
+Clears what lasts one tick, then does the lines for this tick to **two** inputs: the device named, and the one for all devices together.
+
+**Pitfall:** the one for all together simply does as the last line says. Real devices are combined, so an action stays held as long as *any* device holds it ([[crates/winter-app/src/input.rs#fill]]). In a script, `0 press jump`, `1 press 1/jump`, `2 release 1/jump` leaves `input.held("jump")` false although device 0 still holds it. `each` is right in both cases. Only scripts for several players can tell.
+
+A second `press` in a row isn't a new press. A `tap` on something already held *is* one, and also lets it go: `held` is false from then on, until the next `press`.
+
+## split
+at: 127-144
+sym: /// The number of the device
+kind: usage
+hash: dbd1f58423a9
+up: edea8475
+
+`1/jump` is `jump` on device 1: the first gamepad ([[crates/winter-app/src/input.rs#desk]]). Without a number it is device 0, the keyboard and mouse, *whatever the action is bound to*. If what stands before the slash isn't a number, the whole word is taken as a name, and is then refused as not bound.
+
+## tests
+at: 146-215
+sym: #[cfg(test)]
+kind: usage
+hash: 902c0fe1ba79
+up: c92dd618
+
+`plays_back_in_order` is a table of what each instruction does to `pressed`, `held` and `released`, tick by tick. It's the clearest statement of `tap`: pressed and released, but not held, all in one tick. That is also how a real tap between two ticks arrives ([[crates/winter-app/src/input.rs#input-struct]]).

@@ -1,0 +1,9 @@
+# Two squares to the right and one away from you, then into the edge of the board.
+1    shot start.png
+10   tap right
+30   tap right
+50   tap up
+70   tap right
+90   tap right
+100  shot end.png
+101  end

@@ -1,0 +1,11 @@
+#using "board.gm"
+
+rule Begin : (You) {
+    modify { you:You; return (you); }
+}
+
+// One square further, unless that is off the board.
+rule Step(you:You, dx:int, dz:int) {
+    if { you.x + dx >= -3 && you.x + dx <= 3 && you.z + dz >= -3 && you.z + dz <= 3; }
+    modify { eval { you.x = you.x + dx; you.z = you.z + dz; } }
+}

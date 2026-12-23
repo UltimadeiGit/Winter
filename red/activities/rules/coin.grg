@@ -1,0 +1,10 @@
+// For the activity predict-coin.
+#using "lesson.gm"
+
+rule Setup { modify { --- eval { for (i:int in [1:1000]) { (def b:Ball) = add(Ball); b.n = 1; } } } }
+
+rule Half : (Ball) { b:Ball; if { random() < 0.5; } modify { return (b); } }
+rule Each : (Ball) { b:Ball; if { random() < 0.5 * b.n; } modify { return (b); } }
+
+rule TossHalf { modify { --- exec((found:array<Ball>) = [Half] ;> { emit("  Half took ", found.size(), " of 1000\n"); }); } }
+rule TossEach { modify { --- exec((found:array<Ball>) = [Each] ;> { emit("  Each took ", found.size(), " of 1000\n"); }); } }

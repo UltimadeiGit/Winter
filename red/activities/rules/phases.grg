@@ -1,0 +1,20 @@
+// For the activity trace-phases.
+#using "lesson.gm"
+
+rule Setup { modify { :Ball@(n=1); } }
+
+rule Trace {
+    a:Ball;
+    modify {
+        exec(Tell(a));
+        emit("  one: ", a.n, "\n");
+        eval { a.n = a.n + 10; }
+        b:Ball@(n = a.n + 100);
+        ---
+        emit("  two: ", a.n, " and ", b.n, "\n");
+        eval { b.n = b.n + a.n; }
+    }
+}
+rule Tell(a:Ball) { modify { --- emit("  Tell: ", a.n, "\n"); eval { a.n = 0; } } }
+rule Show { b:Ball; modify { --- emit("  left: ", b.n, "\n"); } }
+rule All { modify { --- exec([Show]); } }

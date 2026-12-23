@@ -1,0 +1,12 @@
+name = "bylaw"
+title = "Bylaw, a woodcut whose laws can be changed"
+
+[depends]
+winter = "../.."
+
+[tutor]
+overview = ["README.md"]
+
+[sandbox]
+kind = "cargo"
+workspace = "../.."

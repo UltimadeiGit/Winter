@@ -1,0 +1,15 @@
+// For the activity predict-both-cases.
+#using "lesson.gm"
+
+rule Setup { modify { :Ball@(n=3); :Ball@(n=4); :Ball@(n=6); :Ball@(n=7); } }
+
+rule Say {
+    b:Ball;
+    alternative {
+        Even { if { b.n % 2 == 0; } modify { --- emit("  ", b.n, " is even\n"); } }
+        Three { if { b.n % 3 == 0; } modify { --- emit("  ", b.n, " is a multiple of three\n"); } }
+    }
+    modify { }
+}
+
+rule All { modify { --- exec([Say]); } }

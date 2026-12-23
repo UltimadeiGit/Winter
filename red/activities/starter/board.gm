@@ -1,0 +1,3 @@
+// A board, and who is on it.
+
+node class You { x:int; z:int; }

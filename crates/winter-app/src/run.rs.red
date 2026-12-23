@@ -1,0 +1,160 @@
+Notes on running a game: the loop, in a window or from a script.
+
+## file
+at: file
+kind: overview
+concepts: game-loop fixed-step scripted-play
+hash: 47e08909cdff
+
+Winter owns the game loop. A game implements [[#game-trait]] and hands itself to [[#run-window]] or [[#run-script]], which call its methods at the right times. Coming from Unity, this is the part of the engine you never see there; here it's under 400 readable lines.
+
+The two runners share the trait and nothing else. [[#run-script]] is a plain `for` loop and the quickest way to see what a tick is. The window's loop is the same thing with a clock, real devices and a screen round it: [[#frame]] is its heart, and [[#events]] turns the system's messages into input.
+
+## tick-struct
+at: 24-33
+sym: pub struct Tick
+kind: usage
+concepts: fixed-step
+hash: ca1d26b3a1ad
+up: c92dd618
+
+What a game gets each tick:
+- `input`: every device taken together. Ask it about actions by name, as in `tick.input.pressed("jump")` ([[crates/winter-app/src/input.rs#input-struct]]).
+- `each`: the same questions, one device at a time. `each[0]` is the keyboard and mouse, and gamepads follow in the order they were first seen. Only a game for several players needs it.
+- `seconds`: the tick's length, always the same, 1/120 by default.
+- `number`: ticks since the start.
+
+`each` can grow while playing, when a gamepad is first noticed, and never shrinks. Don't take its length as the number of players.
+
+## game-trait
+at: 35-49
+sym: pub trait Game
+kind: usage purpose
+concepts: game-loop fixed-step blend
+hash: a5f37573e303
+up: 107f9b00
+
+Three methods make a game:
+- `bindings()`: which inputs the game has, by name ([[crates/winter-app/src/input.rs#bindings]]). It's asked once, before the first tick, so bindings can't change during play.
+- `tick(&Tick)`: move the game on by exactly one fixed step. Game logic goes here, and only here.
+- `view(blend)`: say what to draw, once per frame. `blend` is 0 just after a tick and nears 1 just before the next. A game draws each thing that far between its *last two* places, so it shows what is up to one tick old ([[concept:blend]]). Frames and ticks aren't in step.
+
+`title` is optional, for a window title that says something new now and then.
+
+`view` takes `&mut self` so a game can reuse buffers, but it shouldn't change the game's *state*. If it does, scripts (which view only when taking pictures) and windows (which view every frame) would play differently.
+
+**Pitfall:** the window also calls `view(1.0)` once *before the first tick*, to have a scene to set the renderer up with ([[#open]]). So a new game must be fit to be drawn straight away.
+
+Example: [[redraw:src/game.rs#file]].
+
+## config
+at: 51-71
+sym: pub struct Config
+kind: usage
+hash: 26fbf3f798aa
+
+Title, size, render settings, and `ticks_per_second` (120 by default). `size` is the window's when played in one, and the pictures' in a script. `frames` closes the window after that many frames, for automated checks, and also prints how even they were ([[#describe]]). Games set the fields they care about and take the rest from `..Config::default()`.
+
+`render` is copied into the renderer once and a game never gets hold of the renderer, so its settings are fixed for the whole run. What must change during play goes through the `Scene` instead ([[concept:finish-shader]]).
+
+**Pitfall:** changing `ticks_per_second` changes the meaning of every script, since scripts count in ticks, and of any constant in a game that counts ticks rather than seconds.
+
+## run-script
+at: 73-110
+sym: /// Plays a script
+kind: usage runtime
+concepts: fixed-step scripted-play
+ask: activity:predict-last-shot
+hash: d0d9fe3a2d47
+up: 2e5118c8
+
+Runs a game with input from a [[crates/winter-app/src/script.rs#file|script]] instead of a person, as fast as the computer can, and with no window. The GPU is only opened if the script asks for a picture. This is what makes whole-game tests practical ([[redraw:src/game.rs#tests]]), and they run on a machine with no GPU at all, as long as they take no pictures.
+
+Each round plays the script's input for that tick, ticks the game, and then takes any pictures. So a `shot` on tick 40 shows the world *after* tick 40, input included. The loop is `0..script.end()`: nothing on the `end` tick itself happens ([[crates/winter-app/src/script.rs#parse]]).
+
+`view(1.0)` is called only when taking a picture, so anything a game does in `view` doesn't happen between pictures. Keep game logic in `tick`.
+
+Two things the caller must see to: `folder` has to exist, and the bindings the script was parsed with must be the game's own.
+
+## run-window
+at: 112-137
+sym: /// Plays in a window
+kind: usage
+hash: 43a6699019d7
+
+Opens a window and plays until it's closed, with live keyboard, mouse and gamepad input. It ticks the game at a fixed rate however fast frames are drawn ([[concept:fixed-step]]). Click to capture the mouse; Escape releases it, and a second Escape closes the window.
+
+Errors inside the loop can't be returned from winit's callbacks. They are put in `failure`, the loop is told to stop, and the last line hands the error to the caller.
+
+## describe
+at: 165-203
+sym: /// How long one frame took
+kind: usage
+concepts: blend
+hash: 34b7f2d0a66e
+up: 74cc0337
+
+What `--frames N` prints. It answers "does it judder?", which an average frame rate can't. Three things are measured for each frame, leaving out the first 30:
+- `apart`: time since the frame before, by the clock. *Late* means more than half as long again as the middle one.
+- `seen`: the same after [[crates/winter-app/src/time.rs#pacer]] has evened it out. This is what the game's motion follows, so its spread is what an eye would notice.
+- `work`: time spent ticking, viewing and drawing on the CPU, without the wait for the screen. Compare it with the 16.7 ms there are at 60 frames a second.
+
+`work` doesn't include the GPU's own time. `winter bench` measures that, for the test room only ([[crates/winter-cli/src/main.rs#bench]]).
+
+## open
+at: 206-226
+sym: fn open(&mut self
+kind: runtime
+concepts: game-loop
+hash: 2e6d13e550f9
+up: 119a193d
+
+The window, the GPU and the renderer are made here, not in [[#run-window]], because winit only allows windows once its loop has started ([[#events]] calls this from `resumed`).
+
+The screen's refresh rate is read once, from whichever monitor the window opens on. If the window is moved to a screen of another speed the [[crates/winter-app/src/time.rs#pacer]] has to find out by itself, which it does only within limits. (Read from the code, not tried.)
+
+## capture-mouse
+at: 228-243
+sym: fn capture_mouse
+kind: runtime
+hash: ca28a04ffbf4
+
+Tries to lock the pointer in place, and if the system won't, to confine it to the window. If neither works, `captured` stays false, and then the mouse never turns the camera and *every* click is taken as another try at capturing ([[#events]]), never as an action.
+
+## frame
+at: 245-292
+sym: /// Returns whether a frame was shown.
+kind: runtime subgoals rationale
+concepts: fixed-step blend
+hash: 28e4a2cd727d
+up: 69903b34
+
+One frame of play:
+1. **Wait for the screen** (`target.next`). It comes first so that the input read after it is as new as can be.
+2. **Read gamepads.** Whatever a pad did during the wait counts for this frame. Keys and mouse come as events ([[#events]]), and only those that came *before* the wait are in: see the pitfall below.
+3. **Find how long it's been**, evened out to what the screen shows ([[crates/winter-app/src/time.rs#pacer]]), and how many ticks that makes.
+4. **Tick** that many times: at 60 frames a second usually two, at 144 sometimes none.
+5. **View** once, with what is left over as `blend`, and draw.
+6. Ask for the next frame.
+
+If the window can't take a frame, being hidden or mid-resize, nothing ticks. The time isn't lost, as `last_frame` isn't moved on, but [[crates/winter-app/src/time.rs#fixed-step]] then allows only 8 ticks of it. **So a hidden window pauses the game.**
+
+**Pitfall: the comment promises more than a keyboard gets.** It says that what is pressed during the wait still counts. winit hands out key and mouse events on this same thread, and can't while `frame` is waiting. So a key pressed during the wait is seen by the next frame. (Read from winit 0.30's code for Windows, not measured.)
+
+A tick reads the devices afresh, so when two ticks fall in one frame, `pressed` is true in the first and not in the second.
+
+## events
+at: 295-373
+sym: impl<G: Game> ApplicationHandler for App<G>
+kind: runtime pitfall
+hash: ec1a20abcadc
+up: 94cae2ae
+
+What the system says, and what becomes of it:
+- **A click** while the mouse is free captures it, and isn't also an action. The first click in a game never fires.
+- **Escape** frees the mouse, or closes the window if it was free. It's passed on to the game as well, so binding Escape to something means that it does both.
+- **Losing focus** lets go of everything held ([[crates/winter-app/src/input.rs#devices]]). Without that, a key let go while another window has focus would be stuck down.
+- **Keys** are `KeyCode`s, which name a *place* on the keyboard. `KeyW` is the key left of E on a French keyboard too, where it's marked Z. That suits WASD, but help text that says "press Q" may be wrong for some players.
+- **Mouse movement** comes from `device_event`, not `CursorMoved`: raw movement still arrives when the pointer is locked in place.
+
+A frame that wasn't shown doesn't count towards `frames_left`.

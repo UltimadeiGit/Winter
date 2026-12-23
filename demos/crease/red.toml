@@ -1,0 +1,12 @@
+name = "crease"
+title = "Crease, a world of folded paper"
+
+[depends]
+winter = "../.."
+
+[tutor]
+overview = ["README.md"]
+
+[sandbox]
+kind = "cargo"
+workspace = "../.."

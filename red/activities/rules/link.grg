@@ -1,0 +1,9 @@
+// For the activity modify-link. Work on a copy outside the repository.
+#using "lesson.gm"
+
+rule Setup { modify { --- eval { for (i:int in [1:10]) { (def b:Ball) = add(Ball); b.n = i; } } } }
+
+// Ties each ball to the next one. It never ends.
+rule Link { a:Ball; b:Ball; if { b.n == a.n + 1; } modify { a -:Rope-> b; } }
+
+rule Go { modify { --- exec(Link*); } }

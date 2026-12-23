@@ -1,0 +1,12 @@
+name = "leadlight"
+title = "Leadlight, a bird of glass in a church window"
+
+[depends]
+winter = "../.."
+
+[tutor]
+overview = ["README.md"]
+
+[sandbox]
+kind = "cargo"
+workspace = "../.."

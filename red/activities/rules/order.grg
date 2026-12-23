@@ -1,0 +1,8 @@
+// For the activity trace-order.
+#using "lesson.gm"
+
+rule Setup { modify { :Ball@(n=1); :Ball@(n=2); :Ball@(n=3); } }
+rule Pick { b:Ball; modify { --- emit("  picked ", b.n, "\n"); } }
+rule Every { modify { --- exec([Pick]); } }
+rule Add { modify { :Ball@(n=4); } }
+rule Other { b:Ball; modify { --- emit("  other ", b.n, "\n"); } }

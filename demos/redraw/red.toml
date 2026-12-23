@@ -1,0 +1,13 @@
+name = "redraw"
+title = "Redraw, one world drawn in three media"
+
+[depends]
+winter = "../.."
+
+[tutor]
+overview = ["README.md"]
+
+[sandbox]
+# A copy of this crate, built outside the workspace against the engine here.
+kind = "cargo"
+workspace = "../.."

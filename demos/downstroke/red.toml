@@ -1,0 +1,12 @@
+name = "downstroke"
+title = "Downstroke, a handscroll painted by walking along it"
+
+[depends]
+winter = "../.."
+
+[tutor]
+overview = ["README.md"]
+
+[sandbox]
+kind = "cargo"
+workspace = "../.."

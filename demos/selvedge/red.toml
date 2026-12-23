@@ -1,0 +1,12 @@
+name = "selvedge"
+title = "Selvedge, a sheep in a knitted world"
+
+[depends]
+winter = "../.."
+
+[tutor]
+overview = ["README.md"]
+
+[sandbox]
+kind = "cargo"
+workspace = "../.."

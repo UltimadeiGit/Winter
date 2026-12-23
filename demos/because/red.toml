@@ -1,0 +1,12 @@
+name = "because"
+title = "Because, a detective comic about causes"
+
+[depends]
+winter = "../.."
+
+[tutor]
+overview = ["README.md"]
+
+[sandbox]
+kind = "cargo"
+workspace = "../.."

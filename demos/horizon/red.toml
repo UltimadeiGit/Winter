@@ -1,0 +1,12 @@
+name = "horizon"
+title = "Horizon, a land bent round a black hole"
+
+[depends]
+winter = "../.."
+
+[tutor]
+overview = ["README.md"]
+
+[sandbox]
+kind = "cargo"
+workspace = "../.."

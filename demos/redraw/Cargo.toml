@@ -2,7 +2,14 @@
 name = "redraw"
 version.workspace = true
 edition.workspace = true
+# The game, not the stepper RED uses, is what `cargo run -p redraw` runs.
+default-run = "redraw"
 
 [dependencies]
 glam.workspace = true
 winter = { path = "../../crates/winter" }
+
+[[bin]]
+# Drives the graph stepper in RED (Richly Embedded Documentation).
+name = "redraw-stepper"
+path = "red/demos/stepper.rs"

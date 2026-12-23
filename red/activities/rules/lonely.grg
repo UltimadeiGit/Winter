@@ -1,0 +1,11 @@
+// For the activity investigate-lonely.
+#using "lesson.gm"
+
+rule Setup { modify { a:Ball@(n=1) -:Rope-> b:Ball@(n=2); c:Ball@(n=3); } }
+
+rule A { x:Ball; negative { x -:Rope->; } modify { --- emit("  A finds ", x.n, "\n"); } }
+rule B { x:Ball; negative { y:Ball; } modify { --- emit("  B finds ", x.n, "\n"); } }
+rule C { x:Ball; negative { :Ball -:Rope-> :Ball; } modify { --- emit("  C finds ", x.n, "\n"); } }
+rule D { x:Ball; negative { y:Ball; if { y.n > x.n; } } modify { --- emit("  D finds ", x.n, "\n"); } }
+
+rule All { modify { --- exec([A] ;> [B] ;> [C] ;> [D]); } }

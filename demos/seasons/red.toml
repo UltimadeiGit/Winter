@@ -1,0 +1,12 @@
+name = "seasons"
+title = "Seasons, an island whose year is simulated by rules"
+
+[depends]
+winter = "../.."
+
+[tutor]
+overview = ["README.md"]
+
+[sandbox]
+kind = "cargo"
+workspace = "../.."
