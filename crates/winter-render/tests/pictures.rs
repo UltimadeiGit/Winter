@@ -116,3 +116,60 @@ fn a_game_can_bring_its_own_surfaces() {
     assert!(row.windows(2).all(|p| p[0][0] <= p[1][0]));
     assert!(row[0][0] + 9 < row[row.len() - 1][0]);
 }
+
+#[test]
+fn washes_darken_what_is_behind_them_in_the_order_they_are_listed() {
+    let gpu = Gpu::headless().unwrap();
+    let mut scene = Scene::default();
+    scene.shadows = Some((Vec3::ZERO, 2.0));
+    let sheet = |scene: &mut Scene, alpha| {
+        let mut mesh = Mesh::default();
+        let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        mesh.face(&corners.map(|(x, y)| Vec3::new(x, y, 0.0)), [255; 4]);
+        mesh.vertices.iter_mut().for_each(|v| v.color[3] = alpha);
+        scene.add_mesh(mesh)
+    };
+    let paper = sheet(&mut scene, 255);
+    let half = sheet(&mut scene, 128);
+    let mut renderer = Renderer::for_images(&gpu, &scene);
+    let mut middle = |scene: &Scene| {
+        renderer.update(&gpu, scene);
+        let camera = Camera::new(Vec3::Z, Vec3::ZERO);
+        let pixels = renderer.capture(&gpu, &camera, SIZE).unwrap().pixels;
+        let at = (SIZE.1 / 2 * SIZE.0 + SIZE.0 / 2) as usize * 4;
+        [pixels[at], pixels[at + 1], pixels[at + 2]]
+    };
+    let wash = |color| Instance {
+        color,
+        wash: Some(1.0),
+        ..Instance::new(half, Mat4::IDENTITY, 2)
+    };
+    let white = Instance::new(paper, Mat4::IDENTITY, 1);
+
+    scene.instances = vec![wash(Vec3::ZERO), white];
+    let once = middle(&scene);
+    assert!(once[0] > 150 && once[0] < 220, "{once:?}");
+    scene.instances.push(wash(Vec3::ZERO));
+    let twice = middle(&scene);
+    assert!(twice[0] < once[0] - 20, "{twice:?} after {once:?}");
+    scene.instances[2].wash = Some(0.5);
+    let between = middle(&scene)[0];
+    assert!(between > twice[0] + 5 && between < once[0] - 5);
+
+    scene.instances = vec![white, wash(Vec3::X), wash(Vec3::Z)];
+    let [red, _, blue] = middle(&scene);
+    assert!(blue > red);
+    scene.instances.swap(1, 2);
+    let [red, _, blue] = middle(&scene);
+    assert!(red > blue);
+
+    // A game's own surfaces change what is under a wash, and not the wash.
+    scene.instances = vec![white, wash(Vec3::X)];
+    renderer.settings.surface =
+        Some("fn surface(s: Surface) -> vec4f { return vec4f(0.0, 0.0, 1.0, 1.0); }");
+    renderer.update(&gpu, &scene);
+    let camera = Camera::new(Vec3::Z, Vec3::ZERO);
+    let pixels = renderer.capture(&gpu, &camera, SIZE).unwrap().pixels;
+    let at = (SIZE.1 / 2 * SIZE.0 + SIZE.0 / 2) as usize * 4;
+    assert!(pixels[at] > 100 && pixels[at + 1] < 20 && pixels[at + 2] > 100);
+}

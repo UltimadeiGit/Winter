@@ -37,6 +37,10 @@ light before it was flattened), `normal_map`, `id_map` (`object << 8 | surface`,
 point is (`Motion::across` and `along`), so that a pattern stays put as the mesh moves.
 `Scene::tune` reaches the finish as `params.tune`, for anything that changes during play.
 
+`Instance::wash` makes something see-through paint. Washes are drawn after everything solid,
+in the order they are listed, and a vertex's alpha says how much it covers. They change only
+`color_map`, so what is behind them keeps its lines.
+
 ## Playing without a person
 `run_script` plays a script and saves pictures, so anything can be checked without a
 window. `crates/winter-app/src/script.rs` explains the format. There are 120 ticks a second.

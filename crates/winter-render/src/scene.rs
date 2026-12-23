@@ -32,6 +32,11 @@ pub struct Instance {
     pub shadow: bool,
     /// Shows what is seen through one of the scene's windows instead.
     pub window: Option<u8>,
+    /// Laid thinly over what is behind it, like a wash of paint, and this
+    /// strongly, from 0 to 1. The alpha of each vertex says how much it covers
+    /// there. No light falls on it. Washes come after everything solid, in the
+    /// order of the list, and cast no shadows. Finishes see only their colour.
+    pub wash: Option<f32>,
 }
 
 impl Instance {
@@ -46,6 +51,7 @@ impl Instance {
             glow: 0.0,
             shadow: true,
             window: None,
+            wash: None,
         }
     }
 }

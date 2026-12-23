@@ -1,0 +1,83 @@
+// What is on the scroll. x is how far along the journey it is, and y how high.
+
+abstract node class Thing { x:double; y:double; born:int; }
+
+// Somewhere to stand. Ways lead onwards along the journey.
+abstract node class Place extends Thing {
+    ahead:double;               // the furthest one could get from here
+}
+edge class Way;
+
+node class Ground extends Place;
+node class Brink extends Ground { side:double; }    // it ends here: 1 ahead, -1 behind
+node class Last extends Brink;                      // before the sea of mist
+node class Far extends Brink;                       // and after it
+
+node class You { ink:double = 100.0; }
+edge class Stands;
+
+// A stroke of the brush is the start symbol. What grows from it is Of it.
+abstract node class Stroke extends Thing { cost:double; }
+edge class Of;
+
+// A point of the line that was painted, before it becomes anything.
+node class Mark extends Thing;
+edge class Then;
+
+// ---- Bamboo
+node class Bamboo extends Stroke {
+    want:int; has:int = 1;      // culms
+    toward:double;              // the side it bows to, 0 if it stands
+    bow:double;                 // how far it has bowed, from 0 to 1
+    held:boolean;               // its tip has come to rest, and it can be walked on
+    young:boolean;              // sent up by another
+}
+edge class Roots;
+edge class Drinks;
+edge class Reaches;
+node class Culm extends Place { n:int; a:double; long:double; twist:double; sprays:int; }
+edge class Bears;
+node class Spray extends Thing { a:double; size:double; }
+edge class On;
+
+// ---- Mountains
+node class Mountain extends Stroke { trees:int; echoes:int; joined:boolean; }
+node class Ridge extends Place { ty:double; }       // the height it is on its way to
+edge class Slope;
+node class Fold extends Thing { a:double; long:double; n:int; }
+node class Mist extends Thing { wide:double; }
+edge class Echoes;
+node class Peak extends Thing { k:int; }            // of a range k rows behind
+edge class Skyline;
+node class Distance extends Stroke;                 // ranges that were always there
+
+node class Pine extends Stroke { tall:int; size:double; }
+node class Bough extends Thing { n:int; a:double; long:double; side:boolean; }
+node class Needles extends Thing { size:double; }
+
+// ---- Water
+node class River extends Stroke { left:int = 16; way:double; }
+node class Water extends Thing { n:int; still:boolean; }
+node class Lake extends Water;
+edge class Flow;
+edge class Shore;
+node class Lotus extends Place { size:double; flower:boolean; }
+node class Reed extends Thing { a:double; }
+
+// ---- Round things
+node class Moon extends Stroke { size:double; clouds:int; }
+node class Cloud extends Thing { wide:double; }
+node class Stone extends Stroke { size:double; }
+node class Top extends Place;                       // of a stone
+
+// ---- What comes by itself
+node class Tuft extends Thing { a:double; }
+node class Dew extends Thing;                       // ink the world gives back
+node class Bird extends Thing {
+    kind:int;                   // 1 crane, 2 magpie, 3 swallow, 4 goose
+    fx:double; fy:double;       // where it flew from
+    since:int; lasts:int;
+}
+edge class Likes;
+node class Span extends Place { n:int; }            // room for one bird in their bridge
+edge class Holds;
