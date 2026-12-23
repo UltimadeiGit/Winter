@@ -220,6 +220,8 @@ pub(crate) enum Sequence {
     Store(Box<Sequence>, Place),
     Literal(bool),
     Not(Box<Sequence>),
+    /// `a ;> b ;> c`: one after another, whatever comes of them but the last.
+    Each(Vec<Sequence>),
     Binary {
         operator: crate::syntax::ast::Join,
         random: bool,

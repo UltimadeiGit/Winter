@@ -136,3 +136,28 @@ fn nested_graphs_mean_the_same_as_in_grgen() {
     let expected = include_str!("fixtures/nested.txt").replace('\r', "");
     assert_eq!(engine.output, expected);
 }
+
+/// However many rules follow one another, they take no more of the stack than two do.
+#[test]
+fn long_sequences_fit_on_the_stack() {
+    let steps = vec!["[More]"; 3000].join(" ;> ");
+    let rules = format!(
+        "#using \"long.gm\"
+        rule Begin {{ modify {{ :Ball; }} }}
+        rule More {{ b:Ball; modify {{ eval {{ b.n = b.n + 1; }} }} }}
+        rule Never {{ b:Ball; if {{ b.n < 0; }} }}
+        rule All {{ modify {{ --- exec({steps} ;> Never && More); }} }}"
+    );
+    let model = "node class Ball { n:int; }";
+    let source = syntax::parse(&[("long.grg", &rules), ("long.gm", model)]).unwrap();
+    let program = Arc::new(Program::new(&source).unwrap());
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    for rule in ["Begin", "All"] {
+        engine.apply(&mut graph, rule, &[]).unwrap().unwrap();
+    }
+    let class = program.model().nodes.find("Ball").unwrap();
+    let n = program.model().nodes[class].slot("n").unwrap();
+    let ball = graph.nodes_of(class).next().unwrap();
+    assert_eq!(graph.node_value(ball, n), &Value::Int(3000));
+}

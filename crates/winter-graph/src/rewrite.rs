@@ -639,6 +639,13 @@ impl Engine {
             }
             Sequence::Literal(value) => *value,
             Sequence::Not(body) => !self.sequence(program, graph, body),
+            Sequence::Each(all) => {
+                let mut last = true;
+                for each in all {
+                    last = self.sequence(program, graph, each);
+                }
+                last
+            }
             Sequence::Binary {
                 operator,
                 random,

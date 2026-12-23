@@ -2272,18 +2272,36 @@ impl<'a> Body<'a> {
             }
             S::Literal(value) => Sequence::Literal(*value),
             S::Not(body) => Sequence::Not(self.sequence(body)?.into()),
-            S::Binary {
-                operator,
-                random,
-                left,
-                right,
-            } => {
-                let sides = Box::new([self.side(left)?, self.side(right)?]);
-                Sequence::Binary {
-                    operator: *operator,
-                    random: *random,
-                    sides,
+            S::Binary { .. } => {
+                // Long ones lean to the left, too far for the stack to follow them down.
+                let (mut first, mut rest) = (source, Vec::new());
+                while let S::Binary {
+                    operator,
+                    random,
+                    left,
+                    right,
+                } = first
+                {
+                    rest.push((*operator, *random, &**right));
+                    first = left;
                 }
+                let mut joined = self.side(first)?;
+                for (operator, random, right) in rest.into_iter().rev() {
+                    let right = self.side(right)?;
+                    joined = match (joined, operator, random) {
+                        (Sequence::Each(mut all), ast::Join::ThenRight, false) => {
+                            all.push(right);
+                            Sequence::Each(all)
+                        }
+                        (left, ast::Join::ThenRight, false) => Sequence::Each(vec![left, right]),
+                        (left, operator, random) => Sequence::Binary {
+                            operator,
+                            random,
+                            sides: Box::new([left, right]),
+                        },
+                    };
+                }
+                joined
             }
             S::Repeat { body, least, most } => {
                 // Declarations inside a repeated part start afresh each time.
