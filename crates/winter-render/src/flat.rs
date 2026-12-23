@@ -4,7 +4,7 @@
 use std::{mem::size_of, num::NonZeroU64, sync::Arc};
 
 use bytemuck::{Pod, Zeroable, bytes_of, cast_slice};
-use glam::{Vec2, Vec3};
+use glam::{Vec2, Vec3, Vec4};
 use wgpu::{BufferUsages as Usage, TextureFormat as Format};
 
 use crate::Gpu;
@@ -108,6 +108,64 @@ impl Sprite {
     }
 }
 
+/// Part of a picture that lies over everything else, such as a heart or a letter. No lamp
+/// lights it, and it is as sharp as the screen. Up is positive.
+#[derive(Clone, Copy, Debug)]
+pub struct Over {
+    pub picture: PictureId,
+    /// In pixels: left, top, width and height.
+    pub part: [u16; 4],
+    /// What its corners are measured from: the middle of the screen is at 0 and its edges
+    /// are at 1 and -1.
+    pub anchor: Vec2,
+    /// Bottom left, bottom right, top left, top right, in units of [`Flat::over_height`].
+    pub corners: [Vec2; 4],
+    /// Linear RGB with alpha, which its own colours are multiplied by.
+    pub color: Vec4,
+    /// For what is not made of square pixels.
+    pub smooth: bool,
+    pub mask: Option<Mask>,
+}
+
+/// Something is only seen where part of a picture is.
+#[derive(Clone, Copy, Debug)]
+pub struct Mask {
+    pub picture: PictureId,
+    pub part: [u16; 4],
+    /// Its bottom left and top right, measured like what it covers.
+    pub low: Vec2,
+    pub high: Vec2,
+}
+
+impl Over {
+    /// With its middle at a place, turned anticlockwise, in radians.
+    pub fn new(sprite: Sprite, anchor: Vec2) -> Self {
+        Self {
+            picture: sprite.picture,
+            part: sprite.part,
+            anchor,
+            corners: sprite.corners,
+            color: Vec4::ONE,
+            smooth: false,
+            mask: None,
+        }
+    }
+}
+
+/// A colour that comes in from the edges of the screen.
+#[derive(Clone, Copy, Debug)]
+pub struct Vignette {
+    /// Linear RGB.
+    pub color: Vec3,
+    /// From 0 to 1.
+    pub strength: f32,
+    /// How far from the middle it begins and is at its strongest, in heights of the screen.
+    pub begins: f32,
+    pub ends: f32,
+    /// Another number gives other grain.
+    pub seed: f32,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct FlatLamp {
     pub at: Vec2,
@@ -139,6 +197,11 @@ pub struct Flat {
     pub contrast: f32,
     /// How much of the lamps' colour the brightest places take on.
     pub glare: f32,
+    /// What lies over all of that, from the back to the front.
+    pub over: Vec<Over>,
+    /// How many of its units fit the height of the screen.
+    pub over_height: f32,
+    pub vignette: Option<Vignette>,
 }
 
 impl Default for Flat {
@@ -155,6 +218,9 @@ impl Default for Flat {
             zoom: 1.0,
             contrast: 0.1,
             glare: 0.05,
+            over: Vec::new(),
+            over_height: 270.0,
+            vignette: None,
         }
     }
 }
@@ -207,6 +273,12 @@ struct RawView {
     contrast: f32,
     glare: f32,
     background: [f32; 4],
+    vignette: [f32; 4],
+    /// Where the vignette begins and ends, its grain, and nothing.
+    rim: [f32; 4],
+    /// Half the size of the screen, for what lies over everything.
+    half: [f32; 2],
+    nothing: [f32; 2],
     lamp: [RawLamp; MAX_FLAT_LAMPS],
 }
 
@@ -219,6 +291,18 @@ struct RawSprite {
     kind: u32,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct RawOver {
+    corners: [[f32; 2]; 4],
+    part: [f32; 4],
+    color: [f32; 4],
+    /// Then whether it is smooth, and whether there is a mask.
+    anchor: [f32; 4],
+    mask: [f32; 4],
+    place: [f32; 4],
+}
+
 /// What does not depend on the size of the screen.
 pub(crate) struct FlatRenderer {
     view: wgpu::Buffer,
@@ -229,6 +313,9 @@ pub(crate) struct FlatRenderer {
     distance: wgpu::RenderPipeline,
     light: wgpu::RenderPipeline,
     enlarge: wgpu::RenderPipeline,
+    over: wgpu::RenderPipeline,
+    overs: wgpu::Buffer,
+    over_count: u32,
     steps: wgpu::Buffer,
     sampler: wgpu::Sampler,
     sheet: Sheet,
@@ -245,6 +332,7 @@ struct Sheet {
     /// Where each of them is.
     places: Vec<[u32; 2]>,
     group: wgpu::BindGroup,
+    over_group: wgpu::BindGroup,
 }
 
 /// What the last update asked for.
@@ -252,6 +340,7 @@ struct Shown {
     centre: Vec2,
     height: u32,
     pixels_per_unit: f32,
+    over_height: f32,
     view: RawView,
 }
 
@@ -420,6 +509,27 @@ impl FlatRenderer {
             &[(output, None)],
         );
 
+        let overs = [Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<RawOver>() as u64,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &wgpu::vertex_attr_array![
+                0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4,
+                5 => Float32x4, 6 => Float32x4
+            ],
+        })];
+        let over = pipeline(
+            &enlarge_layout,
+            ["vs_over", "fs_over"],
+            &overs,
+            &[(output, Some(alpha))],
+        );
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("flat"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+
         let view = uniform("flat view", size_of::<RawView>() as u64);
         let steps = uniform("flat steps", STRIDE * MAX_STEPS);
         for step in 0..MAX_STEPS {
@@ -436,27 +546,26 @@ impl FlatRenderer {
                 }],
             }),
             view,
-            sheet: Sheet::new(gpu, Vec::new(), &sprite_pipeline),
+            sheet: Sheet::new(gpu, Vec::new(), [&sprite_pipeline, &over], &sampler),
             sprite_pipeline,
             seed,
             flood,
             distance,
             light,
             enlarge,
+            over,
+            overs: instance_buffer(gpu, size_of::<RawOver>()),
+            over_count: 0,
             steps,
-            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("flat"),
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                ..Default::default()
-            }),
-            instances: instance_buffer(gpu, 1),
+            sampler,
+            instances: instance_buffer(gpu, size_of::<RawSprite>()),
             count: 0,
             raw: Vec::new(),
             shown: Shown {
                 centre: Vec2::ZERO,
                 height: 1,
                 pixels_per_unit: 1.0,
+                over_height: 1.0,
                 view: RawView::zeroed(),
             },
             targets: None,
@@ -467,25 +576,46 @@ impl FlatRenderer {
         let same = self.sheet.pictures.len() == flat.pictures.len()
             && (self.sheet.pictures.iter().zip(&flat.pictures)).all(|(a, b)| Arc::ptr_eq(a, b));
         if !same {
-            self.sheet = Sheet::new(gpu, flat.pictures.clone(), &self.sprite_pipeline);
+            self.sheet = Sheet::new(
+                gpu,
+                flat.pictures.clone(),
+                [&self.sprite_pipeline, &self.over],
+                &self.sampler,
+            );
         }
         self.raw.clear();
-        self.raw.extend(flat.sprites.iter().map(|s| {
-            let [left, top] = self.sheet.places[s.picture.0 as usize].map(|n| n as f32);
-            let [x, y, w, h] = s.part.map(f32::from);
-            RawSprite {
-                corners: s.corners.map(Into::into),
-                part: [left + x, top + y, w, h],
-                tint: s.tint.extend(s.alpha).into(),
-                kind: u32::from(s.edges) | u32::from(s.bumps) << 1 | u32::from(s.shadow) << 2,
-            }
+        self.raw.extend(flat.sprites.iter().map(|s| RawSprite {
+            corners: s.corners.map(Into::into),
+            part: self.sheet.place(s.picture, s.part),
+            tint: s.tint.extend(s.alpha).into(),
+            kind: u32::from(s.edges) | u32::from(s.bumps) << 1 | u32::from(s.shadow) << 2,
         }));
         let bytes: &[u8] = cast_slice(&self.raw);
         if self.instances.size() < bytes.len() as u64 {
-            self.instances = instance_buffer(gpu, self.raw.len() * 2);
+            self.instances = instance_buffer(gpu, bytes.len() * 2);
         }
         gpu.queue.write_buffer(&self.instances, 0, bytes);
         self.count = self.raw.len() as u32;
+        let overs = flat.over.iter().map(|o| RawOver {
+            corners: o.corners.map(Into::into),
+            part: self.sheet.place(o.picture, o.part),
+            color: o.color.into(),
+            anchor: [
+                o.anchor.x,
+                o.anchor.y,
+                f32::from(o.smooth),
+                f32::from(o.mask.is_some()),
+            ],
+            mask: (o.mask).map_or([0.0; 4], |m| self.sheet.place(m.picture, m.part)),
+            place: (o.mask).map_or([0.0; 4], |m| [m.low.x, m.low.y, m.high.x, m.high.y]),
+        });
+        let overs: Vec<_> = overs.collect();
+        let bytes: &[u8] = cast_slice(&overs);
+        if self.overs.size() < bytes.len() as u64 {
+            self.overs = instance_buffer(gpu, bytes.len() * 2);
+        }
+        gpu.queue.write_buffer(&self.overs, 0, bytes);
+        self.over_count = overs.len() as u32;
 
         let mut view = RawView::zeroed();
         view.lamps = flat.lamps.len().min(MAX_FLAT_LAMPS) as f32;
@@ -503,10 +633,15 @@ impl FlatRenderer {
         view.contrast = flat.contrast;
         view.glare = flat.glare;
         view.background = flat.background.extend(1.0).into();
+        if let Some(v) = flat.vignette {
+            view.vignette = v.color.extend(v.strength).into();
+            view.rim = [v.begins, v.ends, v.seed, 0.0];
+        }
         self.shown = Shown {
             centre: flat.centre,
             height: flat.height.max(1),
             pixels_per_unit: flat.pixels_per_unit,
+            over_height: flat.over_height,
             view,
         };
     }
@@ -533,6 +668,8 @@ impl FlatRenderer {
         shown.view.pixel = pixel;
         shown.view.size = extent.into();
         shown.view.shown = [width, height];
+        let up = shown.over_height * 0.5;
+        shown.view.half = [up * size.0 as f32 / size.1 as f32, up];
         shown.view.middle = (extent * 0.5 + rest * Vec2::new(1.0, -1.0)).into();
         gpu.queue.write_buffer(&self.view, 0, bytes_of(&shown.view));
 
@@ -593,12 +730,44 @@ impl FlatRenderer {
         }
         screen(&self.light, &targets.light_group, &[], &targets.lit);
         screen(&self.enlarge, &targets.enlarge_group, &[], output);
+        if self.over_count > 0 {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("over everything"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: output,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.over);
+            pass.set_bind_group(0, &self.view_group, &[]);
+            pass.set_bind_group(1, &self.sheet.over_group, &[]);
+            pass.set_vertex_buffer(0, self.overs.slice(..));
+            pass.draw(0..4, 0..self.over_count);
+        }
         gpu.queue.submit([encoder.finish()]);
     }
 }
 
 impl Sheet {
-    fn new(gpu: &Gpu, pictures: Vec<Arc<Picture>>, pipeline: &wgpu::RenderPipeline) -> Self {
+    /// Where part of a picture is on the sheet.
+    fn place(&self, picture: PictureId, part: [u16; 4]) -> [f32; 4] {
+        let [left, top] = self.places[picture.0 as usize].map(|n| n as f32);
+        let [x, y, w, h] = part.map(f32::from);
+        [left + x, top + y, w, h]
+    }
+
+    fn new(
+        gpu: &Gpu,
+        pictures: Vec<Arc<Picture>>,
+        [pipeline, over]: [&wgpu::RenderPipeline; 2],
+        sampler: &wgpu::Sampler,
+    ) -> Self {
         // In rows, the tallest first.
         let mut order: Vec<usize> = (0..pictures.len()).collect();
         order.sort_by_key(|&i| std::cmp::Reverse(pictures[i].height));
@@ -649,6 +818,17 @@ impl Sheet {
                 label: Some("flat sheet"),
                 layout: &pipeline.get_bind_group_layout(1),
                 entries: &[view_entry(0, &colors), view_entry(1, &normals)],
+            }),
+            over_group: gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("flat sheet"),
+                layout: &over.get_bind_group_layout(1),
+                entries: &[
+                    view_entry(0, &colors),
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(sampler),
+                    },
+                ],
             }),
             pictures,
             places,
@@ -740,10 +920,10 @@ fn attachment(
     })
 }
 
-fn instance_buffer(gpu: &Gpu, count: usize) -> wgpu::Buffer {
+fn instance_buffer(gpu: &Gpu, size: usize) -> wgpu::Buffer {
     gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("flat sprites"),
-        size: (count.max(1) * size_of::<RawSprite>()) as u64,
+        size: size as u64,
         usage: Usage::VERTEX | Usage::COPY_DST,
         mapped_at_creation: false,
     })

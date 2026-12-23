@@ -7,7 +7,7 @@ mod mesh;
 mod renderer;
 mod scene;
 
-pub use flat::{Flat, FlatLamp, MAX_FLAT_LAMPS, Picture, PictureId, Sprite};
+pub use flat::{Flat, FlatLamp, MAX_FLAT_LAMPS, Mask, Over, Picture, PictureId, Sprite, Vignette};
 pub use gpu::{Error, Gpu, Image, WindowFrame, WindowTarget};
 pub use media::{Media, Medium};
 pub use mesh::{Mesh, Motion, Patch, Vertex};

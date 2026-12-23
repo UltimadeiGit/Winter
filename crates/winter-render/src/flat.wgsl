@@ -26,6 +26,10 @@ struct View {
     contrast: f32,
     glare: f32,
     background: vec4f,
+    vignette: vec4f,
+    rim: vec4f,
+    half: vec2f,
+    nothing: vec2f,
     lamp: array<Lamp, 32>,
 }
 
@@ -374,5 +378,97 @@ fn fs_enlarge(in: Shown) -> @location(0) vec4f {
     let width = fwidth(in.at);
     let nearest = floor(in.at - 0.5) + 0.5;
     let across = saturate((in.at - nearest - 0.5) / width + 0.5);
-    return textureSampleLevel(small, small_sampler, (nearest + across) / view.size, 0.0);
+    let own = textureSampleLevel(small, small_sampler, (nearest + across) / view.size, 0.0).rgb;
+    if view.vignette.a == 0.0 {
+        return vec4f(own, 1.0);
+    }
+    // Grainy, one pixel of the picture at a time.
+    let on_screen = (in.at - view.middle) * view.zoom;
+    let grain = hash(floor(on_screen) / view.shown + fract(view.rim.z)) * 0.1 - 0.05;
+    let far = length(on_screen / view.shown.y + grain * vec2f(view.shown.x / view.shown.y, 1.0));
+    let much = smoothstep(view.rim.x, view.rim.y, far) * view.vignette.a;
+    return vec4f(mix(own, view.vignette.rgb, much), 1.0);
+}
+
+fn hash(p: vec2f) -> vec2f {
+    let q = vec2f(dot(p, vec2f(127.1, 311.7)), dot(p, vec2f(269.5, 183.3)));
+    return fract(sin(q) * 43758.5453);
+}
+
+// ---- What lies over everything
+
+struct Above {
+    @builtin(position) clip: vec4f,
+    @location(0) uv: vec2f,
+    // Where it is, from 0 to 1 on its mask.
+    @location(1) on_mask: vec2f,
+    @location(2) @interpolate(flat) part: vec4f,
+    @location(3) @interpolate(flat) color: vec4f,
+    @location(4) @interpolate(flat) mask: vec4f,
+    // Whether it is smooth, and whether there is a mask.
+    @location(5) @interpolate(flat) kind: vec2f,
+}
+
+@vertex
+fn vs_over(
+    @builtin(vertex_index) v: u32,
+    @location(0) bottom: vec4f,
+    @location(1) top: vec4f,
+    @location(2) part: vec4f,
+    @location(3) color: vec4f,
+    @location(4) anchor: vec4f,
+    @location(5) mask: vec4f,
+    @location(6) place: vec4f,
+) -> Above {
+    var corners = array(bottom.xy, bottom.zw, top.xy, top.zw);
+    let p = corners[v];
+    var out: Above;
+    out.clip = vec4f(anchor.xy + p / view.half, 0.0, 1.0);
+    out.uv = vec2f(f32(v & 1u), 1.0 - f32(v >> 1u));
+    let low = place.xy;
+    let size = max(place.zw - low, vec2f(1e-6));
+    out.on_mask = vec2f((p.x - low.x) / size.x, 1.0 - (p.y - low.y) / size.y);
+    out.part = part;
+    out.color = color;
+    out.mask = mask;
+    out.kind = anchor.zw;
+    return out;
+}
+
+fn sheet(part: vec4f, at: vec2f) -> vec4f {
+    let inside = clamp(at, vec2f(0.5), max(part.zw - 0.5, vec2f(0.5)));
+    let size = vec2f(textureDimensions(small));
+    return textureSampleLevel(small, small_sampler, (part.xy + inside) / size, 0.0);
+}
+
+fn square(part: vec4f, at: vec2f, width: vec2f) -> vec4f {
+    let nearest = floor(at - 0.5) + 0.5;
+    return sheet(part, nearest + saturate((at - nearest - 0.5) / width + 0.5));
+}
+
+@fragment
+fn fs_over(in: Above) -> @location(0) vec4f {
+    let at = in.uv * in.part.zw;
+    let width = max(fwidth(at), vec2f(1e-4));
+    let on_mask = in.on_mask * in.mask.zw;
+    let mask_width = max(fwidth(on_mask), vec2f(1e-4));
+    var own: vec4f;
+    if in.kind.x > 0.5 {
+        // Four times, as it may be shown much smaller than it is.
+        own = vec4f(0.0);
+        for (var i = 0u; i < 4u; i++) {
+            let off = vec2f(f32(i & 1u), f32(i >> 1u)) * 0.5 - 0.25;
+            own += sheet(in.part, at + off * width) * 0.25;
+        }
+    } else {
+        own = square(in.part, at, width);
+    }
+    own *= in.color;
+    if in.kind.y > 0.5 {
+        if any(in.on_mask < vec2f(0.0)) || any(in.on_mask > vec2f(1.0)) {
+            discard;
+        }
+        own.a *= square(in.mask, on_mask, mask_width).a;
+    }
+    return own;
 }
