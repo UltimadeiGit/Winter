@@ -1,8 +1,8 @@
 {
   "name": "winter-grgen",
   "displayName": "GrGen for Winter",
-  "description": "Colours and checks GrGen rule and model files, as the Winter engine reads them.",
-  "version": "0.1.0",
+  "description": "Colours, checks and explains GrGen rule and model files, as the Winter engine reads them.",
+  "version": "0.2.0",
   "publisher": "winter",
   "private": true,
   "license": "UNLICENSED",

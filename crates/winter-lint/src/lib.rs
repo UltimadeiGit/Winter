@@ -3,10 +3,11 @@
 //! never disagree with it; the rest is in `lints`.
 
 mod lints;
+mod names;
 
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs, io,
     path::{Component, Path, PathBuf},
     sync::Arc,
@@ -67,20 +68,7 @@ struct Finding {
 /// are checked as part of them, since they rarely make sense alone.
 pub fn check(sources: &[Source]) -> Vec<Problem> {
     let texts = Texts::new(sources);
-    let mut roots: Vec<Root> = Vec::new();
-    for source in sources {
-        roots.push(texts.root(&source.path));
-    }
-    let included: HashSet<PathBuf> = roots.iter().flat_map(|r| r.includes()).cloned().collect();
-    let (mut tops, rest): (Vec<Root>, Vec<Root>) =
-        roots.into_iter().partition(|r| !included.contains(&r.path));
-    // Files that include each other have no top, so any of them will do.
-    for root in rest {
-        if !tops.iter().any(|t| t.files.contains(&root.path)) {
-            tops.push(root);
-        }
-    }
-
+    let tops = tops(&texts, sources);
     let mut problems: BTreeMap<Problem, usize> = BTreeMap::new();
     for root in &tops {
         let found: HashSet<Problem> = root.problems(&texts).into_iter().collect();
@@ -98,6 +86,84 @@ pub fn check(sources: &[Source]) -> Vec<Problem> {
         .filter(is_shared)
         .map(|(problem, _)| problem)
         .collect()
+}
+
+/// What a name means.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Meaning {
+    /// The name that was asked about.
+    pub at: Place,
+    /// Where it is declared.
+    pub definition: Place,
+    /// What it is, such as a rule or an attribute of some class.
+    pub kind: String,
+    /// Its declaration, cut short if it is long.
+    pub text: String,
+    /// The comments beside or above that.
+    pub comment: String,
+    /// Everywhere it is mentioned, its declaration included.
+    pub mentions: Vec<Place>,
+}
+
+/// Finds what the name at a place means. The line and column count from 0.
+pub fn meaning(sources: &[Source], path: &Path, line: u32, column: u32) -> Option<Meaning> {
+    let texts = Texts::new(sources);
+    let path = tidy(path);
+    let all: Vec<_> = tops(&texts, sources)
+        .into_iter()
+        .map(|top| (names::resolve(&top.rules), top.files))
+        .collect();
+    let (at, symbol) = all
+        .iter()
+        .filter(|(_, files)| files.contains(&path))
+        .flat_map(|(names, _)| names.mentions.iter().map(move |m| (names, m)))
+        .filter(|(_, (at, _))| at.line == line + 1)
+        .find_map(|(names, (at, declared))| {
+            let place = texts.place(at);
+            let is_here = place.path == path && (place.start..=place.end).contains(&column);
+            is_here.then(|| Some((place, names.symbols.get(declared)?)))?
+        })?;
+    let definition = texts.place(&symbol.at);
+    // Files with different ways to write the path of another still mean the same one.
+    let mentions = all
+        .iter()
+        .filter(|(_, files)| files.contains(&definition.path))
+        .flat_map(|(names, _)| {
+            let is_it = |(file, line, column): &names::Key| {
+                (*line, *column) == (symbol.at.line, symbol.at.column)
+                    && tidy(file) == definition.path
+            };
+            let found = names.symbols.keys().find(|k| is_it(k));
+            names.mentions.iter().filter(move |m| Some(&m.1) == found)
+        });
+    let mentions: BTreeSet<Place> = mentions.map(|(at, _)| texts.place(at)).collect();
+    let (text, comment) = match &symbol.shown {
+        names::Shown::Source => texts.declaration(&symbol.at),
+        names::Shown::Text(text) => (text.clone(), String::new()),
+    };
+    Some(Meaning {
+        at,
+        definition,
+        kind: symbol.kind.clone(),
+        text,
+        comment,
+        mentions: mentions.into_iter().collect(),
+    })
+}
+
+/// The files that no other includes, each with all that it includes.
+fn tops(texts: &Texts, sources: &[Source]) -> Vec<Root> {
+    let roots: Vec<Root> = sources.iter().map(|s| texts.root(&s.path)).collect();
+    let included: HashSet<PathBuf> = roots.iter().flat_map(|r| r.includes()).cloned().collect();
+    let (mut tops, rest): (Vec<Root>, Vec<Root>) =
+        roots.into_iter().partition(|r| !included.contains(&r.path));
+    // Files that include each other have no top, so any of them will do.
+    for root in rest {
+        if !tops.iter().any(|t| t.files.contains(&root.path)) {
+            tops.push(root);
+        }
+    }
+    tops
 }
 
 /// A file with everything it includes.
@@ -221,6 +287,84 @@ impl Texts {
             end: start + width(word(&rest)),
         }
     }
+}
+
+impl Texts {
+    /// The source of a declaration, given where its name is, and the comments on it.
+    fn declaration(&self, at: &Position) -> (String, String) {
+        const MOST_LINES: usize = 16;
+        let text = self.get(&at.file).unwrap_or_default();
+        let lines: Vec<&str> = text.lines().collect();
+        let first = at.line as usize - 1;
+        let Some(line) = lines.get(first) else {
+            return Default::default();
+        };
+        let name = line.char_indices().nth(at.column as usize - 1);
+        let name = name.map_or(line.len(), |(i, _)| i);
+        // Several things can be declared on one line.
+        let start = line[..name].rfind([';', '}', '{']).map_or(0, |i| i + 1);
+        let is_first = line[..start].trim().is_empty();
+        let mut rest = line[start..].to_string();
+        for line in &lines[first + 1..] {
+            rest.push('\n');
+            rest.push_str(line);
+        }
+        let end = end_of_declaration(&rest);
+        let indent = line.len() - line.trim_start().len();
+        let mut shown: Vec<&str> = rest[..end].trim_start().lines().collect();
+        for line in shown.iter_mut().skip(1) {
+            let spaces = line.len() - line.trim_start().len();
+            *line = &line[spaces.min(indent)..];
+        }
+        if shown.len() > MOST_LINES {
+            shown.truncate(MOST_LINES);
+            shown.push("…");
+        }
+
+        let mut comments = Vec::new();
+        if is_first {
+            let above = lines[..first].iter().rev();
+            comments.extend(above.map_while(|l| l.trim_start().strip_prefix("//")));
+            comments.reverse();
+        }
+        // One at the end of a line is about what the line begins with or ends with.
+        let after = rest[end..].lines().next().unwrap_or_default().trim_start();
+        comments.extend(after.strip_prefix("//"));
+        let comments: Vec<&str> = comments.into_iter().map(str::trim).collect();
+        (shown.join("\n"), comments.join("\n"))
+    }
+}
+
+/// Where a declaration ends: at a semicolon, or the end of its first block.
+fn end_of_declaration(text: &str) -> usize {
+    let mut depth = 0;
+    let mut i = 0;
+    while let Some(c) = text[i..].chars().next() {
+        let rest = &text[i..];
+        i += match c {
+            '/' if rest.starts_with("//") => rest.find('\n').unwrap_or(rest.len()),
+            '/' if rest.starts_with("/*") => rest.find("*/").map_or(rest.len(), |end| end + 2),
+            '"' => {
+                let mut is_escaped = false;
+                let end = rest[1..].find(|c| {
+                    let ends = c == '"' && !is_escaped;
+                    is_escaped = c == '\\' && !is_escaped;
+                    ends
+                });
+                end.map_or(rest.len(), |end| end + 2)
+            }
+            _ => c.len_utf8(),
+        };
+        match c {
+            '{' | '(' => depth += 1,
+            '}' | ')' => depth -= 1,
+            _ => {}
+        }
+        if depth < 0 || depth == 0 && matches!(c, ';' | '}') {
+            return i;
+        }
+    }
+    text.len()
 }
 
 /// The word, text or symbol that something begins with.

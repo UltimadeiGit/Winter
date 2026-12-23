@@ -2,16 +2,25 @@
 //!
 //! Editors use `winter-lint --json` instead, which reads `{"files": [{"path", "text"}]}`
 //! from its input, where `text` stands for what is not saved yet, and gives the
-//! problems as JSON.
+//! problems as JSON. With `"at": {"path", "line", "column"}` as well, it gives what the
+//! name there means instead, or null.
 
-use std::{io, process::ExitCode};
+use std::{io, path::PathBuf, process::ExitCode};
 
 use serde::Deserialize;
-use winter_lint::{Level, Source, check};
+use winter_lint::{Level, Source, check, meaning};
 
 #[derive(Deserialize)]
 struct Request {
     files: Vec<Source>,
+    at: Option<Cursor>,
+}
+
+#[derive(Deserialize)]
+struct Cursor {
+    path: PathBuf,
+    line: u32,
+    column: u32,
 }
 
 fn main() -> ExitCode {
@@ -34,11 +43,11 @@ fn json() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let problems = check(&request.files);
-    println!(
-        "{}",
-        serde_json::to_string(&problems).expect("problems are plain data")
-    );
+    let answer = match request.at {
+        Some(at) => serde_json::to_string(&meaning(&request.files, &at.path, at.line, at.column)),
+        None => serde_json::to_string(&check(&request.files)),
+    };
+    println!("{}", answer.expect("answers are plain data"));
     ExitCode::SUCCESS
 }
 

@@ -14,6 +14,10 @@ edited, unsaved changes included.
 A model is checked together with every rule file that uses it, and an included rule file as
 part of those that include it. The colours cover all of GrGen, even what Winter lacks.
 
+Pointing at a name shows its declaration and the comments on it. Going to a definition
+(F12, or Ctrl and a click) and finding references (Shift+F12) work too. All of these know
+about scopes, inherited attributes and included files.
+
 ## Settings
 | Setting | |
 |---|---|

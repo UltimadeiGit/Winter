@@ -1,10 +1,12 @@
-// Runs winter-lint on every rule and model file, and shows what it finds.
+// Runs winter-lint on every rule and model file, shows what it finds, and asks it what
+// names mean.
 
 const vscode = require('vscode');
 const { spawn } = require('child_process');
 const path = require('path');
 
 const FILES = '**/*.{grg,gm}';
+const GRGEN = { language: 'grgen', scheme: 'file' };
 const DELAY = 200; // milliseconds after the last key
 
 const SEVERITY = {
@@ -44,7 +46,8 @@ function activate(context) {
     running = true;
     try {
       if (settings().get('enabled')) {
-        show(await run(await sources()));
+        const files = await sources();
+        show(files.length > 0 ? await run({ files }) : []);
       } else {
         problems.clear();
       }
@@ -78,10 +81,7 @@ function activate(context) {
     return [...files.values()];
   }
 
-  function run(files) {
-    if (files.length === 0) {
-      return [];
-    }
+  function run(request) {
     return new Promise((resolve, reject) => {
       const child = spawn(linter(), ['--json'], { windowsHide: true });
       const [out, errors] = [[], []];
@@ -100,7 +100,7 @@ function activate(context) {
           reject(error);
         }
       });
-      child.stdin.end(JSON.stringify({ files }));
+      child.stdin.end(JSON.stringify(request));
     });
   }
 
@@ -121,15 +121,64 @@ function activate(context) {
         diagnostic.tags = [vscode.DiagnosticTag.Unnecessary];
       }
       if (problem.also) {
-        const [place, what] = problem.also;
-        const location = new vscode.Location(vscode.Uri.file(place.path), range(place));
-        diagnostic.relatedInformation = [new vscode.DiagnosticRelatedInformation(location, what)];
+        const [other, what] = problem.also;
+        diagnostic.relatedInformation = [new vscode.DiagnosticRelatedInformation(place(other), what)];
       }
       byFile.set(problem.path, [...(byFile.get(problem.path) || []), diagnostic]);
     }
     problems.clear();
     problems.set([...byFile].map(([file, list]) => [vscode.Uri.file(file), list]));
   }
+
+  /** What the name at a position means, or null. */
+  async function meaning(document, position) {
+    const at = { path: document.uri.fsPath, line: position.line, column: position.character };
+    try {
+      return await run({ files: await sources(), at });
+    } catch (error) {
+      output.appendLine(String(error.message || error));
+      return null;
+    }
+  }
+
+  const place = (found) => new vscode.Location(vscode.Uri.file(found.path), range(found));
+
+  const hovers = {
+    async provideHover(document, position) {
+      const found = await meaning(document, position);
+      if (!found) {
+        return null;
+      }
+      const text = new vscode.MarkdownString();
+      text.appendCodeblock(found.text, 'grgen');
+      if (found.comment) {
+        // appendText would keep long lines from wrapping.
+        text.appendMarkdown(found.comment.replace(/[^\p{L}\p{N}\s]/gu, (c) => '&#' + c.codePointAt(0) + ';') + '\n\n');
+      }
+      const { path: file, line } = found.definition;
+      text.appendMarkdown('*' + found.kind + ', ' + path.basename(file) + ':' + (line + 1) + '*');
+      return new vscode.Hover(text, range(found.at));
+    },
+  };
+
+  const definitions = {
+    async provideDefinition(document, position) {
+      const found = await meaning(document, position);
+      return found && place(found.definition);
+    },
+  };
+
+  const references = {
+    async provideReferences(document, position, { includeDeclaration }) {
+      const found = await meaning(document, position);
+      if (!found) {
+        return [];
+      }
+      const { path: file, line, start } = found.definition;
+      const isDeclaration = (m) => m.path === file && m.line === line && m.start === start;
+      return found.mentions.filter((m) => includeDeclaration || !isDeclaration(m)).map(place);
+    },
+  };
 
   const range = ({ line, start, end }) => new vscode.Range(line, start, line, end);
   const ifGrgen = (document) => document.languageId === 'grgen' && schedule();
@@ -146,6 +195,9 @@ function activate(context) {
     vscode.workspace.onDidChangeTextDocument((event) => ifGrgen(event.document)),
     vscode.workspace.onDidChangeWorkspaceFolders(() => schedule()),
     vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration('grgen') && schedule()),
+    vscode.languages.registerHoverProvider(GRGEN, hovers),
+    vscode.languages.registerDefinitionProvider(GRGEN, definitions),
+    vscode.languages.registerReferenceProvider(GRGEN, references),
     vscode.commands.registerCommand('grgen.check', () => schedule(0)),
     { dispose: () => clearTimeout(timer) },
   );
