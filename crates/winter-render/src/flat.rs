@@ -165,6 +165,11 @@ impl Flat {
         PictureId(self.pictures.len() as u32 - 1)
     }
 
+    /// Puts another picture in the place of one.
+    pub fn set_picture(&mut self, id: PictureId, picture: Picture) {
+        self.pictures[id.0 as usize] = Arc::new(picture);
+    }
+
     pub fn picture(&self, id: PictureId) -> &Picture {
         &self.pictures[id.0 as usize]
     }
