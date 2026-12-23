@@ -17,6 +17,7 @@ use wgpu::{BufferUsages as Usage, TextureFormat as Format};
 
 use crate::{
     Camera, Error, Gpu, Hole, Image, Instance, Lamp, Motion, Patch, Scene, Vertex, Window,
+    flat::FlatRenderer,
     gpu::read_texture,
     scene::{MAX_LAMPS, MAX_WINDOWS, Stored},
 };
@@ -224,6 +225,7 @@ pub struct Renderer {
     beyond: Option<SceneBuffers>,
     targets: Option<Targets>,
     window_targets: Vec<WindowTargets>,
+    flat: Option<FlatRenderer>,
 }
 
 /// What a scene needs to make a shadow map that can be read.
@@ -404,6 +406,7 @@ impl Renderer {
             window_ink_pipeline,
             targets: None,
             window_targets: Vec::new(),
+            flat: None,
         };
         renderer.update(gpu, scene);
         renderer
@@ -412,6 +415,15 @@ impl Renderer {
     /// Takes in changes to the scene. Only meshes that are new or have changed
     /// are uploaded.
     pub fn update(&mut self, gpu: &Gpu, scene: &Scene) {
+        if let Some(flat) = &scene.flat {
+            let output = self.output;
+            let renderer = self
+                .flat
+                .get_or_insert_with(|| FlatRenderer::new(gpu, output));
+            renderer.update(gpu, flat);
+            return;
+        }
+        self.flat = None;
         self.scene.update(gpu, scene);
         match &scene.beyond {
             Some(scene) => {
@@ -465,6 +477,10 @@ impl Renderer {
         output: &wgpu::TextureView,
         size: (u32, u32),
     ) {
+        if let Some(flat) = &mut self.flat {
+            flat.draw(gpu, output, size);
+            return;
+        }
         let settings = self.settings;
         if settings.finish != self.finish {
             self.finish = settings.finish;

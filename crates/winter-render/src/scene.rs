@@ -10,7 +10,7 @@ use std::{
 
 use glam::{Mat4, Vec3, Vec4};
 
-use crate::{Media, Mesh, Patch};
+use crate::{Flat, Media, Mesh, Patch};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MeshId(pub(crate) u32);
@@ -141,6 +141,9 @@ pub struct Scene {
     pub time: f32,
     /// Centre and radius of what shadows fall on, if not simply everything.
     pub shadows: Option<(Vec3, f32)>,
+    /// A flat picture to show in place of everything else. It says for itself what
+    /// part of it is seen, so the camera does not matter.
+    pub flat: Option<Box<Flat>>,
 }
 
 impl Default for Scene {
@@ -163,6 +166,7 @@ impl Default for Scene {
             beyond: None,
             time: 0.0,
             shadows: None,
+            flat: None,
         }
     }
 }

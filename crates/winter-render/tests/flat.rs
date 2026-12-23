@@ -1,0 +1,132 @@
+//! Draws small flat pictures and looks at them. Needs a GPU.
+
+use glam::{Vec2, Vec3};
+use winter_render::{Camera, Flat, FlatLamp, Gpu, Image, Picture, Renderer, Scene, Sprite};
+
+const SIZE: (u32, u32) = (320, 180);
+
+/// One unit is one pixel of the picture, and four of the screen.
+fn flat() -> Flat {
+    let mut flat = Flat::default();
+    flat.height = 45;
+    flat.pixels_per_unit = 1.0;
+    flat.contrast = 0.0;
+    flat.glare = 0.0;
+    flat
+}
+
+fn draw(gpu: &Gpu, flat: Flat) -> Image {
+    let mut scene = Scene::default();
+    scene.flat = Some(Box::new(flat));
+    let mut renderer = Renderer::for_images(gpu, &scene);
+    let camera = Camera::new(Vec3::Z, Vec3::ZERO);
+    renderer.capture(gpu, &camera, SIZE).unwrap()
+}
+
+/// How bright the picture is at a place in the world, from 0 to 255.
+fn at(image: &Image, x: f32, y: f32) -> u8 {
+    let across = (SIZE.0 as f32 * 0.5 + x * 4.0) as usize;
+    let down = (SIZE.1 as f32 * 0.5 - y * 4.0) as usize;
+    image.pixels[(down * SIZE.0 as usize + across) * 4]
+}
+
+#[test]
+fn sprites_are_where_they_should_be_and_cover_what_is_behind() {
+    let gpu = Gpu::headless().unwrap();
+    let mut flat = flat();
+    let white = flat.add_picture(Picture::white());
+    // The left half is white, and the right half can be seen through.
+    let half = flat.add_picture(Picture {
+        width: 2,
+        height: 1,
+        colors: vec![255, 255, 255, 255, 0, 0, 0, 0],
+        normals: Vec::new(),
+    });
+    let whole = [0, 0, 1, 1];
+    let mut dark = Sprite::new(white, whole, Vec2::new(-10.0, 5.0), Vec2::splat(4.0), 0.0);
+    dark.tint = Vec3::splat(-1.0);
+    flat.sprites = vec![
+        Sprite::new(white, whole, Vec2::new(-10.0, 5.0), Vec2::splat(10.0), 0.0),
+        dark,
+        Sprite::new(
+            half,
+            [0, 0, 2, 1],
+            Vec2::new(10.0, -5.0),
+            Vec2::splat(8.0),
+            0.0,
+        ),
+        // A quarter turn puts what was on the left at the bottom.
+        Sprite::new(
+            half,
+            [0, 0, 2, 1],
+            Vec2::new(24.0, -5.0),
+            Vec2::splat(8.0),
+            std::f32::consts::FRAC_PI_2,
+        ),
+    ];
+    let image = draw(&gpu, flat);
+    assert_eq!(at(&image, 0.0, 0.0), 0, "the background");
+    assert_eq!(at(&image, -14.0, 9.0), 255);
+    assert_eq!(at(&image, -10.0, 5.0), 0, "what is in front");
+    assert_eq!([7.5, 12.5].map(|x| at(&image, x, -5.0)), [255, 0]);
+    assert_eq!([-7.5, -2.5].map(|y| at(&image, 24.0, y)), [255, 0]);
+}
+
+#[test]
+fn walls_keep_light_from_what_is_behind_them() {
+    let gpu = Gpu::headless().unwrap();
+    let mut flat = flat();
+    flat.ambient = Vec3::ZERO;
+    let white = flat.add_picture(Picture::white());
+    let whole = [0, 0, 1, 1];
+    let mut wall = Sprite::new(white, whole, Vec2::new(8.0, 0.0), Vec2::new(6.0, 10.0), 0.0);
+    wall.shadow = true;
+    wall.alpha = 0.0;
+    flat.sprites = vec![
+        Sprite::new(white, whole, Vec2::ZERO, Vec2::splat(200.0), 0.0),
+        wall,
+    ];
+    flat.lamps = vec![FlatLamp {
+        at: Vec2::ZERO,
+        color: Vec3::ONE,
+        range: 40.0,
+        strength: 1.0,
+        radius: Some(1.0),
+    }];
+    let lit = draw(&gpu, flat.clone());
+    flat.lamps[0].radius = None;
+    let through = draw(&gpu, flat);
+    let [left, right] = [-12.5, 12.5].map(|x| at(&through, x, 0.0));
+    assert!(left == right && left > 60);
+    assert_eq!(at(&lit, -12.5, 0.0), left);
+    // A wall close to a lamp only takes some of its light away.
+    assert!(
+        at(&lit, 12.5, 0.0) < right / 5 * 4,
+        "{}",
+        at(&lit, 12.5, 0.0)
+    );
+}
+
+#[test]
+fn still_things_stay_sharp_as_the_view_moves() {
+    let gpu = Gpu::headless().unwrap();
+    let mut flat = flat();
+    let white = flat.add_picture(Picture::white());
+    flat.sprites = vec![Sprite::new(
+        white,
+        [0, 0, 1, 1],
+        Vec2::new(5.5, 0.5),
+        Vec2::ONE,
+        0.0,
+    )];
+    // One pixel of the picture is always as large, wherever on the screen it falls.
+    let bright = |flat: &Flat| {
+        let image = draw(&gpu, flat.clone());
+        let all = image.pixels.chunks(4).map(|p| u32::from(p[0]));
+        all.sum::<u32>()
+    };
+    let before = bright(&flat);
+    assert_eq!(before, 255 * 16);
+    flat.centre = Vec2::new(0.25, 0.75);
+    assert_eq!(bright(&flat), before);
+}

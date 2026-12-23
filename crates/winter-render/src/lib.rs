@@ -1,11 +1,13 @@
 //! Winter's renderer: flat-toned 3D with ink outlines, to a window or to memory.
 
+mod flat;
 mod gpu;
 mod media;
 mod mesh;
 mod renderer;
 mod scene;
 
+pub use flat::{Flat, FlatLamp, MAX_FLAT_LAMPS, Picture, PictureId, Sprite};
 pub use gpu::{Error, Gpu, Image, WindowTarget};
 pub use media::{Media, Medium};
 pub use mesh::{Mesh, Motion, Patch, Vertex};
