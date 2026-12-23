@@ -54,6 +54,9 @@ window. `crates/winter-app/src/script.rs` explains the format. There are 120 tic
 - `help` and `README.md` say what it is and how to play.
 
 ## Traps
+- Ticks and frames do not line up. Whatever moves, the camera too, must be shown between
+  its last two ticks (`view`'s `blend`), or it judders however high the frame rate is.
+  `--frames N` says how even the frames were.
 - Rules that GrGen accepts are the standard. In an `eval` before `---`, it refuses `if`,
   loops, procedures and global variables.
 - In WGSL, `from` is a reserved word.

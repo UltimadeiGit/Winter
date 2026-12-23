@@ -1,6 +1,10 @@
 //! The two ways to run a game.
 
-use std::{path::Path, sync::Arc, time::Instant};
+use std::{
+    path::Path,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use glam::Vec2;
 use winit::{
@@ -13,7 +17,7 @@ use winit::{
 };
 use winter_render::{Camera, Gpu, Renderer, Scene, Settings, WindowTarget};
 
-use crate::{Bindings, Button, FixedStep, Input, Script, input::Devices};
+use crate::{Bindings, Button, FixedStep, Input, Script, input::Devices, time::Pacer};
 
 pub type Error = Box<dyn std::error::Error>;
 
@@ -107,17 +111,22 @@ pub fn run_window(game: impl Game, config: Config) -> Result<(), Error> {
     let mut app = App {
         input: Input::new(&bindings),
         clock: FixedStep::new(config.ticks_per_second),
+        pacer: Pacer::default(),
         frames_left: config.frames,
         devices: Devices::new(),
         ticks: 0,
         captured: false,
         open: None,
         failure: None,
+        paces: Vec::new(),
         game,
         bindings,
         config,
     };
     EventLoop::new()?.run_app(&mut app)?;
+    if app.config.frames.is_some() {
+        println!("{}", describe(&app.paces));
+    }
     app.failure.map_or(Ok(()), Err)
 }
 
@@ -137,11 +146,53 @@ struct App<G> {
     input: Input,
     devices: Devices,
     clock: FixedStep,
+    pacer: Pacer,
     ticks: u64,
     captured: bool,
     frames_left: Option<u32>,
     open: Option<Open>,
     failure: Option<Error>,
+    paces: Vec<Pace>,
+}
+
+/// How long one frame took, in milliseconds.
+struct Pace {
+    /// Since the frame before, by the clock.
+    apart: f32,
+    /// How long the game takes that to have been.
+    seen: f32,
+    /// To get it ready, not counting the wait for the screen.
+    work: f32,
+}
+
+/// Says how even the frames were, leaving out the first few.
+fn describe(paces: &[Pace]) -> String {
+    let paces = &paces[paces.len().min(30)..];
+    if paces.is_empty() {
+        return "too few frames to say how even they were".into();
+    }
+    let sorted = |pick: fn(&Pace) -> f32| {
+        let mut all: Vec<f32> = paces.iter().map(pick).collect();
+        all.sort_by(f32::total_cmp);
+        all
+    };
+    let (apart, seen) = (sorted(|p| p.apart), sorted(|p| p.seen));
+    let work = sorted(|p| p.work);
+    let at = |all: &[f32], part: f32| all[((all.len() - 1) as f32 * part) as usize];
+    let late = apart.iter().filter(|a| **a > at(&apart, 0.5) * 1.5).count();
+    format!(
+        "{} frames: {:.1} ms apart in the middle, {:.1} to {:.1} for 98 in 100, {:.1} at most, \
+         {late} late. Evened out: {:.1} to {:.1} for 98 in 100. Work: {:.1} ms in the middle, {:.1} at most",
+        apart.len(),
+        at(&apart, 0.5),
+        at(&apart, 0.01),
+        at(&apart, 0.99),
+        at(&apart, 1.0),
+        at(&seen, 0.01),
+        at(&seen, 0.99),
+        at(&work, 0.5),
+        at(&work, 1.0),
+    )
 }
 
 impl<G: Game> App<G> {
@@ -154,6 +205,9 @@ impl<G: Game> App<G> {
         let (gpu, target) = Gpu::with_window(window.clone(), window.inner_size().into())?;
         let mut renderer = Renderer::new(&gpu, self.game.view(1.0).0, target.format());
         renderer.settings = self.config.render;
+        let screen = window.current_monitor();
+        let refresh = screen.and_then(|s| s.refresh_rate_millihertz());
+        self.pacer = Pacer::new(refresh.map(|r| Duration::from_secs_f64(1e3 / f64::from(r))));
         Ok(Open {
             window,
             gpu,
@@ -186,9 +240,16 @@ impl<G: Game> App<G> {
         let Some(open) = &mut self.open else {
             return Ok(false);
         };
+        // The wait comes first, so that what is pressed meanwhile still counts.
+        let Some(frame) = open.target.next(&open.gpu)? else {
+            open.window.request_redraw();
+            return Ok(false);
+        };
         self.devices.poll_pads();
         let now = Instant::now();
-        let due = self.clock.advance(now - open.last_frame);
+        let apart = now - open.last_frame;
+        let elapsed = self.pacer.even(apart);
+        let due = self.clock.advance(elapsed);
         open.last_frame = now;
         for _ in 0..due {
             let seconds = self.clock.seconds();
@@ -208,9 +269,17 @@ impl<G: Game> App<G> {
         }
         let (scene, camera) = self.game.view(self.clock.blend());
         open.renderer.update(&open.gpu, scene);
-        let shown = open.target.draw(&open.gpu, &mut open.renderer, &camera)?;
+        open.target
+            .draw(&open.gpu, &mut open.renderer, &camera, frame);
+        if self.config.frames.is_some() {
+            self.paces.push(Pace {
+                apart: apart.as_secs_f32() * 1e3,
+                seen: elapsed.as_secs_f32() * 1e3,
+                work: now.elapsed().as_secs_f32() * 1e3,
+            });
+        }
         open.window.request_redraw();
-        Ok(shown)
+        Ok(true)
     }
 }
 

@@ -51,6 +51,8 @@ impl Gpu {
             config.format = format;
         }
         config.present_mode = wgpu::PresentMode::AutoVsync;
+        // More would only add time between a button and what it does.
+        config.desired_maximum_frame_latency = 1;
         surface.configure(&gpu.device, &config);
         Ok((gpu, WindowTarget { surface, config }))
     }
@@ -94,6 +96,9 @@ fn instance() -> wgpu::Instance {
     wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle())
 }
 
+/// A frame that is not drawn yet.
+pub struct WindowFrame(wgpu::SurfaceTexture);
+
 pub struct WindowTarget {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
@@ -115,27 +120,27 @@ impl WindowTarget {
         }
     }
 
-    /// Draws and shows one frame. Returns false if the window could not take
+    /// Waits until the screen can take another frame. None if the window cannot take
     /// one just now, which is normal while it is hidden or being resized.
-    pub fn draw(
-        &mut self,
-        gpu: &Gpu,
-        renderer: &mut Renderer,
-        camera: &Camera,
-    ) -> Result<bool, Error> {
+    ///
+    /// Whatever is read after this is as new as it can be when the frame is seen.
+    pub fn next(&mut self, gpu: &Gpu) -> Result<Option<WindowFrame>, Error> {
         use wgpu::CurrentSurfaceTexture as Frame;
-        let frame = match self.surface.get_current_texture() {
-            Frame::Success(frame) | Frame::Suboptimal(frame) => frame,
-            Frame::Timeout | Frame::Occluded => return Ok(false),
+        match self.surface.get_current_texture() {
+            Frame::Success(frame) | Frame::Suboptimal(frame) => Ok(Some(WindowFrame(frame))),
+            Frame::Timeout | Frame::Occluded => Ok(None),
             Frame::Outdated => {
                 self.surface.configure(&gpu.device, &self.config);
-                return Ok(false);
+                Ok(None)
             }
-            Frame::Lost => return Err(Error::new("cannot draw to the window", "surface lost")),
-            Frame::Validation => {
-                return Err(Error::new("cannot draw to the window", "invalid setup"));
-            }
-        };
+            Frame::Lost => Err(Error::new("cannot draw to the window", "surface lost")),
+            Frame::Validation => Err(Error::new("cannot draw to the window", "invalid setup")),
+        }
+    }
+
+    /// Draws and shows a frame.
+    pub fn draw(&self, gpu: &Gpu, renderer: &mut Renderer, camera: &Camera, frame: WindowFrame) {
+        let WindowFrame(frame) = frame;
         renderer.draw(
             gpu,
             camera,
@@ -143,7 +148,6 @@ impl WindowTarget {
             self.size(),
         );
         gpu.queue.present(frame);
-        Ok(true)
     }
 }
 
