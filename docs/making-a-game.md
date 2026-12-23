@@ -46,6 +46,8 @@ in the order they are listed, and a vertex's alpha says how much it covers. They
 window. `crates/winter-app/src/script.rs` explains the format. There are 120 ticks a second.
 
 ## Before calling it done
+- `cargo run -p winter-lint -- demos/NAME/rules/*` has nothing to say.
+  `editors/vscode` shows the same while editing.
 - Everything can be done with a gamepad: test `bindings().beyond_gamepads()` is empty.
 - A test plays the game to its end through a script.
 - `cargo fmt`, `cargo clippy` and `cargo test` are clean, and it runs at 60 frames a second.

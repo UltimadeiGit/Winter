@@ -1,0 +1,2077 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "GrGen",
+  "scopeName": "source.grgen",
+  "patterns": [
+    {
+      "include": "#top"
+    }
+  ],
+  "repository": {
+    "top": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#directive"
+        },
+        {
+          "include": "#enum"
+        },
+        {
+          "include": "#class"
+        },
+        {
+          "include": "#global"
+        },
+        {
+          "include": "#match-class"
+        },
+        {
+          "include": "#rule"
+        },
+        {
+          "include": "#sequence-definition"
+        },
+        {
+          "include": "#routine"
+        },
+        {
+          "include": "#filter"
+        },
+        {
+          "include": "#index"
+        },
+        {
+          "include": "#package"
+        }
+      ]
+    },
+    "comment": {
+      "patterns": [
+        {
+          "begin": "/\\*",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.grgen"
+            }
+          },
+          "end": "\\*/",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.grgen"
+            }
+          },
+          "patterns": [],
+          "name": "comment.block.grgen"
+        },
+        {
+          "match": "(//).*$",
+          "name": "comment.line.double-slash.grgen",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.comment.grgen"
+            }
+          }
+        }
+      ]
+    },
+    "directive": {
+      "match": "(#(?:include|using)\\b)\\s*(\"[^\"\\n]*\")?\\s*(;)?",
+      "captures": {
+        "1": {
+          "name": "keyword.control.directive.grgen"
+        },
+        "2": {
+          "name": "string.quoted.double.include.grgen"
+        },
+        "3": {
+          "name": "punctuation.terminator.grgen"
+        }
+      }
+    },
+    "string": {
+      "begin": "\"",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.grgen"
+        }
+      },
+      "end": "(\")|$",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.string.end.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "match": "\\\\[ntr\"'\\\\]",
+          "name": "constant.character.escape.grgen"
+        },
+        {
+          "match": "\\\\.",
+          "name": "invalid.illegal.escape.grgen"
+        }
+      ],
+      "name": "string.quoted.double.grgen"
+    },
+    "number": {
+      "patterns": [
+        {
+          "match": "\\b\\d+(?:\\.\\d+(?:[eE][+-]?\\d+)?[dDfF]?|[dDfF])\\b",
+          "name": "constant.numeric.float.grgen"
+        },
+        {
+          "match": "\\b0[xX][0-9a-fA-F]+[yYsSlL]?\\b",
+          "name": "constant.numeric.hex.grgen"
+        },
+        {
+          "match": "\\b\\d+[yYsSlL]?\\b",
+          "name": "constant.numeric.integer.grgen"
+        }
+      ]
+    },
+    "type": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "begin": "\\b(array|set|map|deque|match)\\s*(<)",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.container.grgen"
+            },
+            "2": {
+              "name": "punctuation.definition.typeparameters.begin.grgen"
+            }
+          },
+          "end": ">",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.typeparameters.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "match": "\\bclass\\b",
+              "name": "storage.type.class.grgen"
+            },
+            {
+              "include": "#type"
+            }
+          ]
+        },
+        {
+          "match": "\\b(?:boolean|int|double|string|graph|byte|short|long|float|object)\\b",
+          "name": "storage.type.primitive.grgen"
+        },
+        {
+          "match": "((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))(::)((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+          "captures": {
+            "1": {
+              "name": "entity.name.namespace.grgen"
+            },
+            "2": {
+              "name": "punctuation.separator.namespace.grgen"
+            },
+            "3": {
+              "name": "entity.name.type.grgen"
+            }
+          }
+        },
+        {
+          "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')",
+          "name": "entity.name.type.grgen"
+        },
+        {
+          "match": ",",
+          "name": "punctuation.separator.grgen"
+        }
+      ]
+    },
+    "returns": {
+      "begin": "(:)\\s*(\\()",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.separator.type.grgen"
+        },
+        "2": {
+          "name": "punctuation.section.parens.begin.grgen"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.parens.end.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#type"
+        }
+      ]
+    },
+    "type-annotation": {
+      "patterns": [
+        {
+          "match": "(:)\\s*(typeof)\\s*(\\()\\s*((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))\\s*(\\))",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.type.grgen"
+            },
+            "2": {
+              "name": "keyword.operator.expression.typeof.grgen"
+            },
+            "3": {
+              "name": "punctuation.section.parens.begin.grgen"
+            },
+            "4": {
+              "name": "variable.other.readwrite.grgen"
+            },
+            "5": {
+              "name": "punctuation.section.parens.end.grgen"
+            }
+          }
+        },
+        {
+          "match": "(:)\\s*(clone|copy)\\s*(<)\\s*((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))\\s*(>)",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.type.grgen"
+            },
+            "2": {
+              "name": "keyword.operator.expression.clone.grgen"
+            },
+            "3": {
+              "name": "punctuation.definition.cast.begin.grgen"
+            },
+            "4": {
+              "name": "variable.other.readwrite.grgen"
+            },
+            "5": {
+              "name": "punctuation.definition.cast.end.grgen"
+            }
+          }
+        },
+        {
+          "begin": "(:)\\s*(array|set|map|deque|match)\\s*(<)",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.separator.type.grgen"
+            },
+            "2": {
+              "name": "storage.type.container.grgen"
+            },
+            "3": {
+              "name": "punctuation.definition.typeparameters.begin.grgen"
+            }
+          },
+          "end": ">",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.typeparameters.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "match": "\\bclass\\b",
+              "name": "storage.type.class.grgen"
+            },
+            {
+              "include": "#type"
+            }
+          ]
+        },
+        {
+          "match": "(:)\\s*(boolean|int|double|string|graph|byte|short|long|float|object)\\b(?!\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.type.grgen"
+            },
+            "2": {
+              "name": "storage.type.primitive.grgen"
+            }
+          }
+        },
+        {
+          "match": "(:)(?!:)\\s*(?:((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))(::))?((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.type.grgen"
+            },
+            "2": {
+              "name": "entity.name.namespace.grgen"
+            },
+            "3": {
+              "name": "punctuation.separator.namespace.grgen"
+            },
+            "4": {
+              "name": "entity.name.type.grgen"
+            }
+          }
+        }
+      ]
+    },
+    "typed-name": {
+      "begin": "((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))\\s*(?=:(?!:))",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.other.readwrite.grgen"
+        }
+      },
+      "end": "(?!\\G)",
+      "patterns": [
+        {
+          "include": "#type-annotation"
+        }
+      ]
+    },
+    "enum": {
+      "begin": "\\b(enum)\\s+((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.enum.grgen"
+        },
+        "2": {
+          "name": "entity.name.type.enum.grgen"
+        }
+      },
+      "end": "(?<=\\})",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.begin.grgen"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "include": "#number"
+            },
+            {
+              "match": "=",
+              "name": "keyword.operator.assignment.grgen"
+            },
+            {
+              "match": "-",
+              "name": "keyword.operator.arithmetic.grgen"
+            },
+            {
+              "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')",
+              "name": "variable.other.enummember.grgen"
+            },
+            {
+              "match": ",",
+              "name": "punctuation.separator.grgen"
+            }
+          ]
+        }
+      ]
+    },
+    "class": {
+      "begin": "\\b(?=(?:(?:abstract|const|directed|undirected|arbitrary|external|transient|node|edge)\\s+)*class\\b)",
+      "end": "(?<=\\})|(;)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.terminator.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "match": "\\b(?:abstract|const|directed|undirected|arbitrary|external|transient)\\b",
+          "name": "storage.modifier.grgen"
+        },
+        {
+          "match": "\\b(?:node|edge)\\b",
+          "name": "storage.type.class.grgen"
+        },
+        {
+          "match": "\\b(class)\\s+((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+          "captures": {
+            "1": {
+              "name": "storage.type.class.grgen"
+            },
+            "2": {
+              "name": "entity.name.type.class.grgen"
+            }
+          }
+        },
+        {
+          "begin": "\\bextends\\b",
+          "beginCaptures": {
+            "0": {
+              "name": "storage.modifier.extends.grgen"
+            }
+          },
+          "end": "(?=[{;]|\\bconnect\\b)",
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')",
+              "name": "entity.other.inherited-class.grgen"
+            },
+            {
+              "match": ",",
+              "name": "punctuation.separator.grgen"
+            }
+          ]
+        },
+        {
+          "begin": "\\bconnect\\b",
+          "beginCaptures": {
+            "0": {
+              "name": "storage.modifier.connect.grgen"
+            }
+          },
+          "end": "(?=[{;])",
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "include": "#number"
+            },
+            {
+              "match": "\\bcopy\\b|\\bextends\\b",
+              "name": "storage.modifier.grgen"
+            },
+            {
+              "match": "<?-->?|\\?--\\?|[*+:]",
+              "name": "keyword.operator.grgen"
+            },
+            {
+              "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')",
+              "name": "entity.name.type.grgen"
+            }
+          ]
+        },
+        {
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.begin.grgen"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "include": "#routine"
+            },
+            {
+              "match": "\\b(?:abstract|const|transient)\\b(?!\\s*[:=])",
+              "name": "storage.modifier.grgen"
+            },
+            {
+              "begin": "((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))\\s*(:)",
+              "beginCaptures": {
+                "1": {
+                  "name": "variable.other.property.grgen"
+                },
+                "2": {
+                  "name": "punctuation.separator.type.grgen"
+                }
+              },
+              "end": "(?=[=;}])",
+              "patterns": [
+                {
+                  "include": "#type"
+                }
+              ]
+            },
+            {
+              "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')(?=\\s*=)",
+              "name": "variable.other.property.grgen"
+            },
+            {
+              "begin": "=",
+              "beginCaptures": {
+                "0": {
+                  "name": "keyword.operator.assignment.grgen"
+                }
+              },
+              "end": "(?=[;}])",
+              "patterns": [
+                {
+                  "include": "#expression"
+                }
+              ]
+            },
+            {
+              "match": ";",
+              "name": "punctuation.terminator.grgen"
+            }
+          ]
+        }
+      ]
+    },
+    "global": {
+      "begin": "^\\s*(var|ref)\\s*(::)\\s*((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.grgen"
+        },
+        "2": {
+          "name": "punctuation.definition.variable.global.grgen"
+        },
+        "3": {
+          "name": "variable.other.global.grgen"
+        }
+      },
+      "end": ";",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.terminator.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#type-annotation"
+        },
+        {
+          "begin": "=",
+          "beginCaptures": {
+            "0": {
+              "name": "keyword.operator.assignment.grgen"
+            }
+          },
+          "end": "(?=;)",
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        }
+      ]
+    },
+    "rule": {
+      "begin": "\\b(rule|test|pattern)\\s+((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.function.grgen"
+        },
+        "2": {
+          "name": "entity.name.function.grgen"
+        }
+      },
+      "end": "(?<=\\})",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "match": "\\b(?:modify|replace)\\b",
+          "name": "keyword.control.rewrite.grgen"
+        },
+        {
+          "match": "\\bimplements\\b",
+          "name": "storage.modifier.grgen"
+        },
+        {
+          "include": "#parameters"
+        },
+        {
+          "include": "#returns"
+        },
+        {
+          "include": "#graph-block"
+        }
+      ]
+    },
+    "match-class": {
+      "begin": "\\b(match)\\s+(class)\\s+((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.class.grgen"
+        },
+        "2": {
+          "name": "storage.type.class.grgen"
+        },
+        "3": {
+          "name": "entity.name.type.class.grgen"
+        }
+      },
+      "end": "(?<=\\})",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#graph-block"
+        }
+      ]
+    },
+    "parameters": {
+      "begin": "\\(",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.parens.begin.grgen"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.parens.end.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#separator"
+        },
+        {
+          "include": "#definition"
+        },
+        {
+          "include": "#elements"
+        }
+      ]
+    },
+    "separator": {
+      "match": "---",
+      "name": "keyword.control.separator.grgen"
+    },
+    "definition": {
+      "begin": "\\b(def|var|ref)\\b",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.grgen"
+        }
+      },
+      "end": "(?=[;,)}])",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "match": "\\b(?:var|ref)\\b",
+          "name": "storage.type.grgen"
+        },
+        {
+          "begin": "=",
+          "beginCaptures": {
+            "0": {
+              "name": "keyword.operator.assignment.grgen"
+            }
+          },
+          "end": "(?=[;,)}])",
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "include": "#edge"
+        },
+        {
+          "include": "#type-annotation"
+        },
+        {
+          "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')",
+          "name": "variable.other.readwrite.grgen"
+        }
+      ]
+    },
+    "edge": {
+      "match": "<-->|<--|-->|\\?--\\?|--|<-|->|\\?-|-\\?|-|!",
+      "name": "keyword.operator.edge.grgen"
+    },
+    "elements": {
+      "patterns": [
+        {
+          "include": "#separator"
+        },
+        {
+          "include": "#edge"
+        },
+        {
+          "include": "#attribute-values"
+        },
+        {
+          "match": "(:)\\s*(?!typeof\\b)((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.type.grgen"
+            },
+            "2": {
+              "name": "entity.name.function.grgen"
+            }
+          }
+        },
+        {
+          "include": "#type-annotation"
+        },
+        {
+          "match": "(\\\\)\\s*((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.type.except.grgen"
+            },
+            "2": {
+              "name": "entity.name.type.grgen"
+            }
+          }
+        },
+        {
+          "begin": "(\\\\)\\s*(\\()",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.operator.type.except.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.parens.begin.grgen"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "match": "[+,]",
+              "name": "keyword.operator.type.grgen"
+            },
+            {
+              "include": "#type"
+            }
+          ]
+        },
+        {
+          "begin": "(<)(?=\\s*(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')\\s*[,>])",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.cast.begin.grgen"
+            }
+          },
+          "end": ">",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.cast.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')",
+              "name": "variable.other.readwrite.grgen"
+            },
+            {
+              "match": ",",
+              "name": "punctuation.separator.grgen"
+            }
+          ]
+        },
+        {
+          "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')",
+          "name": "variable.other.readwrite.grgen"
+        },
+        {
+          "match": "\\.",
+          "name": "punctuation.definition.dangling.grgen"
+        },
+        {
+          "match": ",",
+          "name": "punctuation.separator.grgen"
+        },
+        {
+          "match": ";",
+          "name": "punctuation.terminator.grgen"
+        }
+      ]
+    },
+    "attribute-values": {
+      "begin": "(@)\\s*(\\()",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.attributes.grgen"
+        },
+        "2": {
+          "name": "punctuation.section.parens.begin.grgen"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.parens.end.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "match": "(\\$|(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))\\s*(=)(?!=)",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.grgen"
+            },
+            "2": {
+              "name": "keyword.operator.assignment.grgen"
+            }
+          }
+        },
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "graph-block": {
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.braces.begin.grgen"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.braces.end.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#graph"
+        }
+      ]
+    },
+    "graph": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#separator"
+        },
+        {
+          "begin": "\\b(alternative)\\s*(\\{)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.nested.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.braces.begin.grgen"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')(?=\\s*\\{)",
+              "name": "entity.name.function.case.grgen"
+            },
+            {
+              "include": "#graph-block"
+            }
+          ]
+        },
+        {
+          "match": "\\b(?:negative|independent|iterated|multiple|optional)\\b(?=\\s*\\{)",
+          "name": "keyword.control.nested.grgen"
+        },
+        {
+          "match": "\\bbreak\\b(?=\\s+(?:negative|independent)\\b)",
+          "name": "keyword.control.nested.grgen"
+        },
+        {
+          "match": "\\b(?:modify|replace)\\b(?=\\s*\\{)",
+          "name": "keyword.control.rewrite.grgen"
+        },
+        {
+          "begin": "\\b(if)\\s*(\\{)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.conditional.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.braces.begin.grgen"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            },
+            {
+              "match": ";",
+              "name": "punctuation.terminator.grgen"
+            }
+          ]
+        },
+        {
+          "begin": "\\b(evalhere|eval|yield)\\s*(\\{)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.evaluate.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.braces.begin.grgen"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#statement"
+            }
+          ]
+        },
+        {
+          "include": "#exec"
+        },
+        {
+          "begin": "\\b(emit|emithere|emitdebug|emitheredebug|assert|assertAlways)\\s*(\\()",
+          "beginCaptures": {
+            "1": {
+              "name": "support.function.builtin.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.parens.begin.grgen"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "begin": "\\b(return)\\s*(\\()",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.return.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.parens.begin.grgen"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "begin": "\\b(delete)\\s*(\\()",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.delete.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.parens.begin.grgen"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')",
+              "name": "variable.other.readwrite.grgen"
+            },
+            {
+              "match": ",",
+              "name": "punctuation.separator.grgen"
+            }
+          ]
+        },
+        {
+          "begin": "\\b(hom|exact|induced|independent)\\s*(\\()",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.constraint.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.parens.begin.grgen"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')",
+              "name": "variable.other.readwrite.grgen"
+            },
+            {
+              "match": ",",
+              "name": "punctuation.separator.grgen"
+            }
+          ]
+        },
+        {
+          "match": "\\b(?:patternpath|dangling|identification|dpo)\\b(?=\\s*;)",
+          "name": "keyword.control.constraint.grgen"
+        },
+        {
+          "include": "#definition"
+        },
+        {
+          "begin": "(:)\\s*(?!typeof\\b)((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))\\s*(\\()",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.separator.type.grgen"
+            },
+            "2": {
+              "name": "entity.name.function.grgen"
+            },
+            "3": {
+              "name": "punctuation.section.parens.begin.grgen"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#separator"
+            },
+            {
+              "include": "#yielded"
+            },
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "begin": "((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))\\s*(\\()",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.name.function.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.parens.begin.grgen"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#separator"
+            },
+            {
+              "include": "#yielded"
+            },
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "include": "#elements"
+        },
+        {
+          "include": "#graph-block"
+        }
+      ]
+    },
+    "yielded": {
+      "match": "\\b(yield)\\s+((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+      "captures": {
+        "1": {
+          "name": "keyword.control.yield.grgen"
+        },
+        "2": {
+          "name": "variable.other.readwrite.grgen"
+        }
+      }
+    },
+    "routine": {
+      "begin": "\\b(?:(external)\\s+)?(function|procedure)\\s+((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.modifier.grgen"
+        },
+        "2": {
+          "name": "storage.type.function.grgen"
+        },
+        "3": {
+          "name": "entity.name.function.grgen"
+        }
+      },
+      "end": "(?<=\\})|(;)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.terminator.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#parameters"
+        },
+        {
+          "include": "#returns"
+        },
+        {
+          "include": "#type-annotation"
+        },
+        {
+          "include": "#statement-block"
+        }
+      ]
+    },
+    "filter": {
+      "begin": "\\b(?:(external)\\s+)?(filter)\\s+((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.modifier.grgen"
+        },
+        "2": {
+          "name": "storage.type.function.grgen"
+        },
+        "3": {
+          "name": "entity.name.function.grgen"
+        }
+      },
+      "end": "(?<=\\})|(;)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.terminator.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "begin": "<",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.typeparameters.begin.grgen"
+            }
+          },
+          "end": ">",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.typeparameters.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#type"
+            }
+          ]
+        },
+        {
+          "include": "#parameters"
+        },
+        {
+          "include": "#statement-block"
+        }
+      ]
+    },
+    "index": {
+      "begin": "\\b(index)\\s+((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.grgen"
+        },
+        "2": {
+          "name": "entity.name.type.grgen"
+        }
+      },
+      "end": "(?<=\\})",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.begin.grgen"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        }
+      ]
+    },
+    "package": {
+      "begin": "\\b(package)\\s+((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))\\s*(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.namespace.grgen"
+        },
+        "2": {
+          "name": "entity.name.namespace.grgen"
+        },
+        "3": {
+          "name": "punctuation.section.braces.begin.grgen"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.braces.end.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#top"
+        }
+      ]
+    },
+    "statement-block": {
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.braces.begin.grgen"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.braces.end.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#statement"
+        }
+      ]
+    },
+    "statement": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#exec"
+        },
+        {
+          "begin": "\\b(for)\\s*(\\()",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.loop.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.parens.begin.grgen"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "match": "\\bin\\b",
+              "name": "keyword.control.loop.grgen"
+            },
+            {
+              "include": "#range"
+            },
+            {
+              "include": "#typed-name"
+            },
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "match": "\\b(?:if|else|switch|case)\\b",
+          "name": "keyword.control.conditional.grgen"
+        },
+        {
+          "match": "\\b(?:while|do|break|continue)\\b",
+          "name": "keyword.control.loop.grgen"
+        },
+        {
+          "match": "\\breturn\\b",
+          "name": "keyword.control.return.grgen"
+        },
+        {
+          "match": "\\byield\\b",
+          "name": "keyword.control.yield.grgen"
+        },
+        {
+          "match": "\\block\\b(?=\\s*\\()",
+          "name": "keyword.control.grgen"
+        },
+        {
+          "include": "#expression"
+        },
+        {
+          "include": "#statement-block"
+        },
+        {
+          "match": ";",
+          "name": "punctuation.terminator.grgen"
+        }
+      ]
+    },
+    "range": {
+      "begin": "\\[",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.brackets.begin.grgen"
+        }
+      },
+      "end": "\\]",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.brackets.end.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
+        },
+        {
+          "match": ":",
+          "name": "keyword.operator.range.grgen"
+        }
+      ]
+    },
+    "expression": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#number"
+        },
+        {
+          "include": "#definition"
+        },
+        {
+          "match": "\\b(?:true|false)\\b",
+          "name": "constant.language.boolean.grgen"
+        },
+        {
+          "match": "\\bnull\\b",
+          "name": "constant.language.null.grgen"
+        },
+        {
+          "match": "\\bthis\\b",
+          "name": "variable.language.this.grgen"
+        },
+        {
+          "match": "\\bin\\b",
+          "name": "keyword.operator.expression.in.grgen"
+        },
+        {
+          "match": "\\b(new)\\s+(?!(?:array|set|map|deque|match)\\s*<)((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.new.grgen"
+            },
+            "2": {
+              "name": "entity.name.type.grgen"
+            }
+          }
+        },
+        {
+          "match": "\\bnew\\b",
+          "name": "keyword.operator.new.grgen"
+        },
+        {
+          "begin": "\\b(array|set|map|deque|match)\\s*(<)",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.container.grgen"
+            },
+            "2": {
+              "name": "punctuation.definition.typeparameters.begin.grgen"
+            }
+          },
+          "end": ">",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.typeparameters.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#type"
+            }
+          ]
+        },
+        {
+          "match": "(\\()\\s*(boolean|int|double|string|graph|byte|short|long|float|object)\\s*(\\))",
+          "captures": {
+            "1": {
+              "name": "punctuation.section.parens.begin.grgen"
+            },
+            "2": {
+              "name": "storage.type.primitive.grgen"
+            },
+            "3": {
+              "name": "punctuation.section.parens.end.grgen"
+            }
+          }
+        },
+        {
+          "match": "\\b(Math|File|Time|Transaction|Debug|Synchronization)\\s*(::)\\s*([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": {
+              "name": "support.class.grgen"
+            },
+            "2": {
+              "name": "punctuation.separator.namespace.grgen"
+            },
+            "3": {
+              "name": "support.function.builtin.grgen"
+            }
+          }
+        },
+        {
+          "match": "((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))(::)((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))(?!\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.type.enum.grgen"
+            },
+            "2": {
+              "name": "punctuation.separator.namespace.grgen"
+            },
+            "3": {
+              "name": "variable.other.enummember.grgen"
+            }
+          }
+        },
+        {
+          "match": "((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))(::)((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+          "captures": {
+            "1": {
+              "name": "entity.name.namespace.grgen"
+            },
+            "2": {
+              "name": "punctuation.separator.namespace.grgen"
+            },
+            "3": {
+              "name": "entity.name.function.grgen"
+            }
+          }
+        },
+        {
+          "include": "#global-use"
+        },
+        {
+          "match": "(\\.)\\s*((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))(?=\\s*(?:\\(|<[^<>()]*>\\s*[({]))",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.grgen"
+            },
+            "2": {
+              "name": "entity.name.function.member.grgen"
+            }
+          }
+        },
+        {
+          "match": "(\\.)\\s*((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.grgen"
+            },
+            "2": {
+              "name": "variable.other.property.grgen"
+            }
+          }
+        },
+        {
+          "match": "\\btypeof\\b",
+          "name": "keyword.operator.expression.typeof.grgen"
+        },
+        {
+          "match": "\\b(?:random|source|target|opposite|incoming|outgoing|incident|adjacent|adjacentIncoming|adjacentOutgoing|adjacentIncident|isReachable\\w*|count\\w*|nodes|edges|nodeByName|edgeByName|nodeByUnique|edgeByUnique|empty|size|copy|clone|nameof|uniqueof|typeof|visited|canonize|inducedSubgraph|definedSubgraph|equalsAny|getEquivalent|bounded\\w*|isAdjacent\\w*|isIncident\\w*|isBoundedReachable\\w*|reachable\\w*|add|rem|retype|delete|redirectSource|redirectTarget|redirectSourceAndTarget|merge|insert|insertCopy|insertInduced|insertDefined|clear|valloc|vfree|vreset|vfreenonreset|record|emit|emitdebug|emithere|emitheredebug|assert|assertAlways|min|max|scan|tryscan)\\b(?=\\s*\\()",
+          "name": "support.function.builtin.grgen"
+        },
+        {
+          "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')(?=\\s*\\()",
+          "name": "entity.name.function.grgen"
+        },
+        {
+          "include": "#attribute-values"
+        },
+        {
+          "match": "==|!=|<=|>=|<|>|~~",
+          "name": "keyword.operator.comparison.grgen"
+        },
+        {
+          "match": "&&|\\|\\||!",
+          "name": "keyword.operator.logical.grgen"
+        },
+        {
+          "match": "=",
+          "name": "keyword.operator.assignment.grgen"
+        },
+        {
+          "match": "\\+|-|\\*|/|%",
+          "name": "keyword.operator.arithmetic.grgen"
+        },
+        {
+          "match": "[&|^~]",
+          "name": "keyword.operator.bitwise.grgen"
+        },
+        {
+          "match": "\\\\",
+          "name": "keyword.operator.type.except.grgen"
+        },
+        {
+          "begin": "\\?",
+          "beginCaptures": {
+            "0": {
+              "name": "keyword.operator.ternary.grgen"
+            }
+          },
+          "end": ":",
+          "endCaptures": {
+            "0": {
+              "name": "keyword.operator.ternary.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "begin": "\\(",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.begin.grgen"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "begin": "\\[",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.brackets.begin.grgen"
+            }
+          },
+          "end": "\\]",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.brackets.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "match": "\\b(?:boolean|int|double|string|graph|byte|short|long|float|object)\\b",
+          "name": "storage.type.primitive.grgen"
+        },
+        {
+          "match": "\\b\\p{Lu}[\\p{L}\\p{N}_]*\\b",
+          "name": "entity.name.type.grgen"
+        },
+        {
+          "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')",
+          "name": "variable.other.readwrite.grgen"
+        },
+        {
+          "match": ",",
+          "name": "punctuation.separator.grgen"
+        }
+      ]
+    },
+    "global-use": {
+      "match": "(::)\\s*((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.variable.global.grgen"
+        },
+        "2": {
+          "name": "variable.other.global.grgen"
+        }
+      }
+    },
+    "exec": {
+      "begin": "\\b(exec)\\s*(\\()",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.execute.grgen"
+        },
+        "2": {
+          "name": "punctuation.section.parens.begin.grgen"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.parens.end.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#sequence"
+        }
+      ]
+    },
+    "sequence-definition": {
+      "begin": "\\b(?:(external)\\s+)?(sequence)\\s+((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.modifier.grgen"
+        },
+        "2": {
+          "name": "storage.type.function.grgen"
+        },
+        "3": {
+          "name": "entity.name.function.grgen"
+        }
+      },
+      "end": "(?<=\\})|(;)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.terminator.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#parameters"
+        },
+        {
+          "include": "#returns"
+        },
+        {
+          "include": "#sequence-block"
+        }
+      ]
+    },
+    "sequence-block": {
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.braces.begin.grgen"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.braces.end.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#sequence"
+        }
+      ]
+    },
+    "rule-query": {
+      "begin": "(\\[)\\s*(\\?)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.section.brackets.begin.grgen"
+        },
+        "2": {
+          "name": "keyword.operator.sequence.grgen"
+        }
+      },
+      "end": "\\]",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.brackets.end.grgen"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#rule-call"
+        }
+      ]
+    },
+    "rule-call": {
+      "patterns": [
+        {
+          "begin": "((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')(?:::(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))?)\\s*(\\()",
+          "beginCaptures": {
+            "1": {
+              "name": "entity.name.function.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.parens.begin.grgen"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')",
+          "name": "entity.name.function.grgen"
+        }
+      ]
+    },
+    "sequence": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "begin": "\\b(if)\\s*(\\{)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.conditional.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.braces.begin.grgen"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#sequence"
+            }
+          ]
+        },
+        {
+          "begin": "\\b(while)\\s*(\\{)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.loop.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.braces.begin.grgen"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#sequence"
+            }
+          ]
+        },
+        {
+          "begin": "\\b(for)\\s*(\\{)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.loop.grgen"
+            },
+            "2": {
+              "name": "punctuation.section.braces.begin.grgen"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.braces.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "begin": "\\G",
+              "end": ";",
+              "endCaptures": {
+                "0": {
+                  "name": "punctuation.separator.sequence.grgen"
+                }
+              },
+              "patterns": [
+                {
+                  "include": "#comment"
+                },
+                {
+                  "match": "\\bin\\b",
+                  "name": "keyword.control.loop.grgen"
+                },
+                {
+                  "include": "#rule-query"
+                },
+                {
+                  "include": "#typed-name"
+                },
+                {
+                  "include": "#range"
+                },
+                {
+                  "include": "#expression"
+                }
+              ]
+            },
+            {
+              "include": "#sequence"
+            }
+          ]
+        },
+        {
+          "begin": "\\b(in)\\b",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.within.grgen"
+            }
+          },
+          "end": "(?<=\\})",
+          "patterns": [
+            {
+              "include": "#sequence-block"
+            },
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "begin": "(\\()(?=[^()]*\\)\\s*=(?![=>]))",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.section.parens.begin.grgen"
+            }
+          },
+          "end": "(\\))\\s*(=)",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.section.parens.end.grgen"
+            },
+            "2": {
+              "name": "keyword.operator.assignment.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "include": "#global-use"
+            },
+            {
+              "include": "#typed-name"
+            },
+            {
+              "match": "(?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*')",
+              "name": "variable.other.readwrite.grgen"
+            },
+            {
+              "match": ",",
+              "name": "punctuation.separator.grgen"
+            }
+          ]
+        },
+        {
+          "match": "(=>)\\s*((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))(?!\\s*:)",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.sequence.grgen"
+            },
+            "2": {
+              "name": "variable.other.readwrite.grgen"
+            }
+          }
+        },
+        {
+          "begin": "(?:(::)\\s*)?((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))\\s*(?::\\s*(?:(boolean|int|double|string|graph|byte|short|long|float|object)\\b|((?:[\\p{L}_][\\p{L}\\p{N}_]*|'[\\p{L}_][\\p{L}\\p{N}_]*'))))?\\s*(=)(?![=>])",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.variable.global.grgen"
+            },
+            "2": {
+              "name": "variable.other.readwrite.grgen"
+            },
+            "3": {
+              "name": "storage.type.primitive.grgen"
+            },
+            "4": {
+              "name": "entity.name.type.grgen"
+            },
+            "5": {
+              "name": "keyword.operator.assignment.grgen"
+            }
+          },
+          "end": "(?=;>|<;|&&|\\|\\||[;)}])",
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "match": "\\b(?:true|false)\\b",
+          "name": "constant.language.boolean.grgen"
+        },
+        {
+          "include": "#statement-block"
+        },
+        {
+          "match": ";>|<;|=>|&&|\\|\\||\\$|[|^&!*+?%]",
+          "name": "keyword.operator.sequence.grgen"
+        },
+        {
+          "include": "#typed-name"
+        },
+        {
+          "include": "#global-use"
+        },
+        {
+          "include": "#number"
+        },
+        {
+          "begin": "\\(",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.begin.grgen"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.parens.end.grgen"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#sequence"
+            }
+          ]
+        },
+        {
+          "include": "#rule-call"
+        },
+        {
+          "match": "[\\[\\]]",
+          "name": "punctuation.section.brackets.grgen"
+        },
+        {
+          "match": ":",
+          "name": "keyword.operator.range.grgen"
+        },
+        {
+          "match": "[;,]",
+          "name": "punctuation.separator.sequence.grgen"
+        },
+        {
+          "match": "\\.",
+          "name": "keyword.operator.sequence.grgen"
+        }
+      ]
+    }
+  }
+}

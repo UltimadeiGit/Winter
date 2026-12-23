@@ -1,0 +1,297 @@
+{
+  "name": "winter-grgen",
+  "displayName": "GrGen for Winter",
+  "description": "Colours and checks GrGen rule and model files, as the Winter engine reads them.",
+  "version": "0.1.0",
+  "publisher": "winter",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "workspaceContains:**/*.{grg,gm}"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "grgen",
+        "aliases": [
+          "GrGen",
+          "grgen"
+        ],
+        "extensions": [
+          ".grg",
+          ".gm"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "grgen",
+        "scopeName": "source.grgen",
+        "path": "./syntaxes/grgen.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "grgen.check",
+        "title": "Check All Files",
+        "category": "GrGen"
+      }
+    ],
+    "configuration": {
+      "title": "GrGen",
+      "properties": {
+        "grgen.lint.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check rule and model files while they are being edited."
+        },
+        "grgen.lint.levels": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "How serious each kind of advice is, or `off`. For example `{ \"unused-name\": \"off\" }`. Errors, which stop Winter from running a file, always show.",
+          "additionalProperties": false,
+          "properties": {
+            "never-matches": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "A node or edge that no class suits, so the pattern can never match. Usually warning."
+            },
+            "endless": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "A repetition that nothing can end. Usually warning."
+            },
+            "hidden-name": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "A name that hides another from further out. GrGen refuses it. Usually warning."
+            },
+            "deleted": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "Something deleted that is also kept, returned or passed on. Usually warning."
+            },
+            "missing-return": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "A function or procedure that can end without returning anything. Usually warning."
+            },
+            "outside-loop": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "break or continue with no loop around it. Usually warning."
+            },
+            "unreachable": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "Statements after return, break or continue. Usually warning."
+            },
+            "duplicate-case": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "Two cases of an alternative with the same name. Usually warning."
+            },
+            "pointless-hom": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "hom with things that could never be the same. Usually warning."
+            },
+            "same-thing": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "Comparing something with itself, or giving it its own value. Usually warning."
+            },
+            "division": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "Whole numbers that lose a fraction when divided, or division by zero. Usually warning."
+            },
+            "early-eval": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "GrGen refuses this in an eval before the ---. Usually information."
+            },
+            "wrong-side": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "GrGen wants this on the other side of the ---. Usually information."
+            },
+            "missing-yield": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "GrGen wants yield when setting a def variable. Usually information."
+            },
+            "missing-rewrite": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "GrGen wants nested patterns to have a rewrite if what they are in does. Usually information."
+            },
+            "impure-function": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "GrGen does not let functions change the graph. Usually information."
+            },
+            "const-changed": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "GrGen does not let attributes of const classes be set. Usually information."
+            },
+            "reserved-name": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "A name that GrGen keeps for itself. Usually information."
+            },
+            "unused-name": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "A parameter, variable, node or edge that nothing uses. Start its name with _ to keep it. Usually hint."
+            },
+            "unused-routine": {
+              "enum": [
+                "error",
+                "warning",
+                "information",
+                "hint",
+                "off"
+              ],
+              "description": "A function, procedure or pattern that nothing uses. Usually hint."
+            }
+          }
+        },
+        "grgen.lint.exclude": {
+          "type": "string",
+          "default": "**/{target,node_modules,.git,.claude}/**",
+          "description": "Files to leave alone, unless they are open."
+        },
+        "grgen.lint.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "A winter-lint program to use instead of the one that comes with the extension."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^2.32.0",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.1.0"
+  },
+  "overrides": {
+    "cheerio": "1.0.0-rc.12"
+  }
+}
