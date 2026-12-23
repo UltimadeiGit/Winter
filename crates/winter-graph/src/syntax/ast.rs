@@ -152,7 +152,7 @@ pub enum PatternItem {
     Conditions(Vec<Expr>),
     /// `hom(a, b)`
     MayCoincide(Vec<Name>),
-    Nested(Nesting, Pattern),
+    Nested(Position, Nesting, Pattern),
     Alternative(Vec<(Name, Pattern)>),
     Define(Definition),
     Yield(Vec<Statement>),
@@ -241,14 +241,16 @@ pub enum RewriteItem {
     Path(Path),
     Delete(Vec<Name>),
     Evaluate {
+        at: Position,
         here: bool,
         body: Vec<Statement>,
     },
     Emit {
+        at: Position,
         here: bool,
         values: Vec<Expr>,
     },
-    Execute(Sequence),
+    Execute(Position, Sequence),
     /// `name(arguments --- yield variables)`
     Apply {
         name: Name,
@@ -256,7 +258,7 @@ pub enum RewriteItem {
         yields: Vec<Name>,
     },
     Define(Definition),
-    Return(Vec<Expr>),
+    Return(Position, Vec<Expr>),
 }
 
 #[derive(Clone, Debug)]

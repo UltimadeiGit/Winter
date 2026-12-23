@@ -10,11 +10,17 @@ type Parsed<T> = Result<T, Error>;
 pub(super) struct Parser {
     tokens: Vec<(Token, Position)>,
     next: usize,
+    /// Where the declaration being read began.
+    began: usize,
 }
 
 impl Parser {
     pub fn new(tokens: Vec<(Token, Position)>) -> Self {
-        Self { tokens, next: 0 }
+        Self {
+            tokens,
+            next: 0,
+            began: 0,
+        }
     }
 
     /// Reads declarations up to the next file to include, or the end.
@@ -24,6 +30,7 @@ impl Parser {
         is_model: bool,
     ) -> Parsed<Option<(Arc<str>, Position)>> {
         loop {
+            self.began = self.next;
             let at = self.at();
             match self.peek().clone() {
                 Token::End => return Ok(None),
@@ -38,6 +45,43 @@ impl Parser {
                 }
                 _ if is_model => self.model_item(&mut rules.model)?,
                 _ => self.rule_item(rules)?,
+            }
+        }
+    }
+
+    /// After a mistake, goes to where the next declaration seems to begin: at a
+    /// word that can start one, indented no further than the broken one was.
+    pub fn skip_item(&mut self) {
+        const STARTS: [&str; 16] = [
+            "rule",
+            "test",
+            "pattern",
+            "function",
+            "procedure",
+            "var",
+            "ref",
+            "enum",
+            "class",
+            "node",
+            "edge",
+            "abstract",
+            "const",
+            "directed",
+            "undirected",
+            "arbitrary",
+        ];
+        let Position { line, column, .. } = self.tokens[self.began].1;
+        self.next = self.began;
+        while *self.peek() != Token::End {
+            self.next += 1;
+            let (token, at) = &self.tokens[self.next];
+            let starts = match token {
+                Token::Word(w) => STARTS.contains(&&**w),
+                Token::Directive(_) => true,
+                _ => false,
+            };
+            if starts && at.line > line && at.column <= column {
+                break;
             }
         }
     }
@@ -285,7 +329,7 @@ impl Parser {
                 let pattern = self.pattern()?;
                 let is_test = &*word == "test";
                 if is_test && let Some(rewrite) = &pattern.rewrite {
-                    let only_returns = |i: &RewriteItem| matches!(i, RewriteItem::Return(_));
+                    let only_returns = |i: &RewriteItem| matches!(i, RewriteItem::Return(..));
                     if !rewrite
                         .items
                         .iter()
@@ -523,9 +567,10 @@ impl Parser {
             ("optional", Nesting::Optional),
         ] {
             if self.sees_word_then(word, "{") {
+                let at = self.at();
                 self.next += 1;
                 let pattern = self.pattern()?;
-                return Ok(PatternItem::Nested(nesting, pattern));
+                return Ok(PatternItem::Nested(at, nesting, pattern));
             }
         }
         if self.sees_word_then("alternative", "{") {
@@ -728,11 +773,12 @@ impl Parser {
     }
 
     fn rewrite_item(&mut self) -> Parsed<RewriteItem> {
+        let at = self.at();
         for (word, here) in [("eval", false), ("evalhere", true)] {
             if self.sees_word_then(word, "{") {
                 self.next += 1;
                 let body = self.block()?;
-                return Ok(RewriteItem::Evaluate { here, body });
+                return Ok(RewriteItem::Evaluate { at, here, body });
             }
         }
         let item = if self.sees_word("def") {
@@ -744,15 +790,16 @@ impl Parser {
             let here = self.sees_word("emithere");
             self.next += 1;
             RewriteItem::Emit {
+                at,
                 here,
                 values: self.arguments()?,
             }
         } else if self.sees_word_then("exec", "(") {
             self.next += 1;
-            RewriteItem::Execute(self.bracketed_sequence()?)
+            RewriteItem::Execute(at, self.bracketed_sequence()?)
         } else if self.sees_word_then("return", "(") {
             self.next += 1;
-            RewriteItem::Return(self.arguments()?)
+            RewriteItem::Return(at, self.arguments()?)
         } else if self.sees_name() && self.sees_after(1, "(") {
             let name = self.name()?;
             self.expect("(")?;

@@ -7,7 +7,7 @@ mod parser;
 
 use std::{fmt, ops::Deref, path::Path, sync::Arc};
 
-pub use load::{load, parse};
+pub use load::{load, parse, read};
 
 /// A place in a source file.
 #[derive(Clone, Debug, PartialEq)]

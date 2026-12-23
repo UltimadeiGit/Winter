@@ -1,6 +1,6 @@
 //! Checks parsed rules and turns them into code to run.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 use crate::{
     Classes, Direction, Model, TypeId, Value, ValueType,
@@ -56,6 +56,7 @@ struct Shared {
     procedure_signatures: Vec<Signature>,
     /// The names in each rule checked so far, for reading matches.
     matches: Vec<HashMap<Arc<str>, Variable>>,
+    problems: RefCell<Vec<Error>>,
 }
 
 /// Names visible in one rule, subpattern, function or procedure.
@@ -75,7 +76,14 @@ struct Body<'a> {
 impl Program {
     /// Checks a parsed rule file.
     pub fn new(source: &ast::Rules) -> Result<Self, Error> {
-        let model = Arc::new(Model::new(&source.model)?);
+        Self::check(source).map_err(|mut problems| problems.swap_remove(0))
+    }
+
+    /// Checks a parsed rule file, and carries on after a mistake to find any others.
+    /// Leaves out those that only follow from another, as far as it can tell. The
+    /// first is the one that [`new`](Self::new) gives.
+    pub fn check(source: &ast::Rules) -> Result<Self, Vec<Error>> {
+        let model = Arc::new(Model::new(&source.model).map_err(|e| vec![e])?);
         let mut shared = Shared {
             globals: HashMap::new(),
             rules: HashMap::new(),
@@ -87,113 +95,68 @@ impl Program {
             function_signatures: Vec::new(),
             procedure_signatures: Vec::new(),
             matches: Vec::new(),
+            problems: RefCell::default(),
             model,
         };
         let mut globals = Vec::new();
         for global in &source.globals {
-            let value_type = shared.model.value_type(&global.value_type)?;
-            let number = shared.globals.len() as u32;
-            let name = global.name.text.clone();
-            if shared
-                .globals
-                .insert(name.clone(), (number, value_type.clone()))
-                .is_some()
-            {
-                return Err(global.name.error("this variable is declared twice"));
-            }
-            globals.push((name, value_type));
+            let checked = shared.global(global);
+            globals.extend(shared.noted(checked));
         }
         // Everything can call everything else, so collect the headings first.
         for rule in &source.rules {
-            let signature = shared.signature(&rule.parameters, &rule.returns)?;
-            declare(&mut shared.rules, &rule.name)?;
-            shared.rule_signatures.push(signature);
+            let checked = shared.rule_heading(rule);
+            shared.noted(checked);
         }
         for subpattern in &source.subpatterns {
-            let mut signature = shared.signature(&subpattern.parameters, &[])?;
-            if let Some(rewrite) = &subpattern.pattern.rewrite {
-                for parameter in &rewrite.parameters {
-                    signature
-                        .rewrite_parameters
-                        .push(shared.parameter_type(parameter)?);
-                }
-                for output in &rewrite.yielded {
-                    signature
-                        .outputs
-                        .push(shared.parameter_type(&output.parameter)?);
-                }
-            }
-            declare(&mut shared.subpatterns, &subpattern.name)?;
-            shared.subpattern_signatures.push(signature);
+            let checked = shared.subpattern_heading(subpattern);
+            shared.noted(checked);
         }
         for function in &source.functions {
-            let signature = shared.signature(
-                &function.parameters,
-                std::slice::from_ref(&function.returns),
-            )?;
-            declare(&mut shared.functions, &function.name)?;
-            shared.function_signatures.push(signature);
+            let checked = shared.function_heading(function);
+            shared.noted(checked);
         }
         for procedure in &source.procedures {
-            let signature = shared.signature(&procedure.parameters, &procedure.returns)?;
-            declare(&mut shared.procedures, &procedure.name)?;
-            shared.procedure_signatures.push(signature);
+            let checked = shared.procedure_heading(procedure);
+            shared.noted(checked);
         }
+        shared.stop_if_wrong()?;
         // Matches are read by name, which needs each rule's names. They depend
         // only on its pattern, so check those before any rewrites.
         for rule in &source.rules {
             let mut body = Body::new(&shared);
-            body.parameters(&rule.parameters)?;
-            body.pattern(&rule.pattern, false)?;
+            let checked = body
+                .parameters(&rule.parameters)
+                .and_then(|_| body.pattern(&rule.pattern, false));
+            shared.noted(checked);
             let names = body.scopes.swap_remove(0);
             shared.matches.push(names);
         }
-        let rules: Checked<Vec<Rule>> = source
-            .rules
-            .iter()
-            .map(|r| {
-                let returns = r
-                    .returns
-                    .iter()
-                    .map(|t| shared.model.value_type(t))
-                    .collect::<Checked<_>>()?;
-                shared.rule(&r.name, &r.parameters, returns, &r.pattern)
-            })
-            .collect();
-        let subpatterns: Checked<Vec<Rule>> = source
-            .subpatterns
-            .iter()
-            .map(|s| shared.rule(&s.name, &s.parameters, Vec::new(), &s.pattern))
-            .collect();
-        let functions: Checked<Vec<Routine>> = source
-            .functions
-            .iter()
-            .enumerate()
-            .map(|(i, f)| {
-                shared.routine(
-                    &f.parameters,
-                    &shared.function_signatures[i].returns,
-                    &f.body,
-                )
-            })
-            .collect();
-        let procedures: Checked<Vec<Routine>> = source
-            .procedures
-            .iter()
-            .enumerate()
-            .map(|(i, p)| {
-                shared.routine(
-                    &p.parameters,
-                    &shared.procedure_signatures[i].returns,
-                    &p.body,
-                )
-            })
-            .collect();
+        let rules = source.rules.iter().enumerate().filter_map(|(i, r)| {
+            let returns = shared.rule_signatures[i].returns.clone();
+            shared.noted(shared.rule(&r.name, &r.parameters, returns, &r.pattern))
+        });
+        let rules: Vec<Rule> = rules.collect();
+        let subpatterns = source.subpatterns.iter().filter_map(|s| {
+            shared.noted(shared.rule(&s.name, &s.parameters, Vec::new(), &s.pattern))
+        });
+        let subpatterns: Vec<Rule> = subpatterns.collect();
+        let functions = source.functions.iter().enumerate().filter_map(|(i, f)| {
+            let returns = &shared.function_signatures[i].returns;
+            shared.noted(shared.routine(&f.parameters, returns, &f.body))
+        });
+        let functions: Vec<Routine> = functions.collect();
+        let procedures = source.procedures.iter().enumerate().filter_map(|(i, p)| {
+            let returns = &shared.procedure_signatures[i].returns;
+            shared.noted(shared.routine(&p.parameters, returns, &p.body))
+        });
+        let procedures: Vec<Routine> = procedures.collect();
+        shared.stop_if_wrong()?;
         Ok(Self {
-            rules: rules?,
-            subpatterns: subpatterns?,
-            functions: functions?,
-            procedures: procedures?,
+            rules,
+            subpatterns,
+            functions,
+            procedures,
             globals,
             rule_names: shared.rules,
             model: shared.model,
@@ -210,6 +173,82 @@ fn declare(names: &mut HashMap<Arc<str>, usize>, name: &Name) -> Checked<()> {
 }
 
 impl Shared {
+    /// Keeps a mistake for later. The same one can come up more than once: on its
+    /// way out of what it is in, and because patterns are checked twice.
+    fn note(&self, problem: &Error) {
+        let mut problems = self.problems.borrow_mut();
+        if !problems.contains(problem) {
+            problems.push(problem.clone());
+        }
+    }
+
+    fn noted<T>(&self, checked: Checked<T>) -> Option<T> {
+        checked.inspect_err(|problem| self.note(problem)).ok()
+    }
+
+    fn stop_if_wrong(&self) -> Result<(), Vec<Error>> {
+        let problems = self.problems.take();
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(problems)
+        }
+    }
+
+    fn global(&mut self, global: &ast::Variable) -> Checked<(Arc<str>, ValueType)> {
+        let value_type = self.model.value_type(&global.value_type)?;
+        let number = self.globals.len() as u32;
+        let name = global.name.text.clone();
+        let earlier = self
+            .globals
+            .insert(name.clone(), (number, value_type.clone()));
+        match earlier {
+            None => Ok((name, value_type)),
+            Some(_) => Err(global.name.error("this variable is declared twice")),
+        }
+    }
+
+    fn rule_heading(&mut self, rule: &ast::Rule) -> Checked<()> {
+        let signature = self.signature(&rule.parameters, &rule.returns)?;
+        declare(&mut self.rules, &rule.name)?;
+        self.rule_signatures.push(signature);
+        Ok(())
+    }
+
+    fn subpattern_heading(&mut self, subpattern: &ast::Subpattern) -> Checked<()> {
+        let mut signature = self.signature(&subpattern.parameters, &[])?;
+        if let Some(rewrite) = &subpattern.pattern.rewrite {
+            for parameter in &rewrite.parameters {
+                signature
+                    .rewrite_parameters
+                    .push(self.parameter_type(parameter)?);
+            }
+            for output in &rewrite.yielded {
+                signature
+                    .outputs
+                    .push(self.parameter_type(&output.parameter)?);
+            }
+        }
+        declare(&mut self.subpatterns, &subpattern.name)?;
+        self.subpattern_signatures.push(signature);
+        Ok(())
+    }
+
+    fn function_heading(&mut self, function: &ast::Function) -> Checked<()> {
+        let returns = std::slice::from_ref(&function.returns);
+        let signature = self.signature(&function.parameters, returns)?;
+        declare(&mut self.functions, &function.name)?;
+        self.function_signatures.push(signature);
+        Ok(())
+    }
+
+    fn procedure_heading(&mut self, procedure: &ast::Procedure) -> Checked<()> {
+        let signature = self.signature(&procedure.parameters, &procedure.returns)?;
+        declare(&mut self.procedures, &procedure.name)?;
+        self.procedure_signatures.push(signature);
+        Ok(())
+    }
+
     fn parameter_type(&self, parameter: &ast::Parameter) -> Checked<ValueType> {
         let (ast::Parameter::Node(_, name)
         | ast::Parameter::Edge(_, name, _)
@@ -248,8 +287,10 @@ impl Shared {
         let mut body = Body::new(self);
         body.returns = returns;
         let parameters = body.parameters(parameters)?;
+        let before = self.problems.borrow().len();
         let (pattern, rewrite) = body.pattern(source, true)?;
-        if !body.returns.is_empty() && rewrite.returns.len() != body.returns.len() {
+        let is_sound = self.problems.borrow().len() == before;
+        if is_sound && !body.returns.is_empty() && rewrite.returns.len() != body.returns.len() {
             return Err(name.error("this rule must return what its heading says"));
         }
         let changes = source.rewrite.is_some() || !rewrite.parts.is_empty();
@@ -362,6 +403,23 @@ impl<'a> Body<'a> {
         result
     }
 
+    /// Checks each of several things even if an earlier one is wrong, and gives the
+    /// first mistake.
+    fn each<T>(
+        &mut self,
+        items: impl Iterator<Item = T>,
+        mut check: impl FnMut(&mut Self, T) -> Checked<()>,
+    ) -> Checked<()> {
+        let mut result = Ok(());
+        for item in items {
+            if let Err(problem) = check(self, item) {
+                self.shared.note(&problem);
+                result = result.and(Err(problem));
+            }
+        }
+        result
+    }
+
     fn parameters(&mut self, parameters: &[ast::Parameter]) -> Checked<Vec<Parameter>> {
         parameters
             .iter()
@@ -379,7 +437,14 @@ impl<'a> Body<'a> {
     fn define(&mut self, definition: &ast::Definition) -> Checked<(Slot, Op)> {
         let value_type = self.shared.parameter_type(&definition.parameter)?;
         let value = match &definition.value {
-            Some(value) => self.expect(value, &value_type)?,
+            Some(value) => match self.expect(value, &value_type) {
+                Ok(value) => value,
+                Err(problem) => {
+                    // What comes after can still be checked.
+                    self.declare(definition.parameter.name(), Is(value_type))?;
+                    return Err(problem);
+                }
+            },
             None => Op::Const(self.model().initial(&value_type)),
         };
         Ok((
@@ -617,142 +682,153 @@ impl<'a> Body<'a> {
     ) -> Checked<Rewrite> {
         let items = || source.items.iter().chain(&source.late_items);
         // Elements first: conditions may come before what they mention.
-        for item in items() {
+        self.each(items(), |body, item| {
             match item {
-                PatternItem::Path(path) => self.path(path, pattern, mentioned)?,
+                PatternItem::Path(path) => body.path(path, pattern, mentioned)?,
                 PatternItem::Define(definition) => {
-                    let define = self.define(definition)?;
+                    let define = body.define(definition)?;
                     pattern.defines.push(define);
                 }
                 _ => {}
             }
-        }
+            Ok(())
+        })?;
         let begun = match &source.rewrite {
             Some(rewrite) if with_rewrite => self.rewrite_variables(rewrite)?,
             _ => Rewrite::default(),
         };
-        for item in items() {
-            match item {
-                PatternItem::Path(_) | PatternItem::Define(_) => {}
-                PatternItem::Conditions(conditions) => {
-                    for condition in conditions {
-                        let check = self.expect(condition, &ValueType::Boolean)?;
-                        split(check, &mut pattern.checks);
-                    }
+        // Mistakes in these are noted, and do not get in the way of the rest.
+        let _ = self.each(items(), |body, item| {
+            body.pattern_item(item, with_rewrite, pattern, parts)
+        });
+        Ok(begun)
+    }
+
+    /// Anything in a pattern but what it declares.
+    fn pattern_item(
+        &mut self,
+        item: &ast::PatternItem,
+        with_rewrite: bool,
+        pattern: &mut Pattern,
+        parts: &mut Vec<PartRewrite>,
+    ) -> Checked<()> {
+        match item {
+            PatternItem::Path(_) | PatternItem::Define(_) => {}
+            PatternItem::Conditions(conditions) => {
+                self.each(conditions.iter(), |body, condition| {
+                    let check = body.expect(condition, &ValueType::Boolean)?;
+                    split(check, &mut pattern.checks);
+                    Ok(())
+                })?;
+            }
+            PatternItem::MayCoincide(names) => {
+                let slots: Vec<Slot> = names
+                    .iter()
+                    .map(|n| {
+                        self.find(n)
+                            .map(|v| v.slot)
+                            .ok_or_else(|| n.error("nothing with this name has been matched"))
+                    })
+                    .collect::<Checked<_>>()?;
+                for &slot in slots
+                    .iter()
+                    .filter(|&&s| !pattern.elements.iter().any(|e| e.slot == s))
+                {
+                    let others = slots.iter().filter(|&&s| s != slot);
+                    pattern
+                        .given_may_equal
+                        .extend(others.map(|&other| (slot, other)));
                 }
-                PatternItem::MayCoincide(names) => {
-                    let slots: Vec<Slot> = names
-                        .iter()
-                        .map(|n| {
-                            self.find(n)
-                                .map(|v| v.slot)
-                                .ok_or_else(|| n.error("nothing with this name has been matched"))
-                        })
-                        .collect::<Checked<_>>()?;
-                    for &slot in slots
-                        .iter()
-                        .filter(|&&s| !pattern.elements.iter().any(|e| e.slot == s))
-                    {
-                        let others = slots.iter().filter(|&&s| s != slot);
-                        pattern
-                            .given_may_equal
-                            .extend(others.map(|&other| (slot, other)));
-                    }
-                    for element in pattern
-                        .elements
-                        .iter_mut()
-                        .filter(|e| slots.contains(&e.slot))
-                    {
-                        element
-                            .may_equal
-                            .extend(slots.iter().filter(|&&s| s != element.slot));
-                    }
-                }
-                PatternItem::Nested(
-                    nesting @ (Nesting::Negative | Nesting::Independent),
-                    inner,
-                ) => {
-                    let mut absent = Pattern::default();
-                    let mut inside = Vec::new();
-                    self.scoped(|body| {
-                        body.pattern_items(inner, false, &mut absent, &mut Vec::new(), &mut inside)
-                    })?;
-                    inside.retain(|(_, slot)| !absent.elements.iter().any(|e| e.slot == *slot));
-                    let wanted = *nesting == Nesting::Independent;
-                    pattern.absences.push(Absence {
-                        pattern: absent,
-                        mentioned: inside,
-                        wanted,
-                    });
-                }
-                PatternItem::Nested(nesting, inner) => {
-                    let site = self.site();
-                    let first = self.next;
-                    let (inner, rewrite) = self.scoped(|body| body.pattern(inner, with_rewrite))?;
-                    let slots = [first, self.next];
-                    let (least, most) = match nesting {
-                        Nesting::Multiple => (1, None),
-                        Nesting::Optional => (0, Some(1)),
-                        _ => (0, None),
-                    };
-                    pattern.parts.push(Part::Iterated(Repeated {
-                        site,
-                        slots,
-                        least,
-                        most,
-                        pattern: inner,
-                    }));
-                    parts.push(PartRewrite::Iterated {
-                        site,
-                        slots,
-                        rewrite,
-                    });
-                }
-                PatternItem::Alternative(cases) => {
-                    let slot = self.slot();
-                    let mut patterns = Vec::new();
-                    let mut rewrites = Vec::new();
-                    for (_, case) in cases {
-                        let (case, rewrite) =
-                            self.scoped(|body| body.pattern(case, with_rewrite))?;
-                        patterns.push(case);
-                        rewrites.push(rewrite);
-                    }
-                    pattern.parts.push(Part::Alternative(slot, patterns));
-                    parts.push(PartRewrite::Alternative(slot, rewrites));
-                }
-                PatternItem::Use {
-                    name,
-                    subpattern,
-                    arguments,
-                } => {
-                    let number = *self
-                        .shared
-                        .subpatterns
-                        .get(&subpattern.text)
-                        .ok_or_else(|| subpattern.error("there is no pattern with this name"))?;
-                    let signature = &self.shared.subpattern_signatures[number].parameters;
-                    let arguments = self.arguments(subpattern, arguments, signature)?;
-                    let site = self.site();
-                    if let Some(name) = name {
-                        self.uses
-                            .last_mut()
-                            .expect("there is always a scope")
-                            .insert(name.text.clone(), (site, number));
-                    }
-                    pattern.parts.push(Part::Use {
-                        site,
-                        subpattern: number,
-                        arguments,
-                    });
-                }
-                PatternItem::Yield(body) => {
-                    let block = self.scoped(|b| b.block(body))?;
-                    pattern.yields.push(block);
+                for element in pattern
+                    .elements
+                    .iter_mut()
+                    .filter(|e| slots.contains(&e.slot))
+                {
+                    element
+                        .may_equal
+                        .extend(slots.iter().filter(|&&s| s != element.slot));
                 }
             }
+            PatternItem::Nested(_, nesting @ (Nesting::Negative | Nesting::Independent), inner) => {
+                let mut absent = Pattern::default();
+                let mut inside = Vec::new();
+                self.scoped(|body| {
+                    body.pattern_items(inner, false, &mut absent, &mut Vec::new(), &mut inside)
+                })?;
+                inside.retain(|(_, slot)| !absent.elements.iter().any(|e| e.slot == *slot));
+                let wanted = *nesting == Nesting::Independent;
+                pattern.absences.push(Absence {
+                    pattern: absent,
+                    mentioned: inside,
+                    wanted,
+                });
+            }
+            PatternItem::Nested(_, nesting, inner) => {
+                let site = self.site();
+                let first = self.next;
+                let (inner, rewrite) = self.scoped(|body| body.pattern(inner, with_rewrite))?;
+                let slots = [first, self.next];
+                let (least, most) = match nesting {
+                    Nesting::Multiple => (1, None),
+                    Nesting::Optional => (0, Some(1)),
+                    _ => (0, None),
+                };
+                pattern.parts.push(Part::Iterated(Repeated {
+                    site,
+                    slots,
+                    least,
+                    most,
+                    pattern: inner,
+                }));
+                parts.push(PartRewrite::Iterated {
+                    site,
+                    slots,
+                    rewrite,
+                });
+            }
+            PatternItem::Alternative(cases) => {
+                let slot = self.slot();
+                let mut patterns = Vec::new();
+                let mut rewrites = Vec::new();
+                for (_, case) in cases {
+                    let (case, rewrite) = self.scoped(|body| body.pattern(case, with_rewrite))?;
+                    patterns.push(case);
+                    rewrites.push(rewrite);
+                }
+                pattern.parts.push(Part::Alternative(slot, patterns));
+                parts.push(PartRewrite::Alternative(slot, rewrites));
+            }
+            PatternItem::Use {
+                name,
+                subpattern,
+                arguments,
+            } => {
+                let number = *self
+                    .shared
+                    .subpatterns
+                    .get(&subpattern.text)
+                    .ok_or_else(|| subpattern.error("there is no pattern with this name"))?;
+                let signature = &self.shared.subpattern_signatures[number].parameters;
+                let site = self.site();
+                if let Some(name) = name {
+                    self.uses
+                        .last_mut()
+                        .expect("there is always a scope")
+                        .insert(name.text.clone(), (site, number));
+                }
+                let arguments = self.arguments(subpattern, arguments, signature)?;
+                pattern.parts.push(Part::Use {
+                    site,
+                    subpattern: number,
+                    arguments,
+                });
+            }
+            PatternItem::Yield(body) => {
+                let block = self.scoped(|b| b.block(body))?;
+                pattern.yields.push(block);
+            }
         }
-        Ok(begun)
+        Ok(())
     }
 
     fn site(&mut self) -> u16 {
@@ -799,123 +875,46 @@ impl<'a> Body<'a> {
             edges: Vec::new(),
         };
         let mut kept: Vec<Slot> = Vec::new();
-        for item in items() {
-            if let RewriteItem::Path(path) = item {
-                self.rewrite_path(path, &mut pieces, &mut rewrite, &mut kept)?;
+        self.each(items(), |body, item| match item {
+            RewriteItem::Path(path) => {
+                body.rewrite_path(path, &mut pieces, &mut rewrite, &mut kept)
             }
-        }
+            _ => Ok(()),
+        })?;
         let retyped: Vec<Slot> = rewrite
             .node_retypes
             .iter()
             .chain(&rewrite.edge_retypes)
             .flat_map(|r| r.from.clone())
             .collect();
-        for (element, slot) in pieces.nodes {
-            let class = self.new_class(element, Kind::Node)?;
-            let values = self.initial_values(element, &class, Kind::Node)?;
+        let _ = self.each(pieces.nodes.into_iter(), |body, (element, slot)| {
+            let class = body.new_class(element, Kind::Node)?;
+            let values = body.initial_values(element, &class, Kind::Node)?;
             rewrite.nodes.push(NewElement {
                 slot,
                 class,
                 values,
                 ends: [0; 2],
             });
-        }
-        for (element, slot, ends) in pieces.edges {
+            Ok(())
+        });
+        let _ = self.each(pieces.edges.into_iter(), |body, (element, slot, ends)| {
             let [Some(source), Some(target)] = ends else {
                 return Err(element.at.error("a new edge needs a node at both ends"));
             };
-            let class = self.new_class(element, Kind::Edge)?;
-            let values = self.initial_values(element, &class, Kind::Edge)?;
+            let class = body.new_class(element, Kind::Edge)?;
+            let values = body.initial_values(element, &class, Kind::Edge)?;
             rewrite.edges.push(NewElement {
                 slot,
                 class,
                 values,
                 ends: [source, target],
             });
-        }
+            Ok(())
+        });
 
         self.kept.extend(retyped.iter().map(|&slot| (slot, None)));
-        for item in items() {
-            match item {
-                RewriteItem::Path(_) | RewriteItem::Define(_) => {}
-                RewriteItem::Delete(names) => {
-                    for name in names {
-                        let found = self
-                            .find(name)
-                            .ok_or_else(|| name.error("there is nothing with this name"))?;
-                        if !matches!(
-                            found.value_type,
-                            Is(ValueType::Node(_) | ValueType::Edge(_))
-                        ) {
-                            return Err(name.error("only nodes and edges can be deleted"));
-                        }
-                        rewrite.delete.push(found.slot);
-                    }
-                }
-                RewriteItem::Evaluate { here, body } => {
-                    let block = self.scoped(|b| b.block(body))?;
-                    match here {
-                        true => rewrite.here.push(Here::Evaluate(block)),
-                        false => rewrite.evaluate.push(block),
-                    }
-                }
-                RewriteItem::Emit { here, values } => {
-                    let values = self.texts(values)?;
-                    match here {
-                        true => rewrite.here.push(Here::Emit(values)),
-                        false => rewrite.later.push(Later::Emit(values)),
-                    }
-                }
-                RewriteItem::Execute(sequence) => {
-                    let sequence = self.scoped(|b| b.sequence(sequence))?;
-                    rewrite.later.push(Later::Execute(sequence));
-                }
-                RewriteItem::Apply {
-                    name,
-                    arguments,
-                    yields,
-                } => {
-                    let found = self.uses.iter().rev().find_map(|u| u.get(&name.text));
-                    let &(site, subpattern) = found
-                        .ok_or_else(|| name.error("no pattern was matched under this name"))?;
-                    let signature = &self.shared.subpattern_signatures[subpattern];
-                    let arguments =
-                        self.arguments(name, arguments, &signature.rewrite_parameters)?;
-                    if yields.len() != signature.outputs.len() {
-                        return Err(
-                            name.error(format!("this yields {} values", signature.outputs.len()))
-                        );
-                    }
-                    let outputs = yields
-                        .iter()
-                        .map(|y| {
-                            self.find(y)
-                                .map(|v| v.slot)
-                                .ok_or_else(|| y.error("there is no variable with this name"))
-                        })
-                        .collect::<Checked<_>>()?;
-                    rewrite.here.push(Here::Apply {
-                        site,
-                        subpattern,
-                        arguments,
-                        outputs,
-                    });
-                }
-                RewriteItem::Return(values) => {
-                    let returns = self.returns.clone();
-                    if values.len() != returns.len() {
-                        let at = values.first().map(|v| v.at.clone());
-                        let problem = format!("this should return {} values", returns.len());
-                        return Err(Error { at, problem });
-                    }
-                    rewrite.returns = values
-                        .iter()
-                        .zip(&returns)
-                        .map(|(v, t)| self.expect(v, t))
-                        .collect::<Checked<_>>()?;
-                }
-            }
-        }
+        let _ = self.each(items(), |body, item| body.rewrite_item(item, &mut rewrite));
         for retype in rewrite
             .node_retypes
             .iter_mut()
@@ -943,6 +942,87 @@ impl<'a> Body<'a> {
             }
         }
         Ok(rewrite)
+    }
+
+    /// Anything in a rewrite but its elements and variables.
+    fn rewrite_item(&mut self, item: &ast::RewriteItem, rewrite: &mut Rewrite) -> Checked<()> {
+        match item {
+            RewriteItem::Path(_) | RewriteItem::Define(_) => {}
+            RewriteItem::Delete(names) => {
+                for name in names {
+                    let found = self
+                        .find(name)
+                        .ok_or_else(|| name.error("there is nothing with this name"))?;
+                    if !matches!(
+                        found.value_type,
+                        Is(ValueType::Node(_) | ValueType::Edge(_))
+                    ) {
+                        return Err(name.error("only nodes and edges can be deleted"));
+                    }
+                    rewrite.delete.push(found.slot);
+                }
+            }
+            RewriteItem::Evaluate { here, body, .. } => {
+                let block = self.scoped(|b| b.block(body))?;
+                match here {
+                    true => rewrite.here.push(Here::Evaluate(block)),
+                    false => rewrite.evaluate.push(block),
+                }
+            }
+            RewriteItem::Emit { here, values, .. } => {
+                let values = self.texts(values)?;
+                match here {
+                    true => rewrite.here.push(Here::Emit(values)),
+                    false => rewrite.later.push(Later::Emit(values)),
+                }
+            }
+            RewriteItem::Execute(_, sequence) => {
+                let sequence = self.scoped(|b| b.sequence(sequence))?;
+                rewrite.later.push(Later::Execute(sequence));
+            }
+            RewriteItem::Apply {
+                name,
+                arguments,
+                yields,
+            } => {
+                let found = self.uses.iter().rev().find_map(|u| u.get(&name.text));
+                let &(site, subpattern) =
+                    found.ok_or_else(|| name.error("no pattern was matched under this name"))?;
+                let signature = &self.shared.subpattern_signatures[subpattern];
+                let arguments = self.arguments(name, arguments, &signature.rewrite_parameters)?;
+                if yields.len() != signature.outputs.len() {
+                    return Err(
+                        name.error(format!("this yields {} values", signature.outputs.len()))
+                    );
+                }
+                let outputs = yields
+                    .iter()
+                    .map(|y| {
+                        self.find(y)
+                            .map(|v| v.slot)
+                            .ok_or_else(|| y.error("there is no variable with this name"))
+                    })
+                    .collect::<Checked<_>>()?;
+                rewrite.here.push(Here::Apply {
+                    site,
+                    subpattern,
+                    arguments,
+                    outputs,
+                });
+            }
+            RewriteItem::Return(at, values) => {
+                let returns = self.returns.clone();
+                if values.len() != returns.len() {
+                    return Err(at.error(format!("this should return {} values", returns.len())));
+                }
+                rewrite.returns = values
+                    .iter()
+                    .zip(&returns)
+                    .map(|(v, t)| self.expect(v, t))
+                    .collect::<Checked<_>>()?;
+            }
+        }
+        Ok(())
     }
 
     fn rewrite_path<'s>(
@@ -1211,7 +1291,35 @@ impl<'a> Body<'a> {
     // Statements
 
     fn block(&mut self, statements: &[ast::Statement]) -> Checked<Vec<Statement>> {
-        statements.iter().map(|s| self.statement(s)).collect()
+        let mut checked = Vec::with_capacity(statements.len());
+        for statement in statements {
+            match self.statement(statement) {
+                Ok(statement) => checked.push(statement),
+                Err(problem) => {
+                    self.shared.note(&problem);
+                    if self.lacks_names(statement) {
+                        return Err(problem);
+                    }
+                }
+            }
+        }
+        Ok(checked)
+    }
+
+    /// Whether a statement failed before declaring what later ones may rely on.
+    fn lacks_names(&self, statement: &ast::Statement) -> bool {
+        let is_known = |definition: &ast::Definition| {
+            let name = &definition.parameter.name().text;
+            self.scopes.last().is_some_and(|s| s.contains_key(name))
+        };
+        match statement {
+            ast::Statement::Define(definition) => !is_known(definition),
+            ast::Statement::Call { targets, .. } => targets.iter().any(|target| match target {
+                ast::Target::Define(definition) => !is_known(definition),
+                ast::Target::Existing(_) => false,
+            }),
+            _ => false,
+        }
     }
 
     fn loop_variable(&mut self, variable: &ast::Variable, value_type: Type) -> Checked<Slot> {
@@ -2085,6 +2193,19 @@ impl<'a> Body<'a> {
         }
     }
 
+    /// One side of an operator. A mistake in applying a rule is noted, and does not
+    /// get in the way of the other side unless that may need the rule's results.
+    fn side(&mut self, source: &ast::Sequence) -> Checked<Sequence> {
+        let result = self.sequence(source);
+        match (source, result) {
+            (ast::Sequence::Apply { outputs, .. }, Err(problem)) if outputs.is_empty() => {
+                self.shared.note(&problem);
+                Ok(Sequence::Literal(true))
+            }
+            (_, result) => result,
+        }
+    }
+
     fn sequence(&mut self, source: &ast::Sequence) -> Checked<Sequence> {
         use ast::Sequence as S;
         let boolean = Is(ValueType::Boolean);
@@ -2157,7 +2278,7 @@ impl<'a> Body<'a> {
                 left,
                 right,
             } => {
-                let sides = Box::new([self.sequence(left)?, self.sequence(right)?]);
+                let sides = Box::new([self.side(left)?, self.side(right)?]);
                 Sequence::Binary {
                     operator: *operator,
                     random: *random,
