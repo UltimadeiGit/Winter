@@ -70,6 +70,7 @@ struct Varying {
     @location(2) color: vec4f,
     @location(3) @interpolate(flat) id: u32,
     @location(4) @interpolate(flat) window: u32,
+    @location(5) mark: vec2f,
 }
 
 struct Targets {
@@ -93,7 +94,7 @@ fn vs_main(in: Input) -> Varying {
         cross(in.m0.xyz, in.m1.xyz),
     );
     return Varying(globals.view_proj * world, world.xyz, cofactor * facing(in),
-        vec4f(in.color * in.tint.rgb, max(in.glow, in.tint.a)), in.id, in.window);
+        vec4f(in.color * in.tint.rgb, max(in.glow, in.tint.a)), in.id, in.window, vec2f(in.arrives.w, in.end_normal.w));
 }
 
 fn lit(world: vec3f, normal: vec3f) -> f32 {
@@ -137,25 +138,46 @@ fn seen_through(window: u32, pixel: vec2f, world: vec3f, distance: f32) -> vec3f
     }
 }
 
+// A point of a surface, before it is lit.
+struct Surface {
+    world: vec3f,
+    normal: vec3f,
+    // Of the instance and the vertex together. The last is how much shows unlit.
+    color: vec4f,
+    // Where on the surface it is, if its mesh says so. See Motion.
+    mark: vec2f,
+    // object << 8 | surface.
+    id: u32,
+    pixel: vec2f,
+}
+
+// SURFACE
+// What a surface looks like in its light, and how much light that is. A game can
+// bring its own.
+fn surface(s: Surface) -> vec4f {
+    let light = dot(s.normal, globals.to_light.xyz) * lit(s.world, s.normal);
+    // Three flat tones: shadow, half-light and full light.
+    let tone = select(select(0.05, 0.36, light > 0.1), 1.0, light > 0.7);
+    let lamp = lamplight(s.world, s.normal);
+    let lamp_tone = select(select(0.0, 0.3, lamp > 0.12), 0.85, lamp > 0.42);
+    let lighting = max(vec3f(max(tone, s.color.a)), globals.lamp_color.rgb * lamp_tone);
+    // The light before it was made into flat tones is for finishes that want it.
+    return vec4f(s.color.rgb * lighting, max(max(light, lamp), s.color.a));
+}
+// END OF SURFACE
+
 @fragment
 fn fs_main(in: Varying, @builtin(front_facing) front: bool) -> Targets {
     // Of the flat triangle, for vertices without one of their own.
     let flat = cross(dpdy(in.world), dpdx(in.world)) * globals.to_light.w;
     if dot(globals.clip, vec4f(in.world, 1.0)) < 0.0 { discard; }
     let normal = normalize(select(select(-in.normal, in.normal, front), flat, dot(in.normal, in.normal) < 1e-8));
-    let light = dot(normal, globals.to_light.xyz) * lit(in.world, normal);
-    // Three flat tones: shadow, half-light and full light.
-    let tone = select(select(0.05, 0.36, light > 0.1), 1.0, light > 0.7);
-    let lamp = lamplight(in.world, normal);
-    let lamp_tone = select(select(0.0, 0.3, lamp > 0.12), 0.85, lamp > 0.42);
-    let lighting = max(vec3f(max(tone, in.color.a)), globals.lamp_color.rgb * lamp_tone);
-    var color = in.color.rgb * lighting;
+    let look = surface(Surface(in.world, normal, in.color, in.mark, in.id, in.clip.xy));
+    var color = look.rgb;
     if in.window > 0u && globals.windows_open > 0.0 {
         let window = in.window - 1u;
         let view = seen_through(window, in.clip.xy, in.world, 1.0 / in.clip.w);
         color = mix(color, view, globals.windows[window].x);
     }
-    // The light before it was made into flat tones, for finishes that want it.
-    let smooth_light = max(max(dot(normal, globals.to_light.xyz) * lit(in.world, normal), lamp), in.color.a);
-    return Targets(vec4f(color, saturate(smooth_light)), vec4f(normal, 0.0), in.id);
+    return Targets(vec4f(color, saturate(look.a)), vec4f(normal, 0.0), in.id);
 }

@@ -83,3 +83,36 @@ fn a_game_can_bring_its_own_finish() {
     let text = renderer.capture(&gpu, &camera(), SIZE).unwrap().pixels;
     assert_ne!(text, green);
 }
+
+#[test]
+fn a_game_can_bring_its_own_surfaces() {
+    let gpu = Gpu::headless().unwrap();
+    let mut scene = Scene::default();
+    scene.outlines = false;
+    // Each vertex knows where on the mesh it is, and says so in red.
+    let mut mesh = Mesh::heightfield(1, |_, _| 0.0);
+    mesh.motion = (mesh.vertices.iter())
+        .map(|v| Motion {
+            across: v.position[0] + 0.5,
+            ..Motion::default()
+        })
+        .collect();
+    let mesh = scene.add_mesh(mesh);
+    let place = Mat4::from_scale(Vec3::splat(9.0));
+    scene.instances = vec![Instance::new(mesh, place, 1)];
+    let mut renderer = Renderer::for_images(&gpu, &scene);
+    renderer.settings = Settings {
+        surface: Some("fn surface(s: Surface) -> vec4f { return vec4f(s.mark.x, 0.0, 0.0, 1.0); }"),
+        fog_distance: 1e9,
+        ..Settings::default()
+    };
+    let above = Camera {
+        up: Vec3::NEG_Z,
+        ..Camera::new(Vec3::Y, Vec3::ZERO)
+    };
+    let seen = renderer.capture(&gpu, &above, SIZE).unwrap().pixels;
+    let row = &seen.as_chunks::<4>().0[..SIZE.0 as usize];
+    assert!(row.iter().all(|p| p[1] == 0 && p[2] == 0));
+    assert!(row.windows(2).all(|p| p[0][0] <= p[1][0]));
+    assert!(row[0][0] + 9 < row[row.len() - 1][0]);
+}

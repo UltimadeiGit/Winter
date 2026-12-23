@@ -31,7 +31,11 @@ place of the ink, so it can use what is there: `color_map` (flat tones, and in `
 light before it was flattened), `normal_map`, `id_map` (`object << 8 | surface`, 0 for the sky),
 `depth_map` (near / distance), `shade`, `edge_at`, `stroke`, `smooth_noise` and
 `params.time`. Those maps are `params.supersample` times the size of the picture.
-`Scene::tune` reaches it as `params.tune`, for anything that changes during play.
+`Settings::surface` does the same for `scene.wgsl`, before anything is flattened: a function
+`surface(s: Surface) -> vec4f` gives a point its colour in the light, and the light. It can use
+`globals.to_light`, `shadow_map`, `lamplight` and `s.mark`, which is where on its mesh the
+point is (`Motion::across` and `along`), so that a pattern stays put as the mesh moves.
+`Scene::tune` reaches the finish as `params.tune`, for anything that changes during play.
 
 ## Playing without a person
 `run_script` plays a script and saves pictures, so anything can be checked without a

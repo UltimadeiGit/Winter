@@ -57,6 +57,10 @@ pub struct Settings {
     /// `finish(pixel: vec2i) -> vec3f`. It is put into `ink.wgsl`, and can use all
     /// that is there. Scenes with media do not use it.
     pub finish: Option<&'static str>,
+    /// How surfaces look in the light, in place of flat tones: WGSL with a function
+    /// `surface(s: Surface) -> vec4f`. It is put into `scene.wgsl`, and can use all
+    /// that is there. The last number is the light, which finishes can read.
+    pub surface: Option<&'static str>,
 }
 
 impl Default for Settings {
@@ -68,6 +72,7 @@ impl Default for Settings {
             fog_distance: 80.0,
             view: View::Final,
             finish: None,
+            surface: None,
         }
     }
 }
@@ -204,6 +209,9 @@ pub struct Renderer {
     output: Format,
     /// What the ink pipelines were made for.
     finish: Option<&'static str>,
+    /// What the scene pipelines were made for, and how they are laid out.
+    surface: Option<&'static str>,
+    scene_layout: wgpu::PipelineLayout,
     scene: SceneBuffers,
     beyond: Option<SceneBuffers>,
     targets: Option<Targets>,
@@ -224,7 +232,7 @@ impl Renderer {
 
     pub fn new(gpu: &Gpu, scene: &Scene, output: Format) -> Self {
         let device = &gpu.device;
-        let scene_shader = device.create_shader_module(wgpu::include_wgsl!("scene.wgsl"));
+        let scene_shader = surface_shader(device, None);
 
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("globals"),
@@ -258,29 +266,6 @@ impl Renderer {
                 }),
             }],
         });
-
-        let vertex_buffers = [
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<Vertex>() as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 8 => Unorm8x4],
-            }),
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<RawInstance>() as u64,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &wgpu::vertex_attr_array![
-                    2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4,
-                    6 => Float32x3, 7 => Uint32, 9 => Float32, 10 => Uint32
-                ],
-            }),
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<Motion>() as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![
-                    11 => Float32x4, 12 => Float32x4, 13 => Float32x4, 14 => Float32x4
-                ],
-            }),
-        ];
 
         let shadow_input_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -348,7 +333,7 @@ impl Renderer {
                 module: &scene_shader,
                 entry_point: Some("vs_shadow"),
                 compilation_options: Default::default(),
-                buffers: &vertex_buffers,
+                buffers: &VERTEX_BUFFERS,
             },
             primitive: Default::default(),
             depth_stencil: Some(wgpu::DepthStencilState {
@@ -368,44 +353,8 @@ impl Renderer {
             cache: None,
         });
 
-        let surfaces = |label, front_face, cull_mode| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&scene_layout),
-                vertex: wgpu::VertexState {
-                    module: &scene_shader,
-                    entry_point: Some("vs_main"),
-                    compilation_options: Default::default(),
-                    buffers: &vertex_buffers,
-                },
-                primitive: wgpu::PrimitiveState {
-                    cull_mode,
-                    front_face,
-                    ..Default::default()
-                },
-                // Depth is reversed, with no far limit, for even precision outdoors.
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH,
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(wgpu::CompareFunction::Greater),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: Default::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &scene_shader,
-                    entry_point: Some("fs_main"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(COLOR.into()), Some(NORMAL.into()), Some(ID.into())],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-        let both =
-            |label, front| [Some(wgpu::Face::Back), None].map(|cull| surfaces(label, front, cull));
-        let scene_pipelines = both("surfaces", wgpu::FrontFace::Ccw);
-        let mirrored_pipelines = both("mirrored surfaces", wgpu::FrontFace::Cw);
+        let [scene_pipelines, mirrored_pipelines] =
+            surface_pipelines(device, &scene_layout, &scene_shader);
         let [ink_pipeline, window_ink_pipeline] =
             [output, COLOR].map(|format| ink_pipeline(device, None, format));
 
@@ -442,6 +391,8 @@ impl Renderer {
             ink_pipeline,
             output,
             finish: None,
+            surface: None,
+            scene_layout,
             window_ink_pipeline,
             targets: None,
             window_targets: Vec::new(),
@@ -514,6 +465,12 @@ impl Renderer {
             // These are tied to the pipelines they were made for.
             self.targets = None;
             self.window_targets.clear();
+        }
+        if settings.surface != self.surface {
+            self.surface = settings.surface;
+            let shader = surface_shader(&gpu.device, self.surface);
+            [self.scene_pipelines, self.mirrored_pipelines] =
+                surface_pipelines(&gpu.device, &self.scene_layout, &shader);
         }
         let supersample = settings.supersample.max(1);
         let aspect = size.0 as f32 / size.1 as f32;
@@ -919,18 +876,113 @@ fn still(gpu: &Gpu, points: usize) -> wgpu::Buffer {
     })
 }
 
+const VERTEX_BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 3] = [
+    Some(wgpu::VertexBufferLayout {
+        array_stride: size_of::<Vertex>() as u64,
+        step_mode: wgpu::VertexStepMode::Vertex,
+        attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 8 => Unorm8x4],
+    }),
+    Some(wgpu::VertexBufferLayout {
+        array_stride: size_of::<RawInstance>() as u64,
+        step_mode: wgpu::VertexStepMode::Instance,
+        attributes: &wgpu::vertex_attr_array![
+            2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4,
+            6 => Float32x3, 7 => Uint32, 9 => Float32, 10 => Uint32
+        ],
+    }),
+    Some(wgpu::VertexBufferLayout {
+        array_stride: size_of::<Motion>() as u64,
+        step_mode: wgpu::VertexStepMode::Vertex,
+        attributes: &wgpu::vertex_attr_array![
+            11 => Float32x4, 12 => Float32x4, 13 => Float32x4, 14 => Float32x4
+        ],
+    }),
+];
+
+/// The shader for surfaces, which can look as the game says.
+fn surface_shader(device: &wgpu::Device, surface: Option<&str>) -> wgpu::ShaderModule {
+    let source = with_own(
+        include_str!("scene.wgsl"),
+        ["// SURFACE", "// END OF SURFACE"],
+        surface,
+    );
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("surfaces"),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    })
+}
+
+/// Puts a game's own code in place of what is between two marks.
+fn with_own(source: &str, [from, to]: [&str; 2], own: Option<&str>) -> String {
+    let mut source = source.to_owned();
+    if let Some(own) = own {
+        let start = source.find(from).expect("the shader marks it");
+        let end = source.find(to).expect("the shader marks it");
+        source.replace_range(start..end, own);
+    }
+    source
+}
+
+/// For meshes seen from outside only and from both sides, then the same for views
+/// that are mirror images.
+fn surface_pipelines(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+) -> [[wgpu::RenderPipeline; 2]; 2] {
+    let surfaces = |label, front_face, cull_mode| {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(layout),
+            vertex: wgpu::VertexState {
+                module: shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &VERTEX_BUFFERS,
+            },
+            primitive: wgpu::PrimitiveState {
+                cull_mode,
+                front_face,
+                ..Default::default()
+            },
+            // Depth is reversed, with no far limit, for even precision outdoors.
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(COLOR.into()), Some(NORMAL.into()), Some(ID.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        })
+    };
+    let both =
+        |label, front| [Some(wgpu::Face::Back), None].map(|cull| surfaces(label, front, cull));
+    [
+        both("surfaces", wgpu::FrontFace::Ccw),
+        both("mirrored surfaces", wgpu::FrontFace::Cw),
+    ]
+}
+
 /// The pass that makes the final picture, with a finish in place of ink if given.
 fn ink_pipeline(
     device: &wgpu::Device,
     finish: Option<&str>,
     output: Format,
 ) -> wgpu::RenderPipeline {
-    let mut source = include_str!("ink.wgsl").to_owned();
-    if let Some(finish) = finish {
-        let start = source.find("// FINISH").expect("ink.wgsl marks it");
-        let end = source.find("// END OF FINISH").expect("ink.wgsl marks it");
-        source.replace_range(start..end, finish);
-    }
+    let source = with_own(
+        include_str!("ink.wgsl"),
+        ["// FINISH", "// END OF FINISH"],
+        finish,
+    );
     let ink_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("ink"),
         source: wgpu::ShaderSource::Wgsl(source.into()),
