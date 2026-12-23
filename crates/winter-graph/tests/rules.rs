@@ -70,6 +70,32 @@ fn records_why_things_exist() {
     assert_eq!(graph.node_value(made, v), &Value::Int(51));
 }
 
+/// What a record says was matched is all that was, and nothing that was only
+/// looked at.
+#[test]
+fn records_nested_matches_and_no_leftovers() {
+    let program = program("meaning.grg");
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    engine.record(true);
+    let mut matched = |graph: &mut _, rule: &str| {
+        engine.take_history();
+        engine.apply_all(graph, rule, &[]).unwrap();
+        let history = engine.take_history();
+        let counts = history.iter().map(|firing| firing.matched.len());
+        counts.collect::<Vec<_>>()
+    };
+    let mut again = program.new_graph();
+    matched(&mut graph, "Chainlet");
+    // Three things are not at the start of a chain. One that is was tried as well.
+    assert_eq!(matched(&mut graph, "CountNot"), [1; 3]);
+    // The parts of a chain of three, found by a pattern that uses itself.
+    assert_eq!(matched(&mut graph, "Total"), [7]);
+    matched(&mut again, "Star");
+    // The middle, three balls and one box, and a rope to each.
+    assert_eq!(matched(&mut again, "Gather"), [9]);
+}
+
 #[test]
 fn mistakes_are_reported_and_not_fatal() {
     let program = program("meaning.grg");

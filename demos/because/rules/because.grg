@@ -1,0 +1,411 @@
+#using "because.gm"
+
+// One beat of time. What happens in a beat can only lead to things in later ones.
+//
+// No rule says what it is that causes what. Each only says what it takes for one thing
+// to happen, and matches the events it needs. The engine remembers which those
+// were, and that is where the threads come from.
+
+var ::now:int;
+
+rule Beat {
+    modify {
+        ---
+        exec({ ::now = ::now + 1; }
+            ;> Ring* ;> Wake* ;> Leap* ;> Topple* ;> Soak* ;> Short* ;> Ember*
+            ;> Burn* ;> Stumble* ;> Trip* ;> Shock* ;> Tread* ;> Answer*
+            ;> Blow* ;> Open* ;> Chase* ;> Swerve* ;> Strike* ;> Stop* ;> Startle* ;> Slip*
+            ;> Drop* ;> Swing* ;> Knock* ;> Crush* ;> Dodge* ;> WalkOn* ;> HitDog* ;> RunOver*
+            ;> Mount* ;> FallIn*
+            ;> Serve* ;> Pop* ;> Hold* ;> Draw* ;> Fire* ;> Flee* ;> Part* ;> Ricochet*
+            ;> Ride* ;> Plunge* ;> Flatten* ;> Stab* ;> Arrive*
+            ;> Meddle* ;> Print* ;> Ask* ;> Save* ;> Leave* ;> Die* ;> Come* ;> Wait*
+            ;> Shoot* ;> ShootUp* ;> Remain*);
+    }
+}
+
+// ---- Page one: a room
+
+rule Ring {
+    p:Phone;
+    if { ::now == 1 && p.never != "Rang"; }
+    negative { :Rang -:Of-> p; }
+    modify { e:Rang -:Of-> p; --- eval { e.at = ::now; } }
+}
+rule Wake {
+    n:Noise -:Of-> :Thing -:Heard-> l:Living;
+    if { n.at < ::now && (typeof(l) <= Sleeper || typeof(l) <= Cat) && l.never != "Woke"; }
+    negative { :Woke -:Of-> l; }
+    negative { :Harm -:Of-> l; }
+    modify { e:Woke -:Of-> l; --- eval { e.at = ::now; } }
+}
+rule Leap {
+    w:Woke -:Of-> c:Cat -:Covets-> :Thing;
+    if { w.at < ::now && c.never != "Leapt"; }
+    negative { :Leapt -:Of-> c; }
+    modify { e:Leapt -:Of-> c; --- eval { e.at = ::now; } }
+}
+// There is only room for one up there.
+rule Topple {
+    l:Leapt -:Of-> c:Cat -:Covets-> s:Thing <-:On- v:Vase;
+    if { l.at < ::now && v.never != "Fell"; }
+    negative { :Fell -:Of-> v; }
+    modify { e:Fell -:Of-> v; --- eval { e.at = ::now; } }
+}
+rule Soak {
+    s:Spill -:Of-> :Thing -:Over-> w:Thing;
+    if { s.at < ::now && w.never != "Soaked"; }
+    negative { :Soaked -:Of-> w; }
+    modify { e:Soaked -:Of-> w; --- eval { e.at = ::now; } }
+}
+rule Short {
+    s:Soaked -:Of-> :Wire -:Feeds-> l:Lamp;
+    if { s.at < ::now && l.never != "Out"; }
+    negative { :Out -:Of-> l; }
+    modify { e:Out -:Of-> l; --- eval { e.at = ::now; } }
+}
+// Someone asleep does not mind their cigarette.
+rule Ember {
+    p:Sleeper -:In-> c:Chair;
+    if { ::now >= 5 && c.never != "Ash"; }
+    negative { :Ash -:Of-> c; }
+    negative { :Woke -:Of-> p; }
+    modify { e:Ash -:Of-> c; --- eval { e.at = ::now; } }
+}
+rule Burn {
+    a:Ash -:Of-> c:Chair <-:In- p:Sleeper;
+    if { a.at < ::now; }
+    negative { :Burned -:Of-> p; }
+    modify { e:Burned -:Of-> p; --- eval { e.at = ::now; } }
+}
+// Whoever is up walks to the phone, and it takes them five beats to the stairs.
+rule Stumble {
+    w:Woke -:Of-> p:Sleeper <-:Lights- :Lamp <-:Of- o:Out;
+    if { o.at < ::now && ::now >= w.at + 5; }
+    negative { :Stumbled -:Of-> p; }
+    negative { :Harm -:Of-> p; }
+    modify { e:Stumbled -:Of-> p; --- eval { e.at = ::now; } }
+}
+rule Trip {
+    w:Woke -:Of-> p:Sleeper -:Crosses-> c:Cat;
+    if { ::now >= w.at + 5; }
+    negative { :Tripped -:Of-> p; }
+    negative { :Leapt -:Of-> c; }
+    negative { :Harm -:Of-> p; }
+    modify { e:Tripped -:Of-> p; --- eval { e.at = ::now; } }
+}
+rule Shock {
+    w:Woke -:Of-> p:Sleeper -:Crosses-> i:Wire <-:Of- s:Soaked;
+    if { ::now >= w.at + 6 && s.at < ::now; }
+    negative { :Shocked -:Of-> p; }
+    negative { i -:Feeds-> :Lamp <-:Of- :Out; }
+    negative { :Harm -:Of-> p; }
+    modify { e:Shocked -:Of-> p; --- eval { e.at = ::now; } }
+}
+rule Tread {
+    w:Woke -:Of-> p:Sleeper -:Crosses-> v:Vase <-:Of- f:Fell;
+    if { ::now >= w.at + 7 && f.at < ::now; }
+    negative { :Trod -:Of-> p; }
+    negative { :Harm -:Of-> p; }
+    modify { e:Trod -:Of-> p; --- eval { e.at = ::now; } }
+}
+rule Answer {
+    w:Woke -:Of-> p:Sleeper;
+    if { ::now >= w.at + 8; }
+    negative { :Answered -:Of-> p; }
+    negative { :Harm -:Of-> p; }
+    modify { e:Answered -:Of-> p; --- eval { e.at = ::now; } }
+}
+
+// ---- Page two: a street
+
+rule Blow {
+    h:Hat;
+    if { ::now == 1 && h.never != "Blew"; }
+    negative { :Blew -:Of-> h; }
+    modify { e:Blew -:Of-> h; --- eval { e.at = ::now; } }
+}
+rule Open {
+    u:Umbrella;
+    if { ::now == 1 && u.never != "Opened"; }
+    negative { :Opened -:Of-> u; }
+    modify { e:Opened -:Of-> u; --- eval { e.at = ::now; } }
+}
+rule Chase {
+    b:Blew -:Of-> :Hat <-:Covets- d:Dog;
+    if { b.at < ::now && d.never != "Ran"; }
+    negative { :Ran -:Of-> d; }
+    modify { e:Ran -:Of-> d; --- eval { e.at = ::now; } }
+}
+rule Swerve {
+    r:Ran -:Of-> :Dog <-:Crosses- t:Taxi;
+    if { r.at < ::now && t.never != "Swerved"; }
+    negative { :Swerved -:Of-> t; }
+    modify { e:Swerved -:Of-> t; --- eval { e.at = ::now; } }
+}
+rule HitDog {
+    r:Ran -:Of-> d:Dog <-:Crosses- t:Taxi;
+    if { ::now >= r.at + 2; }
+    negative { :Hit -:Of-> d; }
+    negative { :Swerved -:Of-> t; }
+    modify { e:Hit -:Of-> d; --- eval { e.at = ::now; } }
+}
+rule Strike {
+    s:Swerved -:Of-> :Taxi -:Beside-> h:Hydrant;
+    if { s.at < ::now && h.never != "Struck"; }
+    negative { :Struck -:Of-> h; }
+    modify { e:Struck -:Of-> h; --- eval { e.at = ::now; } }
+}
+rule Stop {
+    n:Noise -:Of-> :Thing -:Heard-> w:Walker;
+    if { n.at < ::now && w.never != "Stopped"; }
+    negative { :Stopped -:Of-> w; }
+    negative { :Walked -:Of-> w; }
+    negative { :Harm -:Of-> w; }
+    modify { e:Stopped -:Of-> w; --- eval { e.at = ::now; } }
+}
+rule Startle {
+    n:Noise -:Of-> :Thing -:Heard-> m:Mover -:Holds-> r:Rope;
+    if { n.at < ::now && r.never != "LetGo"; }
+    negative { :LetGo -:Of-> r; }
+    modify { e:LetGo -:Of-> r; --- eval { e.at = ::now; } }
+}
+rule Slip {
+    s:Soaked -:Of-> r:Rope;
+    if { ::now >= s.at + 2; }
+    negative { :Slipped -:Of-> r; }
+    negative { :LetGo -:Of-> r; }
+    modify { e:Slipped -:Of-> r; --- eval { e.at = ::now; } }
+}
+rule Drop {
+    l:Loose -:Of-> r:Rope -:Bears-> h:Heavy;
+    if { l.at < ::now && h.never != "Dropped"; }
+    negative { :Dropped -:Of-> h; }
+    modify { e:Dropped -:Of-> h; --- eval { e.at = ::now; } }
+}
+// Loose, and yet it does not fall: then it swings.
+rule Swing {
+    l:Loose -:Of-> :Rope -:Bears-> h:Heavy;
+    if { ::now >= l.at + 2; }
+    negative { :Swung -:Of-> h; }
+    negative { :Dropped -:Of-> h; }
+    modify { e:Swung -:Of-> h; --- eval { e.at = ::now; } }
+}
+rule Knock {
+    s:Swung -:Of-> :Heavy -:Beside-> h:Heavy;
+    if { s.at < ::now; }
+    negative { :Dropped -:Of-> h; }
+    modify { e:Dropped -:Of-> h; --- eval { e.at = ::now; } }
+}
+// An umbrella keeps off the rain, and the sight of what is above it.
+rule Crush {
+    d:Dropped -:Of-> h:Heavy -:Over-> w:Walker <-:Of- s:Stopped; w -:Holds-> :Umbrella <-:Of- o:Opened;
+    if { d.at < ::now && s.at < ::now; }
+    negative { :Crushed -:Of-> w; }
+    negative { :Harm -:Of-> w; }
+    modify { e:Crushed -:Of-> w; --- eval { e.at = ::now; } }
+}
+rule Dodge {
+    d:Dropped -:Of-> h:Heavy -:Over-> w:Walker <-:Of- s:Stopped; w -:Holds-> u:Umbrella;
+    if { d.at < ::now && s.at < ::now; }
+    negative { :Dodged -:Of-> w; }
+    negative { :Opened -:Of-> u; }
+    negative { :Harm -:Of-> w; }
+    modify { e:Dodged -:Of-> w; --- eval { e.at = ::now; } }
+}
+rule WalkOn {
+    w:Walker;
+    if { ::now == 6; }
+    negative { :Walked -:Of-> w; }
+    negative { :Stopped -:Of-> w; }
+    negative { :Harm -:Of-> w; }
+    modify { e:Walked -:Of-> w; --- eval { e.at = ::now; } }
+}
+rule RunOver {
+    k:Walked -:Of-> w:Walker <-:Crosses- t:Taxi; w -:Holds-> :Umbrella <-:Of- o:Opened;
+    if { k.at < ::now; }
+    negative { :RunDown -:Of-> w; }
+    negative { :Swerved -:Of-> t; }
+    negative { :Harm -:Of-> w; }
+    modify { e:RunDown -:Of-> w; --- eval { e.at = ::now; } }
+}
+rule Mount {
+    s:Swerved -:Of-> t:Taxi -:Crosses-> w:Walker; t -:Beside-> h:Hydrant; w -:Holds-> :Umbrella <-:Of- o:Opened;
+    if { ::now >= s.at + 2; }
+    negative { :Mounted -:Of-> w; }
+    negative { :Struck -:Of-> h; }
+    negative { :Harm -:Of-> w; }
+    modify { e:Mounted -:Of-> w; --- eval { e.at = ::now; } }
+}
+rule FallIn {
+    k:Walked -:Of-> w:Walker -:Crosses-> :Hole; w -:Holds-> :Umbrella <-:Of- o:Opened;
+    if { ::now >= k.at + 2; }
+    negative { :FellIn -:Of-> w; }
+    negative { :Harm -:Of-> w; }
+    modify { e:FellIn -:Of-> w; --- eval { e.at = ::now; } }
+}
+
+// ---- Page three: a hotel
+
+rule Serve {
+    b:Bottle;
+    if { ::now == 1 && b.never != "Served"; }
+    negative { :Served -:Of-> b; }
+    modify { e:Served -:Of-> b; --- eval { e.at = ::now; } }
+}
+rule Hold {
+    l:Lift;
+    if { ::now == 2 && l.never != "Held"; }
+    negative { :Held -:Of-> l; }
+    modify { e:Held -:Of-> l; --- eval { e.at = ::now; } }
+}
+rule Pop {
+    s:Served -:Of-> b:Bottle;
+    if { ::now >= s.at + 2 && b.never != "Popped"; }
+    negative { :Popped -:Of-> b; }
+    modify { e:Popped -:Of-> b; --- eval { e.at = ::now; } }
+}
+rule Draw {
+    n:Noise -:Of-> :Thing -:Heard-> g:Guard;
+    if { n.at < ::now && g.never != "Drew"; }
+    negative { :Drew -:Of-> g; }
+    modify { e:Drew -:Of-> g; --- eval { e.at = ::now; } }
+}
+rule Fire {
+    d:Drew -:Of-> g:Guard;
+    if { d.at < ::now && g.never != "Fired"; }
+    negative { :Fired -:Of-> g; }
+    modify { e:Fired -:Of-> g; --- eval { e.at = ::now; } }
+}
+rule Flee {
+    f:Fired -:Of-> :Guard -:Heard-> k:Killer;
+    if { f.at < ::now && k.never != "Fled"; }
+    negative { :Fled -:Of-> k; }
+    modify { e:Fled -:Of-> k; --- eval { e.at = ::now; } }
+}
+rule Part {
+    f:Fired -:Of-> :Guard -:Beside-> r:Rope;
+    if { f.at < ::now && r.never != "Parted"; }
+    negative { :Parted -:Of-> r; }
+    modify { e:Parted -:Of-> r; --- eval { e.at = ::now; } }
+}
+// A bullet has to go somewhere.
+rule Ricochet {
+    f:Fired -:Of-> :Guard -:Beside-> r:Rope -:Beside-> h:Heavy;
+    if { ::now >= f.at + 2; }
+    negative { :Dropped -:Of-> h; }
+    negative { :Parted -:Of-> r; }
+    modify { e:Dropped -:Of-> h; --- eval { e.at = ::now; } }
+}
+rule Flatten {
+    d:Dropped -:Of-> :Heavy -:Over-> p:Player;
+    if { d.at < ::now; }
+    negative { :Crushed -:Of-> p; }
+    modify { e:Crushed -:Of-> p; --- eval { e.at = ::now; } }
+}
+rule Ride {
+    l:Lift;
+    if { ::now == 3; }
+    negative { :Rode -:Of-> l; }
+    negative { :Held -:Of-> l; }
+    modify { e:Rode -:Of-> l; --- eval { e.at = ::now; } }
+}
+rule Plunge {
+    p:Parted -:Of-> :Rope -:Bears-> l:Lift <-:Of- h:Held; l <-:In- g:Guest;
+    if { p.at < ::now; }
+    negative { :Plunged -:Of-> g; }
+    negative { :Harm -:Of-> g; }
+    modify { e:Plunged -:Of-> g; --- eval { e.at = ::now; } }
+}
+// He waits for a quiet moment.
+rule Stab {
+    k:Killer -:Covets-> g:Guest;
+    if { ::now >= 8; }
+    negative { :Stabbed -:Of-> g; }
+    negative { :Fled -:Of-> k; }
+    negative { :Harm -:Of-> g; }
+    modify { e:Stabbed -:Of-> g; --- eval { e.at = ::now; } }
+}
+rule Arrive {
+    r:Rode -:Of-> :Lift <-:In- g:Guest;
+    if { ::now >= 9; }
+    negative { :Arrived -:Of-> g; }
+    negative { :Harm -:Of-> g; }
+    modify { e:Arrived -:Of-> g; --- eval { e.at = ::now; } }
+}
+
+// ---- The last page: yours
+
+rule Meddle {
+    p:Page;
+    if { ::now == 1 && p.never != "Meddled"; }
+    negative { :Meddled -:Of-> p; }
+    modify { e:Meddled -:Of-> p; --- eval { e.at = ::now; } }
+}
+rule Ask {
+    d:Detective;
+    if { ::now == 1 && d.never != "Asked"; }
+    negative { :Asked -:Of-> d; }
+    modify { e:Asked -:Of-> d; --- eval { e.at = ::now; } }
+}
+rule Print {
+    d:Detective;
+    if { ::now == 1 && d.never != "Printed"; }
+    negative { :Printed -:Of-> d; }
+    modify { e:Printed -:Of-> d; --- eval { e.at = ::now; } }
+}
+rule Save {
+    m:Asked -:Of-> :Detective; p:Page;
+    if { m.at < ::now && p.pulled && p.never != "Saved"; }
+    negative { :Saved -:Of-> p; }
+    modify { e:Saved -:Of-> p; --- eval { e.at = ::now; } }
+}
+rule Leave {
+    s:Saved -:Of-> p:Page; c:Printed -:Of-> :Detective;
+    if { s.at < ::now && p.card && !p.dead && p.never != "Left"; }
+    negative { :Left -:Of-> p; }
+    modify { e:Left -:Of-> p; --- eval { e.at = ::now; } }
+}
+rule Die {
+    p:Page;
+    if { ::now == 4 && p.dead; }
+    negative { :Died -:Of-> p; }
+    modify { e:Died -:Of-> p; --- eval { e.at = ::now; } }
+}
+// Any one card is enough for him, but he has kept them all.
+rule Come {
+    s:Stranger;
+    if { ::now >= 4 && s.never != "Came"; }
+    multiple { l:Left -:Of-> :Page; if { l.at < ::now; } }
+    negative { :Came -:Of-> s; }
+    modify { e:Came -:Of-> s; --- eval { e.at = ::now; } }
+}
+rule Wait {
+    s:Stranger;
+    if { ::now >= 6; }
+    multiple { :Left -:Of-> :Page; }
+    negative { :Came -:Of-> s; }
+    negative { :Waited -:Of-> s; }
+    modify { e:Waited -:Of-> s; --- eval { e.at = ::now; } }
+}
+rule Shoot {
+    c:Came -:Of-> :Stranger; d:Detective;
+    if { c.at < ::now; }
+    negative { :Shot -:Of-> d; }
+    negative { :Harm -:Of-> d; }
+    modify { e:Shot -:Of-> d; --- eval { e.at = ::now; } }
+}
+rule ShootUp {
+    c:Waited -:Of-> :Stranger; d:Detective;
+    if { c.at < ::now; }
+    negative { :Shot -:Of-> d; }
+    negative { :Harm -:Of-> d; }
+    modify { e:Shot -:Of-> d; --- eval { e.at = ::now; } }
+}
+rule Remain {
+    d:Detective;
+    if { ::now == 10; }
+    negative { :Unknown -:Of-> d; }
+    negative { :Harm; }
+    modify { e:Unknown -:Of-> d; --- eval { e.at = ::now; } }
+}
