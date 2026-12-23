@@ -24,6 +24,9 @@ pub type Error = Box<dyn std::error::Error>;
 /// One step of game time, always the same length.
 pub struct Tick<'a> {
     pub input: &'a Input,
+    /// What each device does by itself: the keyboard and mouse, then every gamepad there has
+    /// been, in the order they came.
+    pub each: &'a [Input],
     pub seconds: f32,
     /// Ticks since the game began.
     pub number: u64,
@@ -76,13 +79,15 @@ pub fn run_script(
     config: &Config,
 ) -> Result<(), Error> {
     let mut input = Input::new(&game.bindings());
+    let mut each = vec![input.clone(); script.devices()];
     let seconds = FixedStep::new(config.ticks_per_second).seconds();
     // Only open the GPU if a picture is wanted.
     let mut drawing: Option<(Gpu, Renderer)> = None;
     for number in 0..script.end() {
-        let shots = script.play(number, &mut input);
+        let shots = script.play(number, &mut input, &mut each);
         game.tick(&Tick {
             input: &input,
+            each: &each,
             seconds,
             number,
         });
@@ -110,6 +115,7 @@ pub fn run_window(game: impl Game, config: Config) -> Result<(), Error> {
     let bindings = game.bindings();
     let mut app = App {
         input: Input::new(&bindings),
+        each: Vec::new(),
         clock: FixedStep::new(config.ticks_per_second),
         pacer: Pacer::default(),
         frames_left: config.frames,
@@ -144,6 +150,7 @@ struct App<G> {
     config: Config,
     bindings: Bindings,
     input: Input,
+    each: Vec<Input>,
     devices: Devices,
     clock: FixedStep,
     pacer: Pacer,
@@ -253,9 +260,11 @@ impl<G: Game> App<G> {
         open.last_frame = now;
         for _ in 0..due {
             let seconds = self.clock.seconds();
-            self.devices.read(&self.bindings, &mut self.input, seconds);
+            self.devices
+                .read(&self.bindings, &mut self.input, &mut self.each, seconds);
             self.game.tick(&Tick {
                 input: &self.input,
+                each: &self.each,
                 seconds,
                 number: self.ticks,
             });

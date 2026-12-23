@@ -2,11 +2,11 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use gilrs::{Axis, Gilrs};
+use gilrs::{Axis, GamepadId, Gilrs};
 use glam::Vec2;
 use winit::{event::MouseButton, keyboard::KeyCode};
 
-use crate::sony::Sony;
+use crate::sony::{SONY, Sony};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Button {
@@ -170,14 +170,27 @@ fn find<T: Copy>(map: &BTreeMap<&'static str, T>, name: &str) -> T {
         .unwrap_or_else(|| panic!("nothing is bound to '{name}'"))
 }
 
+/// The number of the keyboard and mouse. Gamepads come after it, in the order they were first
+/// seen, and one that is plugged in again keeps its number.
+const DESK: usize = 0;
+
+/// What a gamepad is known by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pad {
+    Plain(GamepadId),
+    Sony(usize),
+}
+
 /// The state of the actual devices.
 pub(crate) struct Devices {
-    down: HashSet<Button>,
+    /// By the number of the device.
+    down: HashSet<(usize, Button)>,
     /// Pressed since the last tick, whether or not still down.
-    tapped: HashSet<Button>,
+    tapped: HashSet<(usize, Button)>,
     mouse: Vec2,
     pads: Option<Gilrs>,
     sony: Option<Sony>,
+    known: Vec<Pad>,
 }
 
 impl Devices {
@@ -195,17 +208,31 @@ impl Devices {
             mouse: Vec2::ZERO,
             pads,
             sony: Some(Sony::new()),
+            known: Vec::new(),
         }
     }
 
+    /// A key or a button of the mouse.
     pub fn button(&mut self, button: Button, down: bool) {
+        self.change(DESK, button, down);
+    }
+
+    fn change(&mut self, device: usize, button: Button, down: bool) {
         if down {
-            if self.down.insert(button) {
-                self.tapped.insert(button);
+            if self.down.insert((device, button)) {
+                self.tapped.insert((device, button));
             }
         } else {
-            self.down.remove(&button);
+            self.down.remove(&(device, button));
         }
+    }
+
+    fn number(&mut self, pad: Pad) -> usize {
+        let found = self.known.iter().position(|p| *p == pad);
+        found.unwrap_or_else(|| {
+            self.known.push(pad);
+            self.known.len() - 1
+        }) + 1
     }
 
     pub fn move_mouse(&mut self, pixels: Vec2) {
@@ -223,39 +250,80 @@ impl Devices {
             .iter()
             .flat_map(|s| s.changes.try_iter())
             .collect();
-        for (button, down) in sony {
-            self.button(Button::Pad(button), down);
+        for (pad, button, down) in sony {
+            let device = self.number(Pad::Sony(pad));
+            self.change(device, Button::Pad(button), down);
         }
         let Some(pads) = &mut self.pads else { return };
         let mut changes = Vec::new();
         while let Some(event) = pads.next_event() {
             match event.event {
-                gilrs::EventType::ButtonPressed(b, _) => changes.push((b, true)),
-                gilrs::EventType::ButtonReleased(b, _) => changes.push((b, false)),
+                gilrs::EventType::ButtonPressed(b, _) => changes.push((event.id, Some((b, true)))),
+                gilrs::EventType::ButtonReleased(b, _) => {
+                    changes.push((event.id, Some((b, false))));
+                }
                 gilrs::EventType::Connected => {
                     println!("gamepad connected: {}", pads.gamepad(event.id).name());
                 }
-                gilrs::EventType::Disconnected => {
-                    self.down.retain(|b| !matches!(b, Button::Pad(_)));
-                }
+                gilrs::EventType::Disconnected => changes.push((event.id, None)),
                 _ => {}
             }
         }
-        for (button, down) in changes {
-            self.button(Button::Pad(button), down);
+        // Windows may offer a Sony controller here, too.
+        let twice = |id| pads.gamepad(id).vendor_id() == Some(SONY);
+        let connected = pads.gamepads().map(|(id, _)| id);
+        let connected: Vec<_> = connected.filter(|id| !twice(*id)).collect();
+        changes.retain(|(id, _)| !twice(*id));
+        for id in connected {
+            self.number(Pad::Plain(id));
+        }
+        for (id, change) in changes {
+            let device = self.number(Pad::Plain(id));
+            match change {
+                Some((button, down)) => self.change(device, Button::Pad(button), down),
+                None => self.down.retain(|(d, _)| *d != device),
+            }
         }
     }
 
-    /// Fills in `input` for the next tick, using up taps and mouse movement.
-    pub fn read(&mut self, bindings: &Bindings, input: &mut Input, seconds: f32) {
+    /// Fills in `input` for the next tick, and what each device does by itself, using up taps
+    /// and mouse movement.
+    pub fn read(
+        &mut self,
+        bindings: &Bindings,
+        input: &mut Input,
+        each: &mut Vec<Input>,
+        seconds: f32,
+    ) {
+        each.resize_with(self.known.len() + 1, || Input::new(bindings));
+        self.fill(None, bindings, input, seconds);
+        for (device, input) in each.iter_mut().enumerate() {
+            self.fill(Some(device), bindings, input, seconds);
+        }
+        self.tapped.clear();
+        self.mouse = Vec2::ZERO;
+    }
+
+    /// What one device does, or all of them together.
+    fn fill(&self, only: Option<usize>, bindings: &Bindings, input: &mut Input, seconds: f32) {
         input.next_tick();
+        let devices = only.map_or(0..self.known.len() + 1, |d| d..d + 1);
+        let any = |set: &HashSet<_>, b: &Button| devices.clone().any(|d| set.contains(&(d, *b)));
         for (name, buttons) in &bindings.actions {
-            let held = buttons.iter().any(|b| self.down.contains(b));
-            let tapped = buttons.iter().any(|b| self.tapped.contains(b));
+            let held = buttons.iter().any(|b| any(&self.down, b));
+            let tapped = buttons.iter().any(|b| any(&self.tapped, b));
             input.set_held(name, held, tapped);
         }
-        let left = self.stick(Axis::LeftStickX, Axis::LeftStickY);
-        let right = self.stick(Axis::RightStickX, Axis::RightStickY);
+        let [left, right] = [
+            [Axis::LeftStickX, Axis::LeftStickY],
+            [Axis::RightStickX, Axis::RightStickY],
+        ]
+        .map(|axes| self.stick(only, axes));
+        let mouse = if devices.contains(&DESK) {
+            self.mouse
+        } else {
+            Vec2::ZERO
+        };
         for (name, sources) in &bindings.axes {
             let value = sources.iter().map(|source| match *source {
                 AxisSource::Keys {
@@ -264,7 +332,7 @@ impl Devices {
                     left,
                     right,
                 } => {
-                    let key = |k| f32::from(self.down.contains(&Button::Key(k)));
+                    let key = |k| f32::from(any(&self.down, &Button::Key(k)));
                     Vec2::new(key(right) - key(left), key(up) - key(down))
                 }
                 AxisSource::LeftStick => left,
@@ -275,26 +343,33 @@ impl Devices {
         for (name, sources) in &bindings.motions {
             let value = sources.iter().map(|source| match *source {
                 // Screens measure downwards.
-                MotionSource::Mouse(scale) => self.mouse * Vec2::new(scale, -scale),
+                MotionSource::Mouse(scale) => mouse * Vec2::new(scale, -scale),
                 MotionSource::LeftStick(speed) => left * speed * seconds,
                 MotionSource::RightStick(speed) => right * speed * seconds,
             });
             input.add_motion(name, value.sum());
         }
-        self.tapped.clear();
-        self.mouse = Vec2::ZERO;
     }
 
-    /// The most tilted stick of any gamepad, ignoring small wobbles at rest.
-    fn stick(&self, x: Axis, y: Axis) -> Vec2 {
+    /// The most tilted stick of one gamepad or of all, ignoring small wobbles at rest.
+    fn stick(&self, only: Option<usize>, [x, y]: [Axis; 2]) -> Vec2 {
         const DEAD_ZONE: f32 = 0.15;
-        let pads = self.pads.iter().flat_map(|pads| pads.gamepads());
-        let tilt = pads
-            .map(|(_, pad)| Vec2::new(pad.value(x), pad.value(y)))
-            .chain(self.sony.iter().map(|s| {
-                let sticks = s.sticks.lock().expect("never panics while held");
-                sticks[usize::from(x == Axis::RightStickX)]
-            }))
+        let chosen = self
+            .known
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| only.is_none_or(|device| device == i + 1));
+        let tilt = chosen
+            .map(|(_, pad)| match pad {
+                Pad::Plain(id) => {
+                    let pad = self.pads.as_ref().and_then(|p| p.connected_gamepad(*id));
+                    pad.map_or(Vec2::ZERO, |p| Vec2::new(p.value(x), p.value(y)))
+                }
+                Pad::Sony(number) => {
+                    let sony = self.sony.as_ref().expect("it was seen there");
+                    sony.tilt(*number)[usize::from(x == Axis::RightStickX)]
+                }
+            })
             .max_by(|a, b| a.length_squared().total_cmp(&b.length_squared()))
             .unwrap_or_default();
         let amount = ((tilt.length() - DEAD_ZONE) / (1.0 - DEAD_ZONE)).clamp(0.0, 1.0);
@@ -328,6 +403,7 @@ mod tests {
             mouse: Vec2::ZERO,
             pads: None,
             sony: None,
+            known: Vec::new(),
         };
         (bindings, input, devices)
     }
@@ -335,11 +411,12 @@ mod tests {
     #[test]
     fn a_tap_between_ticks_is_not_lost() {
         let (bindings, mut input, mut devices) = setup();
+        let mut each = Vec::new();
         devices.button(JUMP, true);
         devices.button(JUMP, false);
-        devices.read(&bindings, &mut input, 0.01);
+        devices.read(&bindings, &mut input, &mut each, 0.01);
         assert!(input.pressed("jump") && input.released("jump") && !input.held("jump"));
-        devices.read(&bindings, &mut input, 0.01);
+        devices.read(&bindings, &mut input, &mut each, 0.01);
         assert!(!input.pressed("jump") && !input.released("jump"));
     }
 
@@ -351,36 +428,58 @@ mod tests {
         let bindings = bindings.action("jump", &[JUMP, south]);
         assert_eq!(bindings.beyond_gamepads(), ["move", "look"]);
         let mut input = Input::new(&bindings);
+        let mut each = Vec::new();
         devices.button(south, true);
-        devices.read(&bindings, &mut input, 0.01);
+        devices.read(&bindings, &mut input, &mut each, 0.01);
         assert!(input.pressed("jump") && input.held("jump"));
+    }
+
+    #[test]
+    fn devices_can_be_told_apart() {
+        let (bindings, mut input, mut devices) = setup();
+        let mut each = Vec::new();
+        let bindings = bindings.action("jump", &[JUMP, Button::Pad(gilrs::Button::South)]);
+        let [first, second] = [7, 3].map(|n| devices.number(Pad::Sony(n)));
+        assert_eq!([first, second], [1, 2]);
+        assert_eq!(devices.number(Pad::Sony(7)), first);
+        devices.change(second, Button::Pad(gilrs::Button::South), true);
+        devices.move_mouse(Vec2::X);
+        devices.sony = Some(Sony::none());
+        devices.read(&bindings, &mut input, &mut each, 0.01);
+        assert!(input.pressed("jump"));
+        let jumps: Vec<_> = each.iter().map(|i| i.pressed("jump")).collect();
+        assert_eq!(jumps, [false, false, true]);
+        let looks: Vec<_> = each.iter().map(|i| i.motion("look").x > 0.0).collect();
+        assert_eq!(looks, [true, false, false]);
     }
 
     #[test]
     fn holding_presses_once() {
         let (bindings, mut input, mut devices) = setup();
+        let mut each = Vec::new();
         devices.button(JUMP, true);
-        devices.read(&bindings, &mut input, 0.01);
+        devices.read(&bindings, &mut input, &mut each, 0.01);
         assert!(input.pressed("jump") && input.held("jump"));
         // Key repeat sends the press again.
         devices.button(JUMP, true);
-        devices.read(&bindings, &mut input, 0.01);
+        devices.read(&bindings, &mut input, &mut each, 0.01);
         assert!(!input.pressed("jump") && input.held("jump"));
         devices.button(JUMP, false);
-        devices.read(&bindings, &mut input, 0.01);
+        devices.read(&bindings, &mut input, &mut each, 0.01);
         assert!(input.released("jump") && !input.held("jump"));
     }
 
     #[test]
     fn diagonals_are_no_faster_and_mouse_movement_is_used_once() {
         let (bindings, mut input, mut devices) = setup();
+        let mut each = Vec::new();
         devices.button(Button::Key(KeyCode::KeyW), true);
         devices.button(Button::Key(KeyCode::KeyD), true);
         devices.move_mouse(Vec2::new(4.0, 2.0));
-        devices.read(&bindings, &mut input, 0.01);
+        devices.read(&bindings, &mut input, &mut each, 0.01);
         assert!((input.axis("move").length() - 1.0).abs() < 1e-6);
         assert_eq!(input.motion("look"), Vec2::new(2.0, -1.0));
-        devices.read(&bindings, &mut input, 0.01);
+        devices.read(&bindings, &mut input, &mut each, 0.01);
         assert_eq!(input.motion("look"), Vec2::ZERO);
     }
 

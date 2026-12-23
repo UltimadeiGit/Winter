@@ -8,6 +8,7 @@
 //! 45  release jump
 //! 60  tap jump           # press and release in one tick
 //! 60  motion look 0.5 0  # for that tick only
+//! 70  tap 1/jump         # on the first gamepad, where 0 is the keyboard and mouse
 //! 90  shot jumping.png
 //! 120 end
 //! ```
@@ -86,29 +87,58 @@ impl Script {
         self.end
     }
 
+    /// How many devices it plays on.
+    pub(crate) fn devices(&self) -> usize {
+        let used = self.steps.iter().filter_map(|(_, s)| s.name());
+        used.map(|name| split(name).0 + 1).max().unwrap_or(1)
+    }
+
     /// Updates the input for a tick. Returns the pictures to take after it.
-    pub(crate) fn play(&self, tick: u64, input: &mut Input) -> Vec<PathBuf> {
+    pub(crate) fn play(&self, tick: u64, input: &mut Input, each: &mut [Input]) -> Vec<PathBuf> {
         input.next_tick();
+        each.iter_mut().for_each(Input::next_tick);
         let first = self.steps.partition_point(|(t, _)| *t < tick);
         let mut shots = Vec::new();
         for (_, step) in self.steps[first..].iter().take_while(|(t, _)| *t == tick) {
             match step {
                 Step::Shot(path) => shots.push(path.clone()),
-                step => _ = apply(step, input),
+                step => {
+                    let device = step.name().map_or(0, |name| split(name).0);
+                    for input in [&mut *input, &mut each[device]] {
+                        apply(step, input);
+                    }
+                }
             }
         }
         shots
     }
 }
 
+impl Step {
+    fn name(&self) -> Option<&str> {
+        match self {
+            Self::Press(name) | Self::Release(name) | Self::Tap(name) => Some(name),
+            Self::Axis(name, _) | Self::Motion(name, _) => Some(name),
+            Self::Shot(_) => None,
+        }
+    }
+}
+
+/// The number of the device, which may stand before a name, and the name itself.
+fn split(name: &str) -> (usize, &str) {
+    let parts = name.split_once('/');
+    let parts = parts.and_then(|(device, name)| Some((device.parse().ok()?, name)));
+    parts.unwrap_or((0, name))
+}
+
 /// Returns false if the name is not bound.
 fn apply(step: &Step, input: &mut Input) -> bool {
     match step {
-        Step::Press(name) => input.set_held(name, true, false),
-        Step::Release(name) => input.set_held(name, false, false),
-        Step::Tap(name) => input.set_held(name, false, true),
-        Step::Axis(name, value) => input.set_axis(name, *value),
-        Step::Motion(name, value) => input.add_motion(name, *value),
+        Step::Press(name) => input.set_held(split(name).1, true, false),
+        Step::Release(name) => input.set_held(split(name).1, false, false),
+        Step::Tap(name) => input.set_held(split(name).1, false, true),
+        Step::Axis(name, value) => input.set_axis(split(name).1, *value),
+        Step::Motion(name, value) => input.add_motion(split(name).1, *value),
         Step::Shot(_) => true,
     }
 }
@@ -127,9 +157,10 @@ mod tests {
             "0 axis move 0 1 # go\n\n2 press jump\n4 release jump\n4 shot a.png\n5 tap jump\n6 end";
         let script = Script::parse(text, &bindings()).unwrap();
         let mut input = Input::new(&bindings());
+        let mut each = vec![input.clone()];
         let mut seen = Vec::new();
         for tick in 0..script.end() {
-            let shots = script.play(tick, &mut input);
+            let shots = script.play(tick, &mut input, &mut each);
             assert_eq!(shots.len(), usize::from(tick == 4));
             assert_eq!(input.axis("move"), Vec2::Y);
             seen.push((
@@ -149,6 +180,20 @@ mod tests {
                 (yes, no, yes)
             ]
         );
+    }
+
+    #[test]
+    fn plays_on_several_devices() {
+        let script = Script::parse("0 tap 2/jump\n0 axis move 1 0\n1 end", &bindings()).unwrap();
+        let mut input = Input::new(&bindings());
+        let mut each = vec![input.clone(); script.devices()];
+        script.play(0, &mut input, &mut each);
+        let seen: Vec<_> = each
+            .iter()
+            .map(|i| (i.pressed("jump"), i.axis("move").x))
+            .collect();
+        assert_eq!(seen, [(false, 1.0), (false, 0.0), (true, 0.0)]);
+        assert!(input.pressed("jump"));
     }
 
     #[test]
