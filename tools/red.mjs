@@ -10,6 +10,8 @@ const HELP = `node tools/red.mjs [COMMAND]
   check              everything CI asks of the notes (the default)
   fix                follow code that moved and stamp new notes, in every project
   ack KEY...         mark notes as reviewed, by the keys that check prints
+  review [ARGS...]   have an agent review what check reports, for a person to approve
+                     (--model NAME, --report FILE, --dry-run; CI can run it, see RED's docs/CI.md)
   guide [NAME]       print one of RED's guides (author-seed, review-change, FORMAT, ...)
   cli ARGS...        RED's own command line, e.g. cli show --root demos/seasons 'src/world.rs#new'
 
@@ -17,7 +19,7 @@ RED is fetched once into target/. Set RED_DIR to use a checkout of your own.`;
 
 const RED = {
   url: 'https://github.com/UltimadeiGit/RED.git',
-  commit: '276e9319dc8504947080d339e3953847c2238686',
+  commit: 'aa2dc7c1eacb6a9eb456b39ff716ee39f8a8f075',
 };
 
 // A game in a repository of its own names it here, and uses this program from its copy of Winter.
@@ -62,11 +64,15 @@ function projects() {
 const files = () => [...new Set(git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0'))]
   .filter((f) => f && existsSync(join(root, f)));
 
+function filesWithoutNotes(all = files()) {
+  const known = new Set(all);
+  return all.filter((f) => SOURCE.test(f) && !WITHOUT.test(f) && !known.has(`${f}.red`));
+}
+
 function withoutNotes() {
   const all = files();
   const known = new Set(all);
-  const missing = all.filter((f) => SOURCE.test(f) && !WITHOUT.test(f) && !known.has(`${f}.red`))
-    .map((f) => `${f}  has no notes. Write ${f}.red`);
+  const missing = filesWithoutNotes(all).map((f) => `${f}  has no notes. Write ${f}.red`);
   const strays = all.filter((f) => /^demos\/[^/]+\/Cargo\.toml$/.test(f) && !known.has(`${dirname(f)}/red.toml`))
     .map((f) => `${dirname(f)}  has no red.toml. Copy another demo's, and list it in the root's`);
   return [...strays, ...missing];
@@ -153,6 +159,11 @@ function ack(keys) {
   return Math.max(...codes);
 }
 
+function review(args) {
+  const seed = filesWithoutNotes();
+  return run(['review', ...projects().map((p) => join(root, p)), '--root', root, ...(seed.length ? ['--seed', seed.join(',')] : []), ...args]);
+}
+
 function guide(name) {
   const at = (f) => join(redDir(), f);
   if (!name) return console.log(`FORMAT\n${readdirSync(at('prompts')).filter((f) => f.endsWith('.md')).join('\n').replaceAll('.md', '')}`);
@@ -165,6 +176,7 @@ try {
   if (command === 'check') process.exitCode = await check();
   else if (command === 'fix') process.exitCode = Math.max(...projects().map((p) => run(['fix', '--root', join(root, p)])));
   else if (command === 'ack') process.exitCode = ack(args);
+  else if (command === 'review') process.exitCode = review(args);
   else if (command === 'guide') guide(args[0]);
   else if (command === 'cli') process.exitCode = run(args);
   else if (command === '--hook') process.exitCode = await hook();
