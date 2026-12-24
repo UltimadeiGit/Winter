@@ -5,7 +5,7 @@ at: file
 kind: overview usage pitfall
 concepts: scripted-play
 hash: 487ffca23bfe
-up: 7718365f
+up: be4ef7b1
 
 The game played from the first step to the last picture by its real controls, in 11,312 ticks (94 seconds at 120 ticks a second). The test `it_can_be_played_to_the_end` runs it and checks that every stitch ends up in one cloth ([[src/game.rs#tests]]). Run it yourself with `cargo run --release -p selvedge -- run demos/selvedge/play.script OUT`. It takes no pictures, so it needs no graphics card and takes about three seconds. To see some, add lines such as `8000 shot end.png`. How scripts work: [[winter:crates/winter-app/src/script.rs#file]].
 

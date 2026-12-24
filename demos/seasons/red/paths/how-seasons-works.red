@@ -81,7 +81,7 @@ up: 19e21439
 kind: step
 visit: [[rules/seasons.grg#lift-off]]
 ask: activity:parsons-lift-off
-up: 914c5f13
+up: d1d601db
 
 **9. Plants.** Follow one from seed to seed: [[rules/seasons.grg#wake]], [[rules/seasons.grg#sprout]], [[rules/seasons.grg#fork]], [[rules/seasons.grg#float]], [[rules/seasons.grg#wither]]. How it's drawn is in [[src/look.rs#tree]].
 
@@ -95,7 +95,7 @@ ask: activity:predict-still
 ## step-body
 kind: step
 visit: [[src/game.rs#flow]]
-up: 217551de
+up: b1d45578
 
 **11. You.** Two clocks in one function ([[concept:two-clocks]]). Then follow the press of a button: [[src/game.rs#act]], [[src/flow.rs#live]], [[rules/seasons.grg#take-and-put]], and back by way of [[src/look.rs#new]].
 

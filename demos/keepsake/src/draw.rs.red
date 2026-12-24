@@ -204,7 +204,7 @@ sym: All that never moves
 kind: purpose invariant
 concepts: four-inks
 hash: e77d76e959e5
-up: 2727bad8
+up: 99f939cb
 
 The scenery, worked out once when the game starts and drawn in every world from then on. Pieces with one `group` number are one object and have no lines between them. Group 0 has no outlines at all.
 

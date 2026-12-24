@@ -5,8 +5,8 @@ at: file
 kind: overview usage
 concepts: host-graph rule graph-model
 ask: activity:parsons-embed
-hash: 1395730cfccf
-up: 5195a406
+hash: e7a07d650b28
+up: ca153f7c
 
 This is everything a game can use from the graph engine, in one list of `pub use`s. Three types do almost all the work:
 - **`Program`**: a checked rule file (model and rules), made once at start. Load with `syntax::load(path)`, then check with `Program::new` ([[crates/winter-graph/src/check.rs#program-new]]).

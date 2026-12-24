@@ -22,7 +22,7 @@ kind: purpose rationale invariant
 concepts: glass-number shelf subgraph
 ask: activity:explain-glass
 hash: d716081de32d
-up: c5869b77
+up: 43c2f013
 
 `Glass.inside` is a whole graph held in an attribute ([[winter:concept:subgraph]]). Copying the value copies the *reference*. That's what the comment on `Here` means: `here.place = g.inside` leaves both naming one and the same world.
 
@@ -75,9 +75,9 @@ sym: node class Thing extends Body
 kind: purpose pitfall
 concepts: glass-number
 hash: 43ef14a75ea6
-up: 3eaf2f8e
+up: edc5980c
 
-`glass` matters only for globes. The `-1` for all others is a guard of a sort: used as an index by mistake, it makes Rust panic at once instead of showing the wrong world. Checked: [[rules/keepsake.grg#make-and-hand]] makes things without a `glass`, so a globe put through it comes out with -1 and [[src/world.rs#where-you-are]] then panics. The game never lets it happen ([[src/game.rs#act]]).
+`glass` matters only for globes. The `-1` for all others is a guard of a sort: used as an index by mistake, it makes Rust panic at once instead of showing the wrong world. [[rules/keepsake.grg#make-and-hand]] makes things without a `glass`, so a globe put through it would come out with -1. That's why [[rules/keepsake.grg#held-and-picked]] won't have globes, and the game says so before it comes to that ([[src/game.rs#act]]).
 
 `hx` and `hz` are a sheep's home, around which it wanders ([[rules/keepsake.grg#wander]]). Every thing has them, and [[rules/keepsake.grg#put]] sets them for every thing, because giving sheep a class of their own would cost more than two numbers do (inferred).
 
@@ -87,7 +87,7 @@ sym: node class Plate
 kind: purpose
 concepts: edge-class
 hash: e93709281f5e
-up: 45ddb7e2
+up: a3e85d9e
 
 The parts of the puzzles that rules need to see. Two edge classes tie things together:
 - `Holds` goes from you to what you hold. It ends at a `Body`, not only at a `Thing`, and that is what makes the ending possible: you can hold *yourself* ([[rules/keepsake.grg#lift-yourself]]).

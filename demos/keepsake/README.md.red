@@ -12,7 +12,7 @@ Keepsake is a puzzle game about one idea: a world that has itself in it. The REA
 
 To explore instead, start from one of these:
 - what a world is made of, and what the shelf is: [[rules/keepsake.gm]];
-- everything that can happen: [[rules/keepsake.grg]], 151 lines;
+- everything that can happen: [[rules/keepsake.grg]], 156 lines;
 - how Rust builds the first world and reads all of them back: [[src/world.rs]];
 - what your hands do, and the ending: [[src/game.rs]];
 - how a world gets drawn inside itself: [[src/draw.rs]] and [[concept:drawn-again]];
@@ -26,7 +26,7 @@ sym: What you take out of a globe
 kind: purpose
 concepts: power-of-nine
 hash: 9557d386cae7
-up: c871bd6e
+up: fbe6ed80
 
 Each of these three sentences is a few lines of code.
 - "Nine times smaller" and "nine times larger" are `l - 1` and `l + 1` in [[rules/keepsake.grg#take-out]] and [[rules/keepsake.grg#put-in]], with the nine itself in [[src/world.rs#places-in-the-world]].
@@ -39,7 +39,7 @@ sym: What the engine does
 kind: overview
 concepts: glass-number print-parts-ways drawn-again
 hash: 8afe5614242d
-up: 0cf2af36
+up: 64f37914
 
 Where each claim lives in code:
 

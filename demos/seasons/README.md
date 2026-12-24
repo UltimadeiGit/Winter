@@ -27,7 +27,8 @@ of one there is, and on light, heat and water.
 The world knows about the player only as a node. A lamp lights, warms and in winter
 melts, so where it stands decides which plants live, where the ground stays wet and
 which places fold together. Plants hold the ground around them together and shade
-what is below. Seeds grow where they are planted. Standing on dry ground strains it.
+what is below. Seeds grow where they are planted. Standing on the ground in autumn
+strains it.
 
 ## How it runs
 The present ticks ten times a second on one thread. On another, a copy of the world

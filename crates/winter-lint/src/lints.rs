@@ -873,7 +873,7 @@ impl Linter<'_> {
             Statement::Break(at) => self.in_loop(at, "break"),
             Statement::Continue(at) => self.in_loop(at, "continue"),
             Statement::Return(_, values) => values.iter().for_each(|v| self.expr(v)),
-            Statement::Execute(sequence) => {
+            Statement::Execute(_, sequence) => {
                 if self.setting == Setting::Function
                     && let Some(at) = first_rule(sequence)
                 {
@@ -1320,7 +1320,7 @@ fn place(statement: &Statement) -> Option<&Position> {
             &variable.name.at
         }
         Statement::Break(at) | Statement::Continue(at) | Statement::Return(at, _) => at,
-        Statement::Execute(_) => return None,
+        Statement::Execute(..) => return None,
     })
 }
 

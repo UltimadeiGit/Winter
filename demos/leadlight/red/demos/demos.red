@@ -4,7 +4,7 @@ Demos: Leadlight played by scripts, with pictures. Each is launched from a toolt
 kind: demo
 concepts: colour-bits spark-wave crack-line winter:scripted-play
 about: [[rules/leadlight.grg#catch]]
-up: 7cddb409
+up: a4ee1ca8
 
 **The first 200 ticks of a game**: blue into the whale, blue and yellow into green, green into the weed, and one crack.
 
@@ -16,7 +16,7 @@ What to look for:
 5. `5-runs-on`: the crack has run up through the blue as well. It bends a little at each lead.
 
 Things to try in the script:
-- move `3-green` from 138 to 136, the tick of the melt. The game stops with an error ([[src/game.rs#stale-ahead]]);
+- move `3-green` from 138 to 136, the tick of the melt. You are green already;
 - take out `160 tap crack`, and the glass stays whole and you stay green;
 - add shots at 48, 60, 72 and 84, to see one step of the wave each time.
 

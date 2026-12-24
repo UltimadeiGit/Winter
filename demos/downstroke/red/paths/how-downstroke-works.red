@@ -56,7 +56,7 @@ up: 8c9ce331
 kind: step
 visit: [[rules/downstroke.grg#land]]
 ask: activity:predict-gap
-up: ed150bb3
+up: 38668f75
 
 **5. It becomes a bridge.** Predict which gaps bamboo can cross. Then read `Land`, `Hold` and [[rules/downstroke.grg#onward]].
 
@@ -74,7 +74,7 @@ up: 1e03cc90
 kind: step
 visit: [[rules/downstroke.grg#drink]]
 ask: activity:parsons-feed
-up: 13b4c687
+up: 8ba7dad0
 
 **7. Bamboo drinks.** Put `Feed` together, then read [[concept:check-again]]. You'll need it in every rule you write yourself.
 
@@ -84,7 +84,7 @@ The second half of the answer: no rule says that a river helps you over a gap. I
 kind: step
 visit: [[rules/downstroke.grg#look]]
 ask: activity:explain-forget
-up: 8c1c2075
+up: 5f7244ac
 
 **8. Knowing the way.** How does the traveller know which fork to take, and the game which hint to write? Explain why `Forget` is needed, and let the tutor check it. Then read [[src/game.rs#walk]].
 

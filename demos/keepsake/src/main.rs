@@ -50,6 +50,9 @@ fn run() -> Result<(), Failure> {
         match word.as_str() {
             "--frames" => frames = Some(value()?.parse()?),
             "--chapter" => chapter = value()?.parse::<u32>()?.clamp(1, 5),
+            _ if word.starts_with("--") && word != "--help" => {
+                return Err(format!("unknown option '{word}'; try 'keepsake help'").into());
+            }
             _ => words.push(word),
         }
     }

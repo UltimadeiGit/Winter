@@ -120,6 +120,9 @@ fn run() -> Result<(), Failure> {
             "--at" => at = Some(value()?.parse()?),
             "--seed" => seed = value()?.parse()?,
             "--frames" => frames = Some(value()?.parse()?),
+            _ if word.starts_with("--") && word != "--help" => {
+                return Err(format!("unknown option '{word}'; try 'downstroke help'").into());
+            }
             _ => words.push(word),
         }
     }

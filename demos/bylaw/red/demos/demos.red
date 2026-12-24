@@ -42,7 +42,7 @@ Try: add `tap undo` before the last picture. Or put `tap leave` in place of `tap
 kind: demo
 concepts: laws-in-the-graph proof reach
 about: [[src/world.rs#laws]]
-up: 337e04b9
+up: e92c3566
 
 **Everything burns.** The wood is thinned and the river taken away. Then you go back and turn the first law round again, so that trees grow. Before you run it, do [[activity:predict-burn]].
 
@@ -50,7 +50,7 @@ What to look for:
 - **4 and 5** are the proof. It shows the whole disaster beforehand, as it runs the real rules on a copy.
 - **6 to 9** are the same events for real, a little slower: a step every 0.175 s, against 0.1 s in the proof ([[src/game.rs#constants]]).
 - **7 to 9**: nobody told trees about fire. Two laws that know nothing of each other do this together. Trees grow over empty ground until they touch the fire, and fire takes any tree beside it. The river was all that kept the two apart.
-- **9**: the caption still speaks of a wood ([[src/game.rs#story]]). You and the blocks are unharmed, each on your own plot ([[concept:protected-ground]]).
+- **9**: the caption speaks of the fire, since no wood is left ([[src/game.rs#story]]). You and the blocks are unharmed, each on your own plot ([[concept:protected-ground]]).
 
 ### config
 ```json

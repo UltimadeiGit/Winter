@@ -4,7 +4,7 @@ Notes on game.rs: walking about in the world, acting on it, and drawing it.
 at: file
 kind: overview subgoals
 concepts: game-loop fixed-step
-hash: 5e998b4ed88d
+hash: 7f75b54b7fb7
 up: 633a5fb6
 
 This file is the game as Winter's app layer sees it: `Redraw` implements the engine's [[winter:crates/winter-app/src/run.rs#game-trait|Game]] trait, so the engine calls `tick` at a fixed rate and `view` once per frame ([[winter:concept:fixed-step]]).
@@ -23,7 +23,7 @@ at: 15-20
 sym: const GRAVITY
 kind: purpose pitfall
 hash: 480750b1e38c
-up: 8f0ed91d
+up: 3312989f
 
 `TICK` is the period of the **rule** tick, about 11 a second, separate from the engine's 120 ticks a second ([[winter:crates/winter-app/src/run.rs#config]]). The wave in [[rules/redraw.grg#tick]] moves one ring per rule tick, so `TICK` sets how fast redraws spread.
 
@@ -113,7 +113,7 @@ sym: fn draw
 kind: runtime usage
 concepts: media-rendering
 hash: 02567c67e1b6
-up: 87a70fef
+up: dc16d0df
 
 Turns cells into mesh instances, every frame, from scratch. For each cell: a hex column of ground, plus whatever stands on it (wall, tree cones, spinning star with a light beam), then your body.
 
@@ -181,7 +181,7 @@ at: 530-542
 sym: fn text
 kind: usage
 hash: b12c8df0d3ec
-up: efa25609
+up: 78827273
 
 The three lines along the bottom: the law of the medium you stand in, the latest message, and stars found. Winter's renderer draws these in its own letters ([[winter:crates/winter-render/src/media.rs#medium]] packs them), in capitals only.
 
@@ -190,7 +190,7 @@ at: 544-567
 sym: /// Skips to the end
 kind: usage
 hash: d478b76701b8
-up: 5eb5ad1b
+up: 7a5ed364
 
 `finish` is `--finished` from [[src/main.rs#args]]: collect every star at once, to see the media war without playing. `describe` prints a one-line summary after a script runs, which is what the tests show when they fail.
 
@@ -205,13 +205,11 @@ Names actions (`jump`, `cast`, `word`, `lens`, `again`) and axes (`move`, `look`
 
 ## tests
 at: 608-662
-sym: /// The way each
-kind: usage pitfall
-hash: 05023e7c995b
+sym: mod tests {
+kind: usage
+hash: 0a36ed126772
 up: 05f8c9fc
 
 Whole-game tests: start outside a region facing its star, play a script of input (`0 tap cast`, `axis move 0 1`, ...), and check the star was found. Each has a *negative* half (just walking fails) and a *positive* half (cast twice, then walk). So they prove that the puzzle needs the medium, not merely that it can be solved.
 
 They run headless and fast with `cargo test -p redraw`, through [[winter:crates/winter-app/src/run.rs#run-script]].
-
-**Pitfall:** the doc comment on line 608 ("The way each of the three regions lies from the middle") doesn't describe the `tests` module below it. It looks like a leftover from code that moved. Rust attaches it to `mod tests` anyway.

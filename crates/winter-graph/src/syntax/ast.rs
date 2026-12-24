@@ -300,7 +300,7 @@ pub enum Statement {
     Break(Position),
     Continue(Position),
     Return(Position, Vec<Expr>),
-    Execute(Sequence),
+    Execute(Position, Sequence),
 }
 
 #[derive(Clone, Debug)]

@@ -4,7 +4,7 @@ Notes on seasons' README: where to begin.
 at: file
 kind: overview
 concepts: season-by-place repeatable-future
-hash: 5e693a499c4b
+hash: 545100111c4f
 
 seasons is a small island that runs by itself. Ten times a second, a tick of 41 rules moves light, heat, water, strain and sap about, and floating gardens, ways through, chasms and a mirror of the future come out of that. You are one node in it. Compared with redraw, there is more simulation in the rules, and a second copy of the world on another thread.
 
@@ -22,7 +22,7 @@ at: 15-30
 sym: ## What happens, and why
 kind: overview pitfall
 concepts: season-by-place
-hash: 40e47af0adda
+hash: 0a9ebf02dd87
 up: 7731b752
 
 Where each line of the table lives in the rules:
@@ -34,10 +34,10 @@ Where each line of the table lives in the rules:
 | Autumn | [[rules/seasons.grg#tire]], [[rules/seasons.grg#tear]], [[rules/seasons.grg#crack]] |
 | Winter | [[rules/seasons.grg#condense]], [[rules/seasons.grg#level]], [[src/game.rs#mirror-window]] |
 
-Two sentences don't quite hold. "Standing on dry ground strains it": the rule looks at how much autumn there is, not at how dry it is ([[rules/seasons.grg#tire]]). And "two are always mixed" is true but for the moment when a season is exactly at its height ([[rules/seasons.grg#season-fn]]).
+One sentence doesn't quite hold. "Two are always mixed" is true but for the moment when a season is exactly at its height ([[rules/seasons.grg#season-fn]]).
 
 ## how-it-runs
-at: 32-37
+at: 33-38
 sym: ## How it runs
 kind: overview
 concepts: repeatable-future two-clocks

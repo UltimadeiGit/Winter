@@ -10,8 +10,10 @@ use crate::{
     syntax::ast::{Apply, Join},
 };
 
-const NO_NODE: &str = "cannot change an attribute of a node that is null or deleted";
-const NO_EDGE: &str = "cannot change an attribute of an edge that is null or deleted";
+const NO_NODE: &str =
+    "cannot change an attribute of a node that is null, deleted or of another class by now";
+const NO_EDGE: &str =
+    "cannot change an attribute of an edge that is null, deleted or of another class by now";
 
 /// How a block of statements ended.
 enum Flow {
@@ -59,7 +61,7 @@ impl Engine {
             self.note(node.into());
         }
         for retype in &rewrite.node_retypes {
-            self.keep(graph, retype);
+            self.keep_all(graph, retype);
             let class = self.new_class(graph, &retype.class);
             let Value::Node(node) = *self.get(retype.from[0]) else {
                 continue;
@@ -80,7 +82,7 @@ impl Engine {
             self.note(node.into());
         }
         for retype in &rewrite.edge_retypes {
-            self.keep(graph, retype);
+            self.keep_all(graph, retype);
             let class = self.new_class(graph, &retype.class);
             if let Value::Edge(edge) = *self.get(retype.from[0])
                 && graph.has_edge(edge)
@@ -243,16 +245,23 @@ impl Engine {
         }
     }
 
-    fn keep(&mut self, graph: &Graph, retype: &Retype) {
+    fn keep_all(&mut self, graph: &Graph, retype: &Retype) {
         for &(from, slot) in &retype.keep {
-            let values = match *self.get(from) {
-                Value::Node(node) => graph.last_node_values(node),
-                Value::Edge(edge) => graph.last_edge_values(edge),
-                _ => None,
-            };
-            let values = values.map_or(Vec::new(), |values| values.to_vec());
-            self.set(slot, Value::Array(Arc::new(values)));
+            let of = self.get(from).clone();
+            self.keep(graph, &of, slot);
         }
+    }
+
+    /// Puts the attributes something has now in a slot, to read them from later.
+    fn keep(&mut self, graph: &Graph, of: &Value, slot: Slot) {
+        let values = match *of {
+            Value::Node(node) => graph.last_node_values(node),
+            Value::Edge(edge) => graph.last_edge_values(edge),
+            Value::Object(object) => graph.objects.get(object.0).values.as_ref(),
+            _ => None,
+        };
+        let values = values.map_or(Vec::new(), |values| values.to_vec());
+        self.set(slot, Value::Array(Arc::new(values)));
     }
 
     // Statements
@@ -406,9 +415,7 @@ impl Engine {
 
     /// Calls a function or procedure, leaving what it returns in `returned`.
     fn call(&mut self, program: &Program, graph: &mut Graph, routine: &Routine, arguments: &[Op]) {
-        // Deep enough for any sensible recursion, but short of the stack's end.
-        if self.values.len() > 4_000_000 {
-            self.fail("this calls itself without end");
+        if !self.can_go_deeper() {
             return;
         }
         let (outer, base) = (self.base, self.values.len());
@@ -529,15 +536,17 @@ impl Engine {
             }
             Place::Global(number) => change(self, graph.global_mut(*number as usize)),
             Place::NodeAttribute(of, slot) => match self.eval(program, graph, of) {
-                Value::Node(node) if graph.has_node(node) => {
-                    change(self, graph.node_value_mut(node, *slot as usize))
-                }
+                Value::Node(node) => match graph.node_place(node, *slot as usize) {
+                    Some(place) => change(self, place),
+                    None => self.fail(NO_NODE),
+                },
                 _ => self.fail(NO_NODE),
             },
             Place::EdgeAttribute(of, slot) => match self.eval(program, graph, of) {
-                Value::Edge(edge) if graph.has_edge(edge) => {
-                    change(self, graph.edge_value_mut(edge, *slot as usize))
-                }
+                Value::Edge(edge) => match graph.edge_place(edge, *slot as usize) {
+                    Some(place) => change(self, place),
+                    None => self.fail(NO_EDGE),
+                },
                 _ => self.fail(NO_EDGE),
             },
             Place::ObjectAttribute(of, slot) => match self.eval(program, graph, of) {
@@ -701,7 +710,7 @@ impl Engine {
                 let arguments = self.all(program, graph, arguments);
                 let matches = self.matches(program, graph, *rule, &arguments, usize::MAX);
                 let mut result = true;
-                for values in matches.values.chunks(program.rules[*rule].frame.max(1)) {
+                for values in matches.frames() {
                     self.set(*slot, Value::Array(Arc::new(values.to_vec())));
                     result &= self.sequence(program, graph, body);
                 }
@@ -722,11 +731,21 @@ impl Engine {
                 }
                 result
             }
-            Sequence::Within(inner, body) => {
+            Sequence::Within {
+                graph: inner,
+                keep,
+                body,
+            } => {
                 let Value::Graph(id) = self.eval(program, graph, inner) else {
                     self.fail("there is no graph to work in");
                     return false;
                 };
+                for (of, slot) in keep {
+                    let of = self.eval(program, graph, of);
+                    // What is not there is only a mistake once it is read.
+                    self.error = None;
+                    self.keep(graph, &of, *slot);
+                }
                 match graph.within(id, |inner| self.sequence(program, inner, body)) {
                     Some(result) => result,
                     None => {
@@ -797,14 +816,14 @@ impl Engine {
             Op::Slot(slot) => Some(self.get(*slot)),
             Op::NodeAttribute(of, slot) => match (&**of, slot) {
                 (Op::Slot(of), slot) => match self.get(*of) {
-                    Value::Node(node) => Some(&graph.last_node_values(*node)?[*slot as usize]),
+                    Value::Node(node) => graph.last_node_values(*node)?.get(*slot as usize),
                     _ => None,
                 },
                 _ => None,
             },
             Op::EdgeAttribute(of, slot) => match &**of {
                 Op::Slot(of) => match self.get(*of) {
-                    Value::Edge(edge) => Some(&graph.last_edge_values(*edge)?[*slot as usize]),
+                    Value::Edge(edge) => graph.last_edge_values(*edge)?.get(*slot as usize),
                     _ => None,
                 },
                 _ => None,
@@ -828,10 +847,11 @@ impl Engine {
 
     /// Works out something known to be a double, without making values on the way.
     fn double(&mut self, program: &Program, graph: &mut Graph, op: &Op) -> f64 {
-        if let Some(value) = self.peek(graph, op) {
+        let wrong = if let Some(value) = self.peek(graph, op) {
             if let Value::Double(d) = value {
                 return *d;
             }
+            value.clone()
         } else {
             match op {
                 Op::DoubleArithmetic(arithmetic, a, b) => {
@@ -862,15 +882,26 @@ impl Engine {
                     let a = self.double(program, graph, &of[0]);
                     return a.max(self.double(program, graph, &of[1]));
                 }
-                _ => {
-                    if let Value::Double(d) = self.eval_other(program, graph, op) {
-                        return d;
-                    }
-                }
+                _ => match self.eval_other(program, graph, op) {
+                    Value::Double(d) => return d,
+                    value => value,
+                },
             }
-        }
-        self.fail("cannot do arithmetic with null");
+        };
+        self.refuse_arithmetic(&wrong);
         0.0
+    }
+
+    /// The checker lets only numbers get this far, and null. But a game can put
+    /// anything into an attribute, and should be told what it was.
+    #[cold]
+    fn refuse_arithmetic(&mut self, value: &Value) {
+        match value {
+            Value::Null => self.fail("cannot do arithmetic with null"),
+            value => self.fail(format!(
+                "cannot do arithmetic with {value:?}, which is not of the type declared"
+            )),
+        }
     }
 
     #[inline(never)]
@@ -896,8 +927,8 @@ impl Engine {
                 }
                 result.map_or(Value::Null, Value::Int)
             }
-            _ => {
-                self.fail("cannot do arithmetic with null");
+            (Value::Int(_) | Value::Double(_), wrong) | (wrong, _) => {
+                self.refuse_arithmetic(&wrong);
                 Value::Null
             }
         }
@@ -916,19 +947,25 @@ impl Engine {
                 };
                 if let Value::Node(node) = of
                     && let Some(values) = graph.last_node_values(node)
+                    && let Some(value) = values.get(*slot as usize)
                 {
-                    return values[*slot as usize].clone();
+                    return value.clone();
                 }
-                self.fail("cannot read an attribute of a node that is null or deleted");
+                self.fail(
+                    "cannot read an attribute of a node that is null, deleted or of another class by now",
+                );
                 Value::Null
             }
             Op::EdgeAttribute(of, slot) => {
                 if let Value::Edge(edge) = self.eval(program, graph, of)
                     && let Some(values) = graph.last_edge_values(edge)
+                    && let Some(value) = values.get(*slot as usize)
                 {
-                    return values[*slot as usize].clone();
+                    return value.clone();
                 }
-                self.fail("cannot read an attribute of an edge that is null or deleted");
+                self.fail(
+                    "cannot read an attribute of an edge that is null, deleted or of another class by now",
+                );
                 Value::Null
             }
             Op::ObjectAttribute(of, slot) => {

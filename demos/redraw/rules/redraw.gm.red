@@ -5,7 +5,7 @@ at: file
 kind: overview
 concepts: graph-model host-graph
 hash: 30574d232294
-up: 0566893b
+up: df51457d
 
 This file declares the world's vocabulary. It has no behaviour. The behaviour is in [[rules/redraw.grg]], and [[src/world.rs#new]] builds the graph from these classes. It's GrGen's model language, which Winter reads itself ([[winter:concept:graph-model]]).
 
@@ -23,7 +23,7 @@ kind: purpose invariant
 concepts: node-class attribute edge-class
 ask: activity:predict-model
 hash: c3a9ca2d4137
-up: 4878bb6a
+up: ce8fdec9
 
 A `Plot` is one hexagon of ground, and every plot stays in the graph for the whole game. The rules only ever change a plot's attributes, never add or delete plots. [[src/world.rs#world-struct]] relies on that: it keeps a Rust list of cells "in the order of the plots, which are never made or destroyed".
 
@@ -56,7 +56,7 @@ sym: node class You
 kind: purpose
 concepts: edge-class
 hash: d5db610f8f7b
-up: d2167793
+up: 3413d9aa
 
 There is exactly one `You` node, made in [[src/world.rs#new]]. Its edges are its state:
 - `Carries` points to the one word you hold, if any. [[rules/redraw.grg#take]] refuses to give you a second.

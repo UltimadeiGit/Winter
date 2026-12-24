@@ -26,7 +26,7 @@ sym: var ::tick:int;
 kind: purpose invariant
 concepts: winter:computation
 hash: 87216eb60d48
-up: 9b567420
+up: dd50caaa
 
 Kept in the graph, not in Rust. `::tick` is the time by which sparks, gaps and night are measured. `::whole` lets the last light loose ([[#crown]]). The three counts are for the text at the end ([[src/game.rs#text]]).
 
@@ -192,11 +192,11 @@ sym: rule Empty(q:Pane)
 kind: usage
 concepts: winter:negative
 hash: 8af89c53c8c4
-up: 11d95bed
+up: 03c257f3
 
 Deletes a pane that has no chips. Called after a cut and after [[#melt]]. The test `check` calls what this prevents "a pane of nothing" ([[src/world.rs#tests]]).
 
-After a melt it deletes the pane you were facing, whose id Rust still holds. That is the cause of a real fault: [[src/game.rs#stale-ahead]].
+After a melt it deletes the pane you were facing, whose id Rust still holds until the next tick: [[src/game.rs#stale-ahead]].
 
 ## strike
 at: 133-144
@@ -282,7 +282,7 @@ kind: usage
 concepts: colour-bits winter:computation
 ask: activity:trace-mixed
 hash: bcdab1924dd5
-up: 2bfd4046
+up: 2fe49460
 
 `has(hue, 2)` is whole-number division, then odd or even: `6 / 2 % 2` is 1. `mixed` takes, for each of the three primaries, whether either colour has it.
 

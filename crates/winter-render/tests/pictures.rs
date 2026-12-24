@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use glam::{Mat4, Vec3};
-use winter_render::{Camera, Gpu, Instance, Mesh, Motion, Patch, Renderer, Scene, Settings};
+use winter_render::{
+    Camera, Gpu, Instance, Media, Medium, Mesh, Motion, Patch, Renderer, Scene, Settings,
+};
 
 const SIZE: (u32, u32) = (320, 180);
 
@@ -55,6 +57,54 @@ fn a_patched_mesh_looks_like_a_new_one() {
 
     scene.patch_mesh(mesh, Arc::new(undo));
     assert!(draw(&scene) == before, "undoing the patch leaves traces");
+}
+
+#[test]
+fn shadows_are_fine_again_once_something_far_away_has_gone() {
+    let gpu = Gpu::headless().unwrap();
+    let mut scene = Scene::default();
+    let cube = scene.add_mesh(Mesh::cube());
+    let ground = Mat4::from_scale(Vec3::new(4.0, 0.1, 4.0));
+    let near = vec![
+        Instance::new(cube, ground, 1),
+        Instance::new(cube, Mat4::from_scale(Vec3::splat(0.5)), 2),
+    ];
+    let far = Mat4::from_translation(Vec3::X * 2000.0);
+    let mut renderer = Renderer::for_images(&gpu, &scene);
+    let mut draw = |instances: &[Instance]| {
+        scene.instances = instances.to_vec();
+        renderer.update(&gpu, &scene);
+        renderer.capture(&gpu, &camera(), SIZE).unwrap().pixels
+    };
+    let before = draw(&near);
+    let coarse = draw(&[&near[..], &[Instance::new(cube, far, 3)]].concat());
+    assert!(
+        coarse != before,
+        "what is far away stretches the shadow map"
+    );
+    assert!(draw(&near) == before, "it stays stretched");
+}
+
+#[test]
+fn a_plain_sky_is_the_background() {
+    let gpu = Gpu::headless().unwrap();
+    let mut scene = Scene::default();
+    scene.background = Vec3::new(1.0, 0.0, 0.0);
+    scene.media = Some(Media::default());
+    let mut renderer = Renderer::for_images(&gpu, &scene);
+    let mut colors = |scene: &Scene| {
+        renderer.update(&gpu, scene);
+        let pixels = renderer.capture(&gpu, &camera(), SIZE).unwrap().pixels;
+        let all: std::collections::BTreeSet<_> =
+            pixels.as_chunks::<4>().0.iter().copied().collect();
+        all
+    };
+    assert_eq!(Vec::from_iter(colors(&scene)), [[255, 0, 0, 255]]);
+    scene.media = Some(Media {
+        sky: Medium::Ascii.with(0),
+        ..Media::default()
+    });
+    assert!(colors(&scene).len() > 1);
 }
 
 #[test]

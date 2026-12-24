@@ -247,7 +247,12 @@ pub(crate) enum Sequence {
     },
     Weighted(Vec<(f64, Sequence)>),
     /// Runs with another graph as the current one.
-    Within(Op, Box<Sequence>),
+    Within {
+        graph: Op,
+        /// Things outside, and where to keep their attributes while in there.
+        keep: Vec<(Op, Slot)>,
+        body: Box<Sequence>,
+    },
     Compute(Vec<Statement>),
 }
 
@@ -343,7 +348,7 @@ pub(crate) struct Retype {
     pub from: Vec<Slot>,
     pub class: NewClass,
     pub values: Vec<(u32, Op)>,
-    /// Where to keep the old attribute values, if they are read afterwards.
+    /// Where to keep the old attribute values, if anything reads them.
     pub keep: Vec<(Slot, Slot)>,
 }
 

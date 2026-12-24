@@ -4,7 +4,7 @@ Notes on checked rules: what the checker makes and the engine runs.
 at: file
 kind: overview
 concepts: rule pattern
-hash: 6b576f3db236
+hash: d5aa706ceffb
 
 The language between the two halves. [[crates/winter-graph/src/check.rs#file]] turns text into these types, [[crates/winter-graph/src/plan.rs#file]] and [[crates/winter-graph/src/engine.rs#file]] run them. Compare [[crates/winter-graph/src/syntax/ast.rs#file]], the same rules *before* checking. Here names have become numbers, types are settled, and every shorthand is spelled out.
 
@@ -49,13 +49,13 @@ at: 210-252
 sym: pub(crate) enum Sequence {
 kind: rationale
 concepts: sequence
-hash: 582833b5db7a
-up: 993c9d52
+hash: b8dc1f958b70
+up: 8048e181
 
 `A ;> B ;> C` is one `Each` with a list, and not nested pairs as it was parsed. A game's tick can be a long row of rules, and nested pairs went as deep into the stack as the list was long ([[crates/winter-graph/src/check.rs#sequences]]).
 
 ## element
-at: 254-300
+at: 259-305
 sym: pub(crate) struct Element {
 kind: purpose
 concepts: pattern isomorphic negative
@@ -70,7 +70,7 @@ A pattern, taken apart: `elements` to find, `links` that say which edge joins wh
 - `mentioned` in an `Absence` has the outer elements it names, which it must not use again. Those it does *not* name it may match ([[crates/winter-graph/src/engine.rs#lock]]).
 
 ## parts
-at: 302-322
+at: 307-327
 sym: pub(crate) enum Part {
 kind: purpose
 concepts: alternative iterated subpattern
@@ -82,28 +82,29 @@ Nested patterns with results of their own. `site` is the number under which [[cr
 `slots` in `Repeated` is the range of variables that belongs to one repetition and is saved for each.
 
 ## rewrite
-at: 379-400
+at: 384-405
 sym: pub(crate) struct Rewrite {
 kind: purpose
 concepts: rule
 hash: 9aca7e32cd00
-up: 0bcafcaa
+up: ab1c10df
 
 A `modify`, sorted into lists by kind. The source order is gone, except within each list. That is the whole reason for the fixed order of [[crates/winter-graph/src/rewrite.rs#phases]]. There is no `replace`: the checker turned it into deletions.
 
 `only_evaluates` is a promise that the rest is empty.
 
 ## rule
-at: 408-425
+at: 413-430
 sym: pub(crate) struct Rule {
 kind: purpose
 concepts: rule
 hash: e6b540e3b5c2
+up: c87c5d29
 
-A rule and a subpattern are the same thing here. A `test` is a rule with `changes` false. The word `test` is not kept: the parser has seen to it that its `modify` is empty but for a `return`. It only looks at the outermost one. **A `test` with an `iterated { ... modify { delete(b); } }` inside is let through, and deletes.** This was tried.
+A rule and a subpattern are the same thing here. A `test` is a rule with `changes` false. The word `test` is not kept: the parser has seen to it that its `modify` is empty but for a `return`, and that those of nested patterns are too ([[crates/winter-graph/src/syntax/parser.rs#rule-item]]).
 
 ## program
-at: 427-462
+at: 432-467
 sym: pub struct Program {
 kind: usage
 concepts: host-graph

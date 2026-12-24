@@ -328,16 +328,8 @@ impl Parser {
                 let returns = self.returns()?;
                 let pattern = self.pattern()?;
                 let is_test = &*word == "test";
-                if is_test && let Some(rewrite) = &pattern.rewrite {
-                    let only_returns = |i: &RewriteItem| matches!(i, RewriteItem::Return(..));
-                    if !rewrite
-                        .items
-                        .iter()
-                        .chain(&rewrite.late_items)
-                        .all(only_returns)
-                    {
-                        return Err(name.error("a test cannot change the graph"));
-                    }
+                if is_test && !only_looks(&pattern) {
+                    return Err(name.error("a test cannot change the graph"));
                 }
                 rules.rules.push(Rule {
                     name,
@@ -892,7 +884,7 @@ impl Parser {
             Statement::Define(self.definition()?)
         } else if self.sees_word_then("exec", "(") {
             self.next += 1;
-            Statement::Execute(self.bracketed_sequence()?)
+            Statement::Execute(at, self.bracketed_sequence()?)
         } else if self.accept_word("break") {
             Statement::Break(at)
         } else if self.accept_word("continue") {
@@ -1428,4 +1420,24 @@ impl Parser {
             how,
         })
     }
+}
+
+/// Whether matching is all that comes of a pattern, but for what it returns.
+fn only_looks(pattern: &Pattern) -> bool {
+    let is_return = |item: &RewriteItem| matches!(item, RewriteItem::Return(..));
+    let changes_nothing = pattern.rewrite.as_ref().is_none_or(|rewrite| {
+        !rewrite.replaces
+            && rewrite
+                .items
+                .iter()
+                .chain(&rewrite.late_items)
+                .all(is_return)
+    });
+    let mut items = pattern.items.iter().chain(&pattern.late_items);
+    changes_nothing
+        && items.all(|item| match item {
+            PatternItem::Nested(_, _, inner) => only_looks(inner),
+            PatternItem::Alternative(cases) => cases.iter().all(|(_, case)| only_looks(case)),
+            _ => true,
+        })
 }

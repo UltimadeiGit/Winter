@@ -267,9 +267,10 @@ impl Because {
     /// The ground at a place, if one can stand there coming from about this height.
     fn floor(&self, at: Vec3) -> Option<f32> {
         let blocked = sets::blocks(self.case).iter().any(|block| {
-            let there = block.1.is_none_or(|(key, wanted)| {
-                (self.shown.get(&key).is_some_and(|v| *v > 0.5)) == wanted
-            });
+            let there = block
+                .1
+                .iter()
+                .all(|(key, wanted)| self.shown.get(key).is_some_and(|v| *v > 0.5) == *wanted);
             let [x0, z0, x1, z1] = block.0;
             let r = 0.22;
             let within = |p: Vec3| p.x > x0 - r && p.x < x1 + r && p.z > z0 - r && p.z < z1 + r;
@@ -1204,7 +1205,6 @@ pub fn bindings() -> Bindings {
         .action("again", &[key(KeyCode::KeyR), pad(PadButton::Start)])
 }
 
-/// For whoever wants the turn needed to look from one way to another.
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -1332,6 +1332,39 @@ mod tests {
         let game = player.play();
         assert!(matches!(game.mode, Mode::End(_)), "{}", game.describe());
         assert_eq!((game.case, game.pulls, game.cards), (LAST, 3, [false; 3]));
+    }
+
+    #[test]
+    fn what_came_to_rest_in_the_street_is_in_the_way() {
+        let mut game = Because::new(1).unwrap();
+        // The taxi by the hydrant, on the pavement, on the crossing and over the dog,
+        // the piano, and the sign.
+        let places = [
+            [-3.8, -1.8],
+            [0.6, -3.5],
+            [3.1, 0.4],
+            [-1.0, 0.7],
+            [2.8, -3.6],
+            [3.2, -4.1],
+        ];
+        for (pulled, solid) in [
+            (None, vec![0, 4]),
+            (Some(("Opened", "umbrella")), vec![0, 4]),
+            (Some(("Struck", "hydrant")), vec![1]),
+            (Some(("Blew", "hat")), vec![2]),
+            (Some(("Swerved", "taxi")), vec![3]),
+            (Some(("Dropped", "piano")), vec![0, 5]),
+        ] {
+            game.story = game.tell(pulled);
+            game.shown = all_of(&game.story);
+            let blocked = |i: &usize| {
+                let [x, z] = places[*i];
+                let ground = if z < -2.6 { 0.15 } else { 0.0 };
+                game.floor(vec3(x, ground, z)).is_none()
+            };
+            let found: Vec<usize> = (0..places.len()).filter(blocked).collect();
+            assert_eq!(found, solid, "without {pulled:?}");
+        }
     }
 
     #[test]

@@ -4,7 +4,7 @@ Activities for Keepsake, roughly in the order of [[path:how-keepsake-works]]. Th
 kind: activity predict
 about: [[concept:self-held-world]]
 demo: [[demo:a-rock-out-of-the-globe]]
-up: 09d86b3c
+up: a7352dd6
 
 The game begins with a rock in a gap of the hedge, and a globe on the table. In the globe there's a small hedge, with a small rock in its gap.
 
@@ -45,7 +45,7 @@ A good explanation has these points:
 ## trace-levels
 kind: activity trace
 about: [[src/world.rs#can-be-lifted]]
-up: 8934e0d5
+up: d5825eed
 
 You're in the first world, with the rock and the pencil at level 0. Fill in the level after each step, and whether you could lift the thing from the ground with your bare hands at that size. Each row goes on from the one before.
 
@@ -133,7 +133,7 @@ What's the *pattern* of [[rules/keepsake.grg#put-in]], the part before `modify`?
 kind: activity predict
 about: [[rules/keepsake.grg#print]]
 demo: [[demo:the-press]]
-up: 452a9aba
+up: 96850cc7
 
 You're in the first world, which is glass 0. The only globe stands on the bed of the press. You pull the lever, and then go into the new globe in the tray. Before you look:
 1. The globe on the bed *in here* was copied with everything else. Which number does it have, and which world does it show: this print, or the first?
@@ -157,7 +157,7 @@ The tempting answer to the first is "the print itself", by analogy: in the first
 ## predict-feet
 kind: activity predict
 about: [[rules/keepsake.grg#tread]]
-up: 668e5cd2
+up: b36f2e76
 
 Plates 0 and 1 wait for feet of level 0, plate 2 for feet of level 1. For each case, is the plate down after the next `Turn`?
 
@@ -249,7 +249,7 @@ Is the game lost, then? Not quite: a second print would give you a second twin, 
 kind: activity make
 about: [[rules/keepsake.grg#double]]
 sandbox: yes
-up: 287f19b9
+up: 0e6e9dad
 
 **Add a second use for the press: stamp a copy of one thing.** If you pull the lever while holding something other than a globe, a copy of it appears in the yellow tray, in the inks of the next run. You keep the original in your hand.
 

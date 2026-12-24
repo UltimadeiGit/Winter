@@ -396,3 +396,47 @@ fn a_job_that_panics_leaves_the_graph_alone() {
     assert_eq!(error.to_string(), "a background job failed: on purpose");
     assert!(live.has_node(x));
 }
+
+/// Going into a graph inside is no change to it. Changing it on both sides is.
+#[test]
+fn only_a_changed_inner_graph_is_a_conflict() {
+    type Change = fn(&mut Graph);
+    let look: Change = |g| assert!(g.node_count() > 0);
+    let add: Change = |g| {
+        let class = g.model().nodes.find("A").unwrap();
+        g.add_node(class);
+    };
+    let set: Change = |g| {
+        let thing = g.model().nodes.find("Thing").unwrap();
+        let tag = g.model().nodes[thing].slot("tag").unwrap();
+        let node = g.nodes_of(thing).next().unwrap();
+        *g.node_value_mut(node, tag) = 7.into();
+    };
+    for (in_job, in_live, conflicts, nodes) in [
+        (look, look, false, 2),
+        (look, add, false, 3),
+        (add, look, false, 3),
+        (set, look, false, 2),
+        (add, add, true, 3),
+        (add, set, true, 2),
+    ] {
+        let mut live = empty();
+        let inside = live.add_graph(pair().graph);
+        let deeper = live.graph_mut(inside).add_graph(pair().graph);
+        let enter = move |graph: &mut Graph, change: Change| {
+            let within = graph.within(inside, |g| g.within(deeper, change));
+            within.flatten().expect("nothing else is at work");
+        };
+        let job = live.in_background(move |graph| enter(graph, in_job));
+        enter(&mut live, in_live);
+        match job.merge_into(&mut live) {
+            Ok(_) => assert!(!conflicts),
+            Err(JobError::Conflict(found)) => {
+                assert!(conflicts);
+                assert_eq!(found, Conflict::Graph(inside));
+            }
+            Err(other) => panic!("{other}"),
+        }
+        assert_eq!(live.graph(inside).graph(deeper).node_count(), nodes);
+    }
+}

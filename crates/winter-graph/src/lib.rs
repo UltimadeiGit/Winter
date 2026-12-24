@@ -9,6 +9,7 @@ mod model;
 mod paged;
 mod plan;
 mod rewrite;
+mod stack;
 pub mod syntax;
 mod value;
 

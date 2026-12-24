@@ -53,7 +53,7 @@ starting elsewhere is far cheaper.
 ## How it is checked against GrGen
 - `crates/winter-graph/tests/fixtures/meaning.*`: small rules for each part of the
   language, with GrGen's own output.
-- `demos/seasons/rules/check.*`: 53 rules applied for 1,200 ticks. All fifteen
+- `demos/seasons/rules/check.*`: 55 rules applied for 1,200 ticks. All fifteen
   digits of every total match.
 - The dungeon grammar in GrGenRef, over many seeds. The two draw different random
   numbers, so only averages can be compared, and those agree.
@@ -90,8 +90,10 @@ that is a conflict.
 `graph.changes_since(&earlier)` lists the nodes and edges that differ from a snapshot.
 
 ## Differences to know about
-- Within `in g { … }`, attributes of elements from the graph outside cannot be read.
-  Copy them to variables first.
+- Within `in g { … }`, attributes of elements from the graph outside can be read, but
+  such an element cannot be changed, or given to a rule. A node of `g` that an attribute
+  outside remembers can be: copy it to a variable first.
+- A `test`, and a `yield { … }` in a pattern, cannot change the graph.
 - Graphs cannot be compared with `==`, only with `null`.
 - GrGen refuses `if`, loops, procedures and global variables in an `eval` before `---`.
   Winter allows them there.

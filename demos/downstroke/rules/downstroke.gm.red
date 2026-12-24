@@ -4,7 +4,7 @@ Notes on the model: everything that can be on the scroll.
 at: file
 kind: overview
 concepts: graph-model inheritance ways grown-of
-hash: 478be6fd334d
+hash: 005edc2166f8
 up: 2f30ae03
 
 The words the rules are written in ([[winter:concept:graph-model]]). There are 34 node classes, and the way to keep them apart is to ask three questions of each:
@@ -54,7 +54,7 @@ sym: node class You
 kind: purpose
 concepts: ink-economy
 hash: 8112dfeb00f3
-up: bbb64bc7
+up: fa8d14a5
 
 You are one node with a number for your ink. Your exact place is in Rust ([[src/game.rs#walker]]); the graph knows only the last `Place` you came to, by a `Stands` edge. Two rules need that: `Wash` refuses to take away what you stand on ([[rules/downstroke.grg#wash]]), and `Gather` waits until you are at the gulf ([[rules/downstroke.grg#gather]]).
 
@@ -77,8 +77,8 @@ at: 27-41
 sym: // ---- Bamboo
 kind: purpose invariant
 concepts: attribute edge-class
-hash: df8d83e259d3
-up: e0ac68cf
+hash: 7d56a151b3a8
+up: b47dfb7d
 
 The state of a stand of bamboo is on the `Bamboo` node, and the shape is a chain of `Culm` nodes (the pieces between two joints) joined by `Bears`.
 - `has` counts the culms and `want` is how many it will have. **Culm numbers `n` must run from 0 to `has` - 1**, as several rules find the tip by `c.n == b.has - 1`.
@@ -86,12 +86,12 @@ The state of a stand of bamboo is on the `Bamboo` node, and the shape is a chain
 - `toward`, `bow` and `held` are its life in order: which way it leans, how far, and whether it has come to rest.
 - `young` bamboo came from other bamboo. It is short, never leans and never drinks.
 
-Three edges say what it has found: `Roots` (where it grows), `Drinks` (its water) and `Reaches` (what its tip rests on). A rule can ask "does it drink yet?" by looking for the edge, so no flag can disagree with it.
+Three edges say what it has found: `Roots` (where it grows), `Drinks` (its water) and `Reaches` (what its tip rests on). A rule can ask "does it drink yet?" by looking for the edge, so no flag can disagree with it. `drunk` says something else: that it has had the seven culms that water gives, which stays true when the water is gone ([[rules/downstroke.grg#drink]]).
 
 A `Culm` is a `Place` from the start, but nothing leads to it until the bamboo is held ([[rules/downstroke.grg#land]]).
 
 ## mountain
-at: 43-56
+at: 44-57
 sym: // ---- Mountains
 kind: purpose
 concepts: attribute
@@ -105,12 +105,12 @@ up: df86bead
 A `Peak` is a point of a range in the background. `k` says how far back: 1 and 2 are the echoes of your own mountain, and 3 the ranges that were always there. Drawing picks tone and layer by it ([[src/draw.rs#layers]], [[src/draw.rs#range]]).
 
 ## water
-at: 58-65
+at: 59-66
 sym: // ---- Water
 kind: purpose
 concepts: inheritance
 hash: 98969fe24ffe
-up: be39dd18
+up: b9a25087
 
 `left` is how many more steps a river may run, 16 for a painted one and 9 for a spring. It makes sure that running ends.
 
@@ -119,12 +119,12 @@ A `Lake` is `Water` too, so **bamboo beside the lake drinks from it**, with no r
 A `Lotus` is a `Place` even on a river, where nobody can get to it.
 
 ## visitors
-at: 73-83
+at: 74-84
 sym: // ---- What comes by itself
 kind: purpose invariant
 concepts: seven-birds
 hash: 37d9fe5c89a8
-up: 4d9db551
+up: 727da087
 
 `kind` is a number and not four classes, so one rule can count all birds. The numbers are also in [[src/draw.rs#birds]], which picks the shape by them: 1 crane, 2 magpie, 3 swallow, 4 goose. Nothing checks that the two agree, and a number Rust doesn't know is drawn as a goose.
 

@@ -43,11 +43,11 @@ Finding what has ended is the game's affair. Horizon keeps a clock of 32 ticks a
 ## face-and-corner
 at: 20-23
 sym: node class Face;
-kind: invariant pitfall
+kind: invariant
 concepts: edge-class
 hash: 7cfec8b531f1
-up: 0716c719
+up: 38e84ba1
 
 `at` numbers a face's corners 0, 1, 2, counter-clockwise from outside. The number carries the winding, since a node's edges have no order of their own. A face that lacks a corner or has a number outside 0 to 2 isn't an error: it just isn't drawn ([[crates/winter-mesh/src/skin.rs#corners]]).
 
-**Pitfall:** extend `Point` and `Face` as you like, but not `Corner`. A `Skin` compares an edge's class with `Corner` itself in some places and allows subclasses in others. Tried with `edge class Sharp extends Corner`: the triangle came out empty and the normals pointed straight up.
+Extend all of them as you like: `edge class Sharp extends Corner` is still a corner to a `Skin` ([[crates/winter-mesh/src/skin.rs#still-neighbours]]).

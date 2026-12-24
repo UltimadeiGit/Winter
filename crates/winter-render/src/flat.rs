@@ -21,6 +21,12 @@ const FIELD: Format = Format::R16Float;
 const SHEET: u32 = 1024;
 /// Pixels drawn past each edge, so that the view can move by less than one.
 const MARGIN: u32 = 1;
+/// The most pixels past each edge where walls are looked for, between the screen and a lamp
+/// that is not on it, and how many are added at a time.
+const FAR: f32 = 256.0;
+const MORE: f32 = 64.0;
+/// What a normal map has where a surface faces the viewer.
+const LEVEL: [u8; 4] = [128, 128, 255, 255];
 /// Distance between the uniforms of one step of the flood and the next.
 const STRIDE: u64 = 256;
 const MAX_STEPS: u64 = 14;
@@ -344,6 +350,23 @@ struct Shown {
     view: RawView,
 }
 
+impl Shown {
+    /// How many pixels past the edges of a picture of this size there may be walls that keep
+    /// light out of it.
+    fn beyond(&self, size: Vec2) -> u32 {
+        let lamps = &self.view.lamp[..self.view.lamps as usize];
+        let casting = lamps.iter().filter(|l| l.radius >= 0.0);
+        let far = casting.map(|lamp| {
+            let from_middle = (Vec2::from(lamp.at) - self.centre) * self.pixels_per_unit;
+            let past = (from_middle.abs() - size * 0.5).max(Vec2::ZERO);
+            let reaches = past.length() < lamp.range * self.pixels_per_unit;
+            if reaches { past.max_element() } else { 0.0 }
+        });
+        let far = far.fold(0.0, f32::max).min(FAR);
+        ((far / MORE).ceil() * MORE) as u32
+    }
+}
+
 struct Targets {
     size: (u32, u32),
     color: wgpu::TextureView,
@@ -650,7 +673,8 @@ impl FlatRenderer {
         let shown = &mut self.shown;
         let height = shown.height as f32;
         let width = height * size.0 as f32 / size.1 as f32;
-        let own = (width.ceil() as u32 + 2 * MARGIN, shown.height + 2 * MARGIN);
+        let margin = MARGIN + shown.beyond(Vec2::new(width, height));
+        let own = (width.ceil() as u32 + 2 * margin, shown.height + 2 * margin);
         if self.targets.as_ref().is_none_or(|t| t.size != own) {
             self.targets = Some(Targets::new(gpu, own, self));
         }
@@ -697,7 +721,13 @@ impl FlatRenderer {
             pass.set_vertex_buffer(0, self.instances.slice(..));
             pass.draw(0..4, 0..self.count);
         }
-        let mut screen = |pipeline, group, offsets: &[u32], target| {
+        // Only what may be seen is lit. The rest is there for its shadows.
+        let seen = [
+            margin - MARGIN,
+            own.0 - 2 * (margin - MARGIN),
+            own.1 - 2 * (margin - MARGIN),
+        ];
+        let mut screen = |pipeline, group, offsets: &[u32], target, seen: Option<[u32; 3]>| {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("flat"),
                 color_attachments: &[attachment(target, wgpu::Color::BLACK)],
@@ -706,13 +736,22 @@ impl FlatRenderer {
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &self.view_group, &[]);
             pass.set_bind_group(1, group, offsets);
+            if let Some([edge, width, height]) = seen {
+                pass.set_scissor_rect(edge, edge, width, height);
+            }
             pass.draw(0..3, 0..1);
         };
         // Nothing casts a shadow unless there is a lamp to cast it.
         let lamps = &shown.view.lamp[..shown.view.lamps as usize];
         let mut last = 0;
         if lamps.iter().any(|l| l.radius >= 0.0) {
-            screen(&self.seed, &targets.seed_group, &[], &targets.seeds[0]);
+            screen(
+                &self.seed,
+                &targets.seed_group,
+                &[],
+                &targets.seeds[0],
+                None,
+            );
             let largest = own.0.max(own.1).next_power_of_two().ilog2();
             for step in (0..largest).rev() {
                 let offset = step * STRIDE as u32;
@@ -722,14 +761,21 @@ impl FlatRenderer {
                     &targets.flood_groups[last],
                     &[offset],
                     &targets.seeds[next],
+                    None,
                 );
                 last = next;
             }
             let group = &targets.distance_groups[last];
-            screen(&self.distance, group, &[], &targets.field);
+            screen(&self.distance, group, &[], &targets.field, None);
         }
-        screen(&self.light, &targets.light_group, &[], &targets.lit);
-        screen(&self.enlarge, &targets.enlarge_group, &[], output);
+        screen(
+            &self.light,
+            &targets.light_group,
+            &[],
+            &targets.lit,
+            Some(seen),
+        );
+        screen(&self.enlarge, &targets.enlarge_group, &[], output, None);
         if self.over_count > 0 {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("over everything"),
@@ -789,8 +835,14 @@ impl Sheet {
         let colors = texture(gpu, "flat colors", size, COLOR, usage);
         let normals = texture(gpu, "flat normals", size, NORMAL, usage);
         for (picture, [x, y]) in pictures.iter().zip(&places) {
-            let sides = [(&colors, &picture.colors), (&normals, &picture.normals)];
-            for (texture, pixels) in sides.into_iter().filter(|(_, p)| !p.is_empty()) {
+            let level;
+            let facing = if picture.normals.is_empty() {
+                level = LEVEL.repeat((picture.width * picture.height) as usize);
+                &level
+            } else {
+                &picture.normals
+            };
+            for (texture, pixels) in [(&colors, &picture.colors), (&normals, facing)] {
                 gpu.queue.write_texture(
                     wgpu::TexelCopyTextureInfo {
                         texture,

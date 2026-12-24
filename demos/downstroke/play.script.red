@@ -5,7 +5,7 @@ at: file
 kind: overview usage
 concepts: scripted-play fixed-step
 hash: 358fbec2e2dc
-up: fed1b044
+up: aedf38a0
 
 A recording of one whole game, 20,456 ticks or about 170 seconds, which runs in well under a minute. The test `it_can_be_played_from_beginning_to_end` plays it and expects the seal to be set and at least seven birds ([[src/game.rs#tests]]). The even steps, such as `0.3550 -0.0850` for twenty ticks running, suggest that a program wrote it and not a hand (inferred).
 

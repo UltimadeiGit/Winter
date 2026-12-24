@@ -90,7 +90,7 @@ sym: // A plant's body is a tree
 kind: purpose runtime
 concepts: inheritance retype body-of-nodes
 hash: 496d842424ce
-up: 6185c4fb
+up: f1adb913
 
 Each part has two edges for two different questions:
 - `Bears`, from a part to the ones that grow out of it: *where is it?* Only drawing follows these ([[src/look.rs#plant]]).

@@ -47,6 +47,9 @@ fn run() -> Result<(), Failure> {
     while let Some(word) = args.next() {
         match word.as_str() {
             "--frames" => frames = Some(args.next().ok_or("--frames needs a value")?.parse()?),
+            _ if word.starts_with("--") && word != "--help" => {
+                return Err(format!("unknown option '{word}'; try 'bylaw help'").into());
+            }
             _ => words.push(word),
         }
     }

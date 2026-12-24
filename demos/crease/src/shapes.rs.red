@@ -38,7 +38,7 @@ at: 332-363
 sym: /// An arrow as in folding
 kind: runtime
 hash: ed0ce1fb056a
-up: 09e8f9c9
+up: ecfaa2b4
 
 The one shape that depends on the play. It's made anew for each fold that is offered ([[src/game.rs#point]]). The curve is highest in the middle, as in the drawings of a book on origami.
 

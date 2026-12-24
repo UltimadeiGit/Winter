@@ -4,7 +4,7 @@ Notes on crease's game: walking, folding in time, and the picture.
 at: file
 kind: overview subgoals
 concepts: game-loop fixed-step three-positions moving-paper
-hash: f5c9ecfed623
+hash: 4a93bd0ce29b
 
 The largest file, because everything with a *when* or a *look* is here. What can happen is decided in [[src/world.rs]]. In reading order:
 1. **State**: [[#crease-struct]], and where in the game you are ([[#phase]], [[#doing]]).
@@ -98,7 +98,7 @@ at: 127-174
 sym: pub struct Crease {
 kind: purpose invariant
 concepts: three-positions
-hash: 3a1871996a32
+hash: fbeb9cf64eb6
 
 The whole game. The fields that are easy to misread:
 - `at`: where you are **on the paper**, not on the desk. When the paper moves, this doesn't.
@@ -142,7 +142,7 @@ sym: pub fn new(page: usize)
 kind: runtime
 concepts: game-loop
 hash: 5776659fac83
-up: cf70cbf5
+up: 12c7cf16
 
 Makes all meshes once. Those that change (paper, ink, arrow, words) begin empty, to have an id to be set by later.
 
@@ -170,7 +170,7 @@ sym: /// Makes one sheet
 kind: runtime
 concepts: crane-from-a-square
 hash: a73288aadd8d
-up: 819866f1
+up: 83cea955
 
 Takes the four pages as they are now, with every footprint, and cuts them along the crane's creases ([[src/crane.rs#cut-add]]). That is why the end shows where *you* walked.
 
@@ -304,27 +304,29 @@ at: 639-667
 sym: /// The paper has come to rest
 kind: runtime
 concepts: fold-in-time
-hash: 2dbdface6c10
+hash: 789518a48904
 
 The end of a swing. A fold is done in the world only now. An unfold was done at the start, and may need its turn added to `frame`.
 
 Then [[#look]]: has anything come together? So a moth flies up when the paper lands, and not when you press the button.
 
-The texts are for moments, by page and number of folds: they come each time that situation does, and not only the first.
+The texts are for moments, by page and number of folds: they come each time that situation does, and not only the first. The one about a bridge is said here and not in `look`, because a bridge stays whole and `look` is also asked at every step you walk ([[#arrive]]). There it would cover any other text, such as the words of a hint.
+
+`arrow` is emptied, as the next arrow has other paper to move ([[#point]]).
 
 ## look
-at: 669-710
+at: 676-717
 sym: /// Whether anything has come
-kind: runtime pitfall
+kind: runtime
 concepts: halves-and-wholes
-hash: 4fc59ac703b1
+hash: 11e287abf21d
 
-Reacts to pictures that are whole. `places` is worked out before `take`, as the pictures are gone after it, and the moth needs somewhere to fly up from.
+Reacts to keys and moths that are whole. `places` is worked out before `take`, as the pictures are gone after it, and the moth needs somewhere to fly up from.
 
-**Pitfall:** while a bridge is whole, this says "HALF A BRIDGE…" on *every* tick you walk ([[#arrive]]), and so covers any other text. On page 3, the words of a hint are gone as soon as you take a step. The ring stays.
+[[#arrive]] calls it for as long as anything is whole, and a bridge is until its paper is moved. So it says nothing that is true for longer than a moment.
 
 ## reprint
-at: 712-741
+at: 711-740
 sym: /// Prints the page anew
 kind: runtime pitfall
 concepts: halves-and-wholes
@@ -336,7 +338,7 @@ Takes used-up halves off the paper by throwing away their triangles. Which trian
 That is a hidden agreement with [[src/sheet.rs#printed]], where the lines are `[170, 194, 206]`. Print something else in light blue, and it will stay when it should go. Change the lines' colour, and they will get holes.
 
 ## walk
-at: 745-794
+at: 744-793
 sym: fn walk(&mut self
 kind: runtime subgoals
 concepts: three-positions
@@ -355,7 +357,7 @@ Step 6 is where you cross from one sheet onto another. The point on the desk is 
 A footprint every 0.3 squares is printed into the page's own ink, on the side you walk on.
 
 ## arrive
-at: 796-811
+at: 795-810
 sym: fn arrive(&mut self)
 kind: runtime
 hash: 46c97e742e1b
@@ -363,7 +365,7 @@ hash: 46c97e742e1b
 After each step: is something whole here to take, and is this the seal? It comes at the end of [[#walk]], so both are only asked while you push the stick. For pictures made by a fold as you stand still, [[#land]] looks for itself.
 
 ## hint
-at: 813-838
+at: 812-837
 sym: fn ask(&mut self)
 kind: runtime pitfall
 concepts: thinking-ahead background-job
@@ -379,7 +381,7 @@ This is a plain thread, not one of the engine's jobs ([[winter:concept:backgroun
 It also makes the game's course depend on the computer's speed, if only in what is shown. That is probably why the script writer solves by itself (inferred) ([[src/play.rs#page]]).
 
 ## play
-at: 840-875
+at: 839-874
 sym: fn play(&mut self
 kind: runtime
 hash: d8d6bdbda670
@@ -389,7 +391,7 @@ A tick of play. Buttons first, then walking, then the hint's answer, then the pa
 "Previous" is written as "next, `count - 1` times", which saves dealing with negative numbers. Creases that would fold nothing are passed over.
 
 ## lasts
-at: 879-881
+at: 878-880
 sym: fn lasts
 kind: invariant
 hash: 371ee8dc14cb
@@ -398,7 +400,7 @@ up: 6bb8e5ba
 Seconds that each step of the end takes: 0 is the four pages coming together, and 1 to 4 are the folds. [[src/play.rs#play]] waits 340 ticks, 2.83 s, before it presses the button for the next one. If one of the first four becomes longer than that, the button is pressed too early, nothing happens, and the test that plays the game to its end fails.
 
 ## stage
-at: 883-905
+at: 882-904
 sym: fn stage(step
 kind: runtime
 concepts: crane-from-a-square moving-paper
@@ -409,7 +411,7 @@ From a time to a pose of the crane: folds before this step are at 1, later ones 
 After the last fold, `flap` and `bend` beat the wings. `bend` has the same beat but isn't in step with `flap`, so the ends of the wings don't move together with their roots.
 
 ## bake-whole
-at: 953-984
+at: 952-983
 sym: /// Moves the large crane
 kind: runtime subgoals
 concepts: moving-paper
@@ -423,7 +425,7 @@ hash: d35144472ac0
 A script draws only when it takes a picture. If the last one was more than 0.05 s ago (6 ticks), `smooth` is false, and it waits for the thread. So pictures are right, however slow the computer. Pictures closer together than that, in the middle of a fold, may show the paper a little late (read from the code).
 
 ## bake
-at: 986-1015
+at: 985-1014
 sym: /// Works out the paths
 kind: runtime rationale
 concepts: moving-paper path-in-time
@@ -437,7 +439,7 @@ A page at rest is made once, with a path of no length, and `baked` is then set t
 The closure is the whole link to the folding: "where is this point at time t?" ([[src/sheet.rs#place]]). [[src/sheet.rs#mesh]] asks it four times for each point.
 
 ## draw-page
-at: 1017-1127
+at: 1016-1126
 sym: fn draw_page
 kind: runtime subgoals
 concepts: surface-numbers halves-and-wholes
@@ -455,15 +457,15 @@ What stands on the page:
 The `debug_assert!` checks nothing useful. It looks like a way to keep `swing` used (inferred).
 
 ## point
-at: 1129-1161
+at: 1128-1160
 sym: /// The arrow over the chosen crease
 kind: runtime
-hash: 852e8ccccaf3
+hash: 98b856bdbe96
 
-Makes the arrow's mesh, from the middle of what moves to where that lands. `now` is a key that says if the arrow is still the right one: crease, side, number of folds, turned or not. It doesn't say *which* folds. So two different foldings with equally many folds look the same to it, if no arrow was shown in between, and the old arrow would stay (read from the code, not seen happening).
+Makes the arrow's mesh, from the middle of what moves to where that lands. `now` is a key that says if the arrow is still the right one: crease and side. That is enough while the paper lies as it does. When it lands in another way, [[#land]] empties `arrow`, and a new page does too ([[#open]]).
 
 ## words
-at: 1263-1338
+at: 1258-1333
 sym: /// A strip of paper
 kind: runtime
 concepts: surface-numbers
@@ -475,7 +477,7 @@ The text is a real strip of paper held 2 units before the camera, with letters a
 Meshes are only made when a text has changed. The second line, with the controls, is chosen here and not by `say`.
 
 ## follow
-at: 1340-1381
+at: 1335-1376
 sym: /// Where to look from
 kind: runtime
 hash: 5a654245f746
@@ -485,7 +487,7 @@ The camera goes part of the way with you, so that the whole page stays in view: 
 It eases by a share of what is left each tick. That is only right because ticks have one length ([[winter:concept:fixed-step]]).
 
 ## spring
-at: 1384-1388
+at: 1379-1383
 sym: /// A spring that ends
 kind: usage
 hash: 54b064c37df7
@@ -493,7 +495,7 @@ hash: 54b064c37df7
 For things that pop up: trees, houses, the crane ([[#stands-tick]]). 190 is how hard it pulls and 15 how much it is braked. That is too little to stop it dead, so it overshoots a bit.
 
 ## tick
-at: 1395-1471
+at: 1390-1466
 sym: fn tick(&mut self
 kind: runtime subgoals
 concepts: fixed-step
@@ -506,7 +508,7 @@ hash: 45c11296026a
 5. The camera.
 
 ## stands-tick
-at: 1443-1468
+at: 1438-1463
 sym: for stands in &mut self.stands
 kind: runtime
 hash: d37807ec0d0f
@@ -516,7 +518,7 @@ Trees and houses fold up flat while paper moves and wherever other paper covers 
 The crane on its seal does the same, and is then seen for the first time when its side faces up.
 
 ## view
-at: 1473-1570
+at: 1468-1565
 sym: fn view(&mut self, _: f32)
 kind: runtime pitfall
 concepts: moving-paper finish-shader
@@ -534,7 +536,7 @@ Two things here belong together with WGSL, by position only:
 Most of what a frame changes is about drawing: which paths are baked, what is worked out ahead, when it last drew. The exception is `self.facing`, which is set in here during the last folds. Nothing depends on it but the figure's direction.
 
 ## bindings
-at: 1611-1660
+at: 1606-1655
 sym: pub fn bindings
 kind: usage pitfall
 hash: a38222b0b0a8
@@ -545,7 +547,7 @@ Every control, by name. Scripts use the same names, such as `tap fold` ([[winter
 **Pitfall:** `RightTrigger` here is the *shoulder* button R1, as the help says. The analogue trigger below it is another button.
 
 ## situation
-at: 1662-1687
+at: 1657-1682
 sym: /// What a player who already
 kind: purpose
 concepts: scripted-play
@@ -556,10 +558,14 @@ A window for the automatic player ([[src/play.rs]]). It may *look* at this, but 
 `busy` includes `wants`, so a button that is waiting for the flap to come down counts as not finished.
 
 ## tests
-at: 1689-1700
+at: 1684-1695
 sym: #[cfg(test)]
 kind: usage
-hash: c1142682d657
+hash: d3e3f81d04a2
 up: 07302b8b
 
-Begins the last fold and draws a frame before any tick. From the name, there was once a crane that didn't move in that case (inferred). Whole games are played in [[src/play.rs#tests]].
+- One begins the last fold and draws a frame before any tick. From the name, there was once a crane that didn't move in that case (inferred).
+- One makes the bridge of page 3, puts another text in place, and walks: the text has to stay ([[#land]]).
+- One makes the first two folds of page 4 in both orders. The arrow for the third has to differ ([[#point]]).
+
+`fold`, `unfold` and `go` do at once what takes time in a game. Whole games are played in [[src/play.rs#tests]].

@@ -5,7 +5,7 @@ at: file
 kind: overview subgoals
 concepts: flat-picture
 hash: 612fd86adc5f
-up: 6e0dd6d1
+up: 53880680
 
 Six stages in one file, in the order they run: [[#sprites]], [[#seed]] and [[#flood]], [[#distance]], [[#light]] with [[#reaches]], [[#enlarge]], [[#over]]. [[crates/winter-render/src/flat.rs#passes]] calls them.
 
@@ -121,7 +121,7 @@ at: 359-396
 sym: // ---- Enlargement
 kind: runtime rationale
 hash: e76009746529
-up: 23ea493d
+up: 0fba043f
 
 Enlarging by a number that isn't whole makes some pixels wider than others if you take the nearest, and blurs all if you smooth. This does neither: inside a pixel the colour is flat, and only at its border is there a blend, one *screen* pixel wide (`fwidth`).
 

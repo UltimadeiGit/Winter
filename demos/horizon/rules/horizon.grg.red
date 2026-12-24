@@ -4,7 +4,7 @@ Notes on the rules: all that the land and the things on it can do.
 at: file
 kind: overview subgoals
 concepts: mesh-as-graph due-clock exec sequence
-hash: 7f6e808e08c3
+hash: cccddc0162ed
 up: 13f5ca05
 
 All of the world's behaviour. Rust calls three rules by name: `Advance` 30 times a second, `Wake` once, and `Heave` when you raise or dig ([[src/world.rs#apply]]).
@@ -45,7 +45,6 @@ These belong to the outer graph. While rules are at work inside a shape, by `in`
 `::begun` has to be far in the future while the hole sleeps. Its default would be 0, which would mean "woke at the start", so Rust sets it to 2³⁰ ([[src/world.rs#constants]]). [[#bend]] tests `::begun > ::tick` for this.
 
 `::slipped` carries news from one graph to another. It is filled inside the land's graph and read by [[#uproot]] outside it, in the same tick, and then emptied.
-
 ## bent
 at: 8-28
 sym: // ---- The shape of space
@@ -68,7 +67,7 @@ sym: // How far the bend has come
 kind: runtime invariant
 concepts: bend-map
 hash: e937d8696261
-up: 332f4023
+up: 2e3984e5
 
 The bend spreads outwards at 60 m/s, and takes 9 s wherever it arrives. The rim, 170 m away, starts 2.8 s after the hole wakes and is done at 11.8 s. That end has to come well before [[#breaking]].
 
@@ -95,7 +94,7 @@ sym: // ---- The world
 kind: runtime invariant
 concepts: exec subgraph
 hash: 723247a5324d
-up: 87d89ca4
+up: 6a131707
 
 One tick of everything. The order is what makes news arrive in time:
 1. the tick moves on **first**, so all that follows works at the new time;
@@ -113,18 +112,21 @@ at: 55-66
 sym: // Something torn loose gets
 kind: purpose runtime
 concepts: shared-shape subgraph
-hash: 0e64d6b31aeb
+hash: 161c9b1e1aa0
+up: 1aeadb2c
 
 `x.shape = copy(x.shape)` is the moment a tree stops being "a tree" and becomes *this* tree. Until then all 239 are one graph ([[concept:shared-shape]]).
 
-The `exec` copies five attributes into sequence variables before it goes inside. In `in x.shape { … }` the graph in hand is the shape, and `x` is a node of the outer one, so its attributes have to be brought along by value.
+The `exec` copies the thing's attributes into sequence variables before it goes inside. In `in x.shape { … }` the graph in hand is the shape, and `x` is a node of the outer one, so its attributes are brought along by value. `under` is a node of the *land's* graph that `x` only remembers, so it means the right face once inside `w.shape`, and nowhere else ([[winter:crates/winter-graph/src/rewrite.rs#inside]]).
+
+The height is not simply `x.py`. That is where the thing was put at first, and its ground may have been raised or dug since. `Height`, applied inside the land to `under`, gives the middle of the thing's face as it lies now in the flat world, which is where the thing has been drawn. If the face weren't there any more, `py` would keep the value of `x.py`.
 
 `x.root in ::slipped` compares nodes of the land's graph. Neither the thing nor its shape is in that graph, and the comparison doesn't need it to be.
 
 ## plant
-at: 68-85
+at: 76-93
 sym: rule Plant
-kind: runtime pitfall
+kind: runtime
 concepts: rest-and-now bend-map
 hash: c39cc4c29879
 up: f7931956
@@ -133,10 +135,10 @@ A shape's points are where they are on a tree of size 1 standing at the origin. 
 
 The points are loose at once, and due next tick.
 
-**Pitfall, and a bug:** the thing goes where `px, py, pz` say it was *at first*. If you raised or dug the ground under it, it was drawn on the changed ground until now, and at this moment jumps back. With the ground under a tree raised by 3 m, its points jumped by up to 2.95 m, where it was 0.43 m without. Nothing updates `py` when [[#lift]] changes a point's `ry`.
+Ground that was raised on one side also tilts what stands on it, for as long as it is drawn as an instance. Here it is planted upright, at the right height, so a tall thing straightens as it comes loose. With one corner raised by 3 m, a point of a house near the middle still moved by 2.2 m, and one of a rock by 0.4.
 
 ## drift
-at: 87
+at: 95
 sym: rule Drift
 kind: runtime
 concepts: subgraph all-bracket
@@ -145,7 +147,7 @@ hash: f0ce0162d46a
 A `Pass` for every free thing, for ever, also once all of its points have been swallowed: its clock is still there. With nothing left of the land or of the 368 things a tick still took about 3 ms.
 
 ## pass
-at: 89-101
+at: 97-109
 sym: // ---- One mesh
 kind: runtime subgoals invariant
 concepts: due-clock sequence all-bracket
@@ -167,7 +169,7 @@ In order:
 Every point due must leave the tick, by moving on, by coming to rest or by being deleted. One left behind would be found again 32 ticks later, about a second.
 
 ## wake
-at: 103
+at: 111
 sym: rule Wake
 kind: runtime
 concepts: exec
@@ -179,7 +181,7 @@ Notes the time, then gets every point of the land going. Things on the land need
 `eval` stands before `exec` for a reason. The rules called later must see the new `::begun`.
 
 ## stir
-at: 105-117
+at: 113-125
 sym: rule Stir
 kind: runtime rationale
 concepts: due-clock negative
@@ -193,12 +195,12 @@ A clock of 32 ticks can't say anything later than 31 from now. So the 3,799 poin
 The `negative` leaves out points that are on their way already, say because you were raising the ground. They have an appointment, and [[#bend]] will notice then that the hole has woken.
 
 ## bend
-at: 119-161
+at: 127-169
 sym: // The next stretch of a point's way
 kind: runtime subgoals
 concepts: path-in-time bend-map due-clock
 hash: 7649e32ca25d
-up: 332f4023
+up: 2e3984e5
 
 A point's path has ended, and it needs another. In steps:
 1. **Work out exactly where it is now**, from its flat place and not from where the last path left it. Errors therefore never add up.
@@ -209,7 +211,7 @@ A point's path has ended, and it needs another. In steps:
 Over the whole bend a point takes about 12 paths. More than half of all paths have the greatest length, 31 ticks, for which the clock has room. The test `space_bends_as_the_formula_says` checks places *between* ticks, to within 5 cm ([[src/world.rs#tests]]).
 
 ## middle
-at: 138-155
+at: 146-163
 sym: for(i:int in [1:3])
 kind: rationale runtime
 concepts: fitted-path
@@ -226,7 +228,7 @@ The error grows with h⁴. So if it is `off` for this length, it would be 1 for 
 After a third failure the loop ends with `h` made smaller once more, while `tx` and `lasts` belong to the longer try. The point is then due before its path is over. No harm comes of it, because step 1 of [[#bend]] starts from the truth. It happened for 1,395 of 83,089 paths in one whole bend.
 
 ## breaking
-at: 163-171
+at: 171-179
 sym: // ---- Falling
 kind: runtime invariant pitfall
 concepts: numbers-twice
@@ -240,7 +242,7 @@ The end begins 420 ticks (14 s) after the hole wakes, at the 125 points further 
 The last path ends 386 ticks after waking, so there are 34 ticks to spare.
 
 ## loosen
-at: 173-187
+at: 181-195
 sym: rule Loosen
 kind: purpose invariant
 concepts: coming-apart negative random
@@ -255,7 +257,7 @@ It fails for points under way or loose already. The callers rely on that: [[#spr
 `::slipped.add(p)` tells the things standing here ([[#uproot]]).
 
 ## spread
-at: 189-195
+at: 197-203
 sym: // What has just let go
 kind: runtime
 concepts: coming-apart all-bracket
@@ -267,7 +269,7 @@ How the break travels: from a point to all that share a face with it, and so on,
 `falls == 1` is a delay. A point's first appointment finds `falls` at 0, and [[#fall]] then gives it a first stretch of 8 to 12 ticks. When that is over, it is due with `falls` at 1, and takes its neighbours along: once, since after that `falls` is 2. With 0 in place of 1 the land was all gone 7 s after breaking instead of 26.
 
 ## crack
-at: 197-208
+at: 205-216
 sym: // Faces stretched too far
 kind: runtime
 concepts: coming-apart
@@ -280,7 +282,7 @@ Once the land is bent and at rest, its edges are 1.9 m long on average, so a typ
 A face can match several times in one pass, once for each stretched edge. Later calls of [[#break]] find little or nothing left to do.
 
 ## break
-at: 210-222
+at: 218-230
 sym: // Each corner that others share
 kind: runtime pitfall
 concepts: coming-apart iterated isomorphic
@@ -295,7 +297,7 @@ Gives a face corners of its own: for each corner that other faces use too, the `
 **Pitfall, and probably a slip:** `t` is part of what is repeated, and one match may not use a node twice, in different repetitions either ([[winter:concept:isomorphic]]). So **of the corners that are due on the same tick, only one is split off**. In a test with two faces sharing an edge, both points due on one tick, the first `Break` made one new point instead of two. With different ticks it made two. In play this only delays a tear, since a face that is still stretched cracks again.
 
 ## dust
-at: 224-228
+at: 232-236
 sym: rule Dust
 kind: purpose
 concepts: negative delete
@@ -304,7 +306,7 @@ hash: aadf1083fcda
 A point without faces draws nothing, but would go on falling and being worked out. They come from [[#swallow]], which deletes a point's faces and leaves the other two corners.
 
 ## fall
-at: 230-272
+at: 238-280
 sym: // The next stretch of a point's orbit
 kind: runtime subgoals rationale
 concepts: path-in-time due-clock
@@ -322,7 +324,7 @@ The first stretch is 8 to 12 ticks whatever the distance, which sets how fast th
 A point that isn't at rest is worked out again at every stretch, and near the hole at every tick or two. That is why falling costs ten times what bending does ([[README.md#numbers]]).
 
 ## near-the-hole
-at: 252-269
+at: 260-277
 sym: if (r < 20.0)
 kind: runtime invariant
 concepts: numbers-twice
@@ -337,7 +339,7 @@ What happens by distance at the end of the stretch:
 4.5 has to be a little more than the hole's final radius, 4.2, which is in Rust ([[src/game.rs#constants]]). Much more and things would vanish in plain sight.
 
 ## swallow
-at: 274-278
+at: 282-286
 sym: rule Swallow
 kind: runtime
 concepts: iterated delete
@@ -348,7 +350,7 @@ The point has arrived, and it goes with every face it has. Deleting a node takes
 `Pass` calls it as `Swallow(t)*`, one after another, not `[Swallow(t)]`. Two points that arrive together may share a face, and with `[ ]` both matches are found before either is applied. The author may have wanted to be safe from deleting that face twice (inferred: the comment doesn't say). In Winter it makes no difference that could be measured: with `[Swallow(t)]` the land ended the same way, on the same tick, with no error.
 
 ## heave
-at: 280-294
+at: 288-302
 sym: // ---- Changing the land by hand
 kind: runtime rationale
 concepts: all-bracket exec
@@ -363,7 +365,7 @@ Your hill: the point you aim at by the whole amount, its neighbours by 0.7 of it
 Rust applies this to the land's graph directly ([[src/world.rs#apply]]), with ±1.3 ([[src/game.rs#heave]]).
 
 ## lift
-at: 296-314
+at: 304-322
 sym: // Only points at rest
 kind: runtime usage pitfall
 concepts: rest-and-now due-clock

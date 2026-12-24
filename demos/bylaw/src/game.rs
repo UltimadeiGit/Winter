@@ -30,6 +30,7 @@ struct Moment {
     world: World,
     feet: Vec2,
     changes: u32,
+    freed: Option<f32>,
 }
 
 /// A law being changed. Nothing has happened to the world yet.
@@ -78,7 +79,7 @@ pub struct Bylaw {
 impl Bylaw {
     pub fn new() -> Result<Self, Failure> {
         let world = World::new()?;
-        let start = world.start();
+        let start = world.start().expect("you begin in the picture");
         Ok(Self {
             shown: Shown::new(&world),
             feet: [start; 2],
@@ -113,6 +114,7 @@ impl Bylaw {
             world: self.world.split(),
             feet: self.feet[1],
             changes: self.changes,
+            freed: self.freed,
         });
     }
 
@@ -125,7 +127,7 @@ impl Bylaw {
         self.world = last.world;
         self.changes = last.changes;
         self.feet = [last.feet; 2];
-        self.freed = None;
+        self.freed = last.freed;
         self.shown = Shown::new(&self.world);
         self.press = 1.0;
         self.say("TAKEN BACK. THE WORLD IS AS IT WAS.");
@@ -334,8 +336,10 @@ impl Bylaw {
             return false;
         }
         if changed || self.seconds >= panel.next {
-            // Over, and long enough to be looked at: once more from the start.
-            if changed || panel.still > 14 || panel.steps > 70 {
+            // Over, and long enough to be looked at: once more from the start. A law
+            // that has not got everywhere yet may still have something to change.
+            let over = panel.still > 14 && panel.proof.has_spread();
+            if changed || over || panel.steps > 70 {
                 panel.proof = panel.draft.split();
                 panel.shown = Shown::new(&panel.proof);
                 panel.steps = 0;
@@ -396,7 +400,7 @@ impl Bylaw {
         use Kind::*;
         match row {
             _ if self.freed.is_some() => "NO LAW REACHES YOU HERE.",
-            30.. if laws[0][..2].contains(&Nothing) => {
+            30.. if laws[0][..2].contains(&Nothing) && left(30, 40, &[Tree]) > 60 => {
                 "THE WOOD HAS GROWN OVER EVERYTHING BUT YOU. THE LAW BESIDE YOU SAYS IT MUST."
             }
             26.. if left(26, 30, &[Water]) > 25 => {
@@ -510,7 +514,7 @@ impl Game for Bylaw {
         if tick.input.pressed("again") {
             self.remember();
             if let Ok(new) = World::new() {
-                self.feet = [new.start(); 2];
+                self.feet = [new.start().expect("you begin in the picture"); 2];
                 self.world = new;
             }
             self.shown = Shown::new(&self.world);
@@ -888,6 +892,43 @@ mod tests {
         player.tap("undo undo undo undo undo undo");
         assert_eq!(start, (laws(&player.game), kinds(&player.game)));
         assert_eq!(player.game.world.carried(), None);
+    }
+
+    #[test]
+    fn being_out_can_be_come_back_to() {
+        let mut game = Bylaw::new().unwrap();
+        play(&mut game, &std::fs::read_to_string(WHOLE).unwrap());
+        let changes = game.changes;
+        play(&mut game, "0 tap again\n60 end");
+        assert!(!game.world.is_free() && game.freed.is_none());
+        play(&mut game, "0 tap undo\n60 end");
+        assert!(game.world.is_free() && game.freed.is_some());
+        assert_eq!(game.changes, changes);
+        // Once more, to before the last thing that you did in the picture.
+        play(&mut game, "0 tap undo\n60 end");
+        assert!(!game.world.is_free() && game.freed.is_none());
+    }
+
+    #[test]
+    fn a_proof_waits_for_what_is_far_away() {
+        let mut game = Bylaw::new().unwrap();
+        // The law of the wall is brought to the south of a thinned wood.
+        game.world.turn(0);
+        for _ in 0..60 {
+            game.world.step();
+        }
+        game.world.lift(3);
+        let mut all = 0..game.world.cells.len();
+        let row = |i: usize| game.world.row(game.world.cells[i].at);
+        let south: Vec<usize> = all.by_ref().filter(|i| row(*i) == 37).collect();
+        let site = south.into_iter().find(|i| game.world.put(*i));
+        game.feet = [game.world.cells[site.unwrap()].at; 2];
+        let stones = |w: &World| w.cells.iter().filter(|c| c.kind == Kind::Stone).count();
+        // Read backwards, it makes a crowd of the wall, once word of it gets there.
+        play(&mut game, "0 tap turn\n385 end");
+        let panel = game.panel.as_ref().unwrap();
+        assert_eq!(panel.blocks[0], 3);
+        assert!(stones(&panel.proof) < stones(&panel.draft));
     }
 
     #[test]

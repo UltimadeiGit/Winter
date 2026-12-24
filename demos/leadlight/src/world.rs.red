@@ -4,10 +4,10 @@ Notes on world.rs: the window as a graph, and ways to read it.
 at: file
 kind: overview subgoals
 concepts: window-graph winter:host-graph
-hash: 7db6f3dfae44
+hash: 90ac3b9d05e1
 
 The border between Rust and the rules. In reading order:
-1. **Names**: class and attribute names looked up once ([[#names]], [[#slots]]).
+1. **Names**: class names looked up once ([[#names]]). Attributes are looked up when they are read ([[#slots]]).
 2. **Reader**: small questions to ask of a graph, such as "the chips of this pane" ([[#reader]]).
 3. **World**: the graph, the engine, and how the window is built ([[#new]]).
 4. **Changing it**: only by [[#apply]], a rule at a time.
@@ -41,59 +41,57 @@ A new class of pane or side has to be added in the model, in the lists in [[#nam
 
 ## names
 at: 33-101
-sym: /// The classes and attributes
+sym: /// The classes that Rust reads
 kind: usage pitfall
 concepts: winter:graph-model
-hash: 00a7ba8a2ac0
+hash: f7e4a38451fc
 
-Looks up every name once, at the start, so that a wrong name fails there and not in the middle of a game.
+Looks up every class once, at the start, so that a wrong name fails there and not in the middle of a game. A wrong name of an attribute fails when it is first read ([[#slots]]).
 
 **Pitfall:** `within` is the edge class `In`, from chip to pane. The edge class `Within`, from shape to tier, is not in this struct.
 
 The order in `sides` and `panes` is relied on by position: [[#pane-kind]] and `side_kind` turn an index into a kind, and [[#new]] takes `sides[3]` for `Bar` and `sides[1]` for `Lead`.
 
 ## slots
-at: 54-64
-sym: const SLOTS
-kind: pitfall invariant
+at: 86-96
+sym: fn value(self, node: NodeId, name: &str)
+kind: rationale
 concepts: winter:attribute
-hash: 2a0b7cfcf00e
+hash: 648bf846c019
 up: f17a533a
 
-One map from attribute name to slot, for **all** classes together. It can hold one slot for each name, which goes wrong when two unrelated classes use the same name:
-- `hue` is in `Pane` and in `Shape`. Someone has seen to that: the shape's is stored as `"shape_hue"`.
-- **`n` is in `Chip` and in `Tier`**, and the later one wins, so [[#reader|`middle`]] reads a chip's `n` with the tier's slot. It works because both happen to be third in their class, slot 2.
+Finds an attribute by its name **and the class of the node it is asked of**. The class matters, as classes that have nothing to do with each other can use one name for different slots: `hue` is in `Pane` and in `Shape`, and `n` is in `Chip` and in `Tier`.
 
-Tried: with one more attribute in `Part`, before the tier's `n`, the slot becomes 3. For a chip that is `size`, which isn't an `int`, so `n` reads as 0. All middles are then far off, and `cracks_run_on_and_undo_mixtures` fails with "from 766 to 766". Nothing in Rust reads the tier's `n`, so taking it out of the list would be the cure.
+A name that the class doesn't have is a mistake in the program, and panics.
 
 How slots are given out: [[winter:crates/winter-graph/src/model.rs#lay-out]].
 
 ## reader
-at: 103-184
+at: 78-159
 sym: /// Reads a graph by the names
 kind: usage
 concepts: window-graph
-hash: 00cdc83d0792
+hash: 8ede205fde83
 
 A graph and its names, borrowed together, and cheap to copy. It can be made for any graph with this model, not only for the world's own.
 
 The questions follow edges one step: `ends` (side to spots), `chips` (side to chips), `sides` (chip to sides), `pane` and `chips_of` (chip to pane and back). To get from a chip to its neighbours, chain two: for each of `sides(chip)`, the one of `chips(side)` that isn't `chip`. There is no edge for "neighbour" ([[concept:window-graph]]).
 
-`int` and its like give 0 if a slot holds another type, with no error. That's what hides the trouble in [[#slots]].
+`int` and its like give 0 if the attribute is of another type, with no error.
 
 ## pane-kind
-at: 186-210
+at: 168-192
 sym: pub fn side_kind
 kind: runtime
 hash: f48014177883
-up: b8b4c2d2
+up: 5bc298de
 
 From class to kind by position in the lists of [[#names]]. `PaneKind::Lit` stands twice in `kinds` because `Crowned` is the seventh class.
 
-**Asking about a pane that has been deleted panics** ("is gone"), here first of all. See [[src/game.rs#stale-ahead]] for a place where that happens.
+**Asking about a pane that has been deleted panics** ("is gone"), here first of all. See [[src/game.rs#stale-ahead]] for a place where it has to be asked first whether the pane is still there.
 
 ## shape
-at: 230-237
+at: 212-219
 sym: /// The number of the shape
 kind: runtime
 concepts: night
@@ -104,7 +102,7 @@ Looks along `By` **before** `Of`. A murky pane has both: its own part, and the s
 A pane of the background gives `None`, as its part is a tier.
 
 ## world-struct
-at: 240-249
+at: 222-231
 sym: pub struct World
 kind: invariant
 concepts: winter:host-graph
@@ -115,7 +113,7 @@ hash: 9e2f29a53489
 It is not true of panes, which come and go with every crack and melt. Don't keep the id of one from tick to tick.
 
 ## new
-at: 251-394
+at: 233-376
 sym: /// Builds the window, with you
 kind: runtime subgoals
 concepts: window-graph voronoi-pairs tiers
@@ -136,7 +134,7 @@ The sums are doubled (`sum.x * 2.0`) because [[rules/leadlight.grg#middle]] coun
 The size of it: 1,273 spots, 2,038 sides and 766 chips.
 
 ## petals
-at: 307-311
+at: 289-293
 sym: for k in 0..8
 kind: invariant
 concepts: tiers
@@ -148,7 +146,7 @@ Relies on the **last eight shapes being the petals, in order round the rose**. [
 Each pair gets an edge in both directions, for [[rules/leadlight.grg#bring]].
 
 ## side-nodes
-at: 347-372
+at: 329-354
 sym: for (k, &a) in cut.corners
 kind: runtime invariant
 concepts: window-graph tiers
@@ -162,7 +160,7 @@ Chips of different tiers get a `Bar`, all others `Lead`. `level` counts the hear
 `order` keeps the sides in the order they were found. A `HashMap` gives another order in each run, and with it other matches, other chance and scripts that no longer fit.
 
 ## apply
-at: 403-407
+at: 385-389
 sym: /// Applies a rule. Says
 kind: usage pitfall
 concepts: winter:rule-parameters
@@ -176,17 +174,17 @@ A wrong name or a wrong number of arguments is not `false` but a panic, as it ca
 **Pitfall:** a node of the wrong class gives plain `false`. `Strike` with a `Dark` pane, or `Drop` with you in place of the pane, just finds no match (tried), so a mix-up of two nodes looks like a refusal.
 
 ## bring
-at: 434-451
+at: 416-433
 sym: /// Tries to give a shape
 kind: usage
 concepts: tiers
-hash: 7a13bc79c63c
+hash: 2d88a25cee2b
 up: d1af8548
 
 [[rules/leadlight.grg#bring]] decides. `is_beside` states the rule about petals a second time, in Rust, only so that the game can say *why* it was refused ([[src/game.rs#bring]]). If you change the one, change the other.
 
 ## tests
-at: 462-545
+at: 444-527
 sym: #[cfg(test)]
 kind: invariant usage
 concepts: window-graph

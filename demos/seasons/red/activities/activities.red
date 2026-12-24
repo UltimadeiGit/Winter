@@ -42,7 +42,7 @@ Most people say 0.15 for all twelve, reading the rule as "each plot two steps aw
 ## predict-length
 kind: activity predict
 about: [[src/main.rs#report]]
-up: d0ad6a49
+up: 80e8f07a
 
 `--length` says how many seconds a year has, 240 as a rule. You let one year pass at `--length 240` and one at `--length 60`. Predict for the second: will about as many seams have broken by the end of the year? Will plants float?
 
@@ -57,7 +57,7 @@ cargo run --release -p seasons -- years 1 --length 60
 Find something in [[rules/seasons.grg]] that depends on `::seconds`. How many things are there?
 
 ### answer
-Near year 1 it's **over 1,200 rifts against 8**, and in the short year **nothing ever floats**. The plants there also live through the winter: 38 of them, for want of time to die.
+Near year 1 it's **over 1,200 rifts against none**, and in the short year **nothing ever floats**. The plants there also live through the winter: 38 of them, for want of time to die.
 
 Only two rules use `::seconds`: Tick, to move the year on, and Rot. Everything else goes by so much a *tick*, and the short year has 600 ticks instead of 2,400 ([[concept:rates-per-tick]]). It's natural to take `--length` for a speed. Holding T is that: more ticks a second, and the same year.
 
@@ -76,8 +76,8 @@ At the start all the water, about 541 units, is in the ground. Predict where mos
 Then run `cargo run --release -p seasons -- years 2` and read the columns `sky`, `mirror` and `water`. The last is a mean, so multiply it by 901.
 
 ### answer
-1. In the **sky**: 392, with 5 in the mirror and 0.16 × 901 = 144 in the ground.
-2. In the **mirror**: 448, with 35 in the sky and about 54 in the ground.
+1. In the **sky**: 390, with 5 in the mirror and 0.16 × 901 = 144 in the ground.
+2. In the **mirror**: 449, with 35 in the sky and about 54 in the ground.
 3. In the **ground** again: 0.57 × 901 = 514.
 
 Each adds up to about 541. The surprise is usually the first: nothing on the screen says that the air is full of water in autumn. But it has to be, for winter to have something to bring down ([[concept:closed-water]]). It's also why the ground is driest, and cracks, just then.
@@ -86,7 +86,7 @@ Each adds up to about 541. The surprise is usually the first: nothing on the scr
 kind: activity predict
 about: [[src/game.rs#sinking]]
 demo: [[demo:into-the-mirror]]
-up: 65c4f04c
+up: 9ba42fe5
 
 In winter you walk out onto the mirror, stop, and take your hands off the keys. What happens to you in the next ten seconds, and where are you at the end?
 
@@ -203,7 +203,7 @@ rule Split(t:Tip, n:Plant) {
 }
 ```
 
-The other is to ask for more than all tips together can spend: `n.sap > 1.0` in Fork, for two tips. But then the four tips after that die of Lengthen, which also asks too little (0.7 for up to 4 × 0.25), so that needs `> 1.0` as well. The first cure passes with Fork alone. All of these were run. In the unchanged rules 77 plants died in the check, and with a cure the largest have 16 parts, all that the depths allow.
+The other is to ask for more than all tips together can spend: `n.sap > 1.0` in Fork, for two tips. But then the four tips after that die of Lengthen, which also asks too little (0.7 for up to 4 × 0.25), so that needs `> 1.0` as well. The first cure passes with Fork alone. All of these were run. In the unchanged rules 44 plants died in the check, and with a cure the largest have 16 parts, all that the depths allow.
 
 Lengthen can kill in the same way in the first cure too, though none did in the check. Guard it likewise if you want to be thorough.
 
@@ -213,7 +213,7 @@ Run `cargo test --release two_years` in the sandbox after pressing Check. With F
 kind: activity make
 about: [[rules/seasons.grg#widen]]
 sandbox: yes
-up: ea342d70
+up: c27686fa
 
 **Give the player a way to mend the ground: spend one carried seed to close one rift at the plot in front of you.**
 

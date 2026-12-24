@@ -4,7 +4,7 @@ Notes on meshes: vertices, shapes, and vertices that move by themselves.
 at: file
 kind: overview
 concepts: path-in-time
-hash: ac95c2cbd690
+hash: cb5cd038645e
 
 Triangles, on the CPU's side. Three things live here:
 1. the data: [[#vertex]], [[#motion]] and [[#mesh-struct]], laid out as the GPU reads them;
@@ -133,20 +133,20 @@ The last byte of `color` is the glow ([[#vertex]]).
 ## append
 at: 275-280
 sym: pub fn append
-kind: usage pitfall
-hash: 788b8f900f50
+kind: usage
+hash: f0915a2a7945
 
 Joins two meshes into one, to be drawn in one go with one matrix and one `object` number.
 
-**Pitfall:** `motion` isn't taken along, and neither is `two_sided`. Appending a mesh that moves gives vertices with no motion (tried: 8 vertices, 0 motions). Append first, and give out motions afterwards.
+`motion` comes along. If only one of the two has any, the other's vertices get motions that stay put, since the list has to be empty or complete ([[#mesh-struct]]). `two_sided` is for a whole mesh, so if either has it, the result does.
 
 [[#motion]] says what a mesh that moves needs.
 
 ## tests
-at: 307-347
+at: 316-356
 sym: #[cfg(test)]
 kind: usage
-hash: 85203c483378
+hash: db204ac39190
 up: 35674c34
 
 `faces_agree_with_their_normals` checks every triangle of every shape. Add a new shape to its list and you'll know at once if it's inside out.

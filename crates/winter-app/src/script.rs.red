@@ -4,7 +4,7 @@ Notes on scripts: input written down in advance.
 at: file
 kind: overview usage
 concepts: fixed-step scripted-play
-hash: 52c441b88da8
+hash: 3657534f832a
 up: 107f9b00
 
 A script is a text file of input, one line per instruction, each starting with the tick it happens on (120 ticks a second, by default). `axis` holds until changed, `tap` presses and releases in one tick, `shot` saves a picture, and `end` stops. The format is in the comment at the top of the file.
@@ -43,19 +43,19 @@ With real devices `each` has at least the keyboard, and one more for each gamepa
 ## play
 at: 96-114
 sym: /// Updates the input for a tick.
-kind: runtime pitfall
+kind: runtime
 concepts: scripted-play
-hash: 7c138d61e6eb
+hash: fc25034f2062
 up: ab010bc9
 
 Clears what lasts one tick, then does the lines for this tick to **two** inputs: the device named, and the one for all devices together.
 
-**Pitfall:** the one for all together simply does as the last line says. Real devices are combined, so an action stays held as long as *any* device holds it ([[crates/winter-app/src/input.rs#fill]]). In a script, `0 press jump`, `1 press 1/jump`, `2 release 1/jump` leaves `input.held("jump")` false although device 0 still holds it. `each` is right in both cases. Only scripts for several players can tell.
+The one for all together is worked out from `each`, by the rules for real devices ([[crates/winter-app/src/input.rs#fill]]): an action is held as long as *any* device holds it, and an axis is what the desk says plus the most tilted of the gamepads. So after `0 press jump`, `1 press 1/jump`, `2 release 1/jump` it's still held, by device 0. With one device an axis is taken as it stands, since working it out again could change its last digit, and with it a recorded game.
 
-A second `press` in a row isn't a new press. A `tap` on something already held *is* one, and also lets it go: `held` is false from then on, until the next `press`.
+A second `press` in a row isn't a new press. A `tap` on something already held *is* one, and also lets it go: `held` is false from then on, until the next `press`, unless another device holds it.
 
 ## split
-at: 127-144
+at: 143-160
 sym: /// The number of the device
 kind: usage
 hash: dbd1f58423a9
@@ -64,10 +64,10 @@ up: edea8475
 `1/jump` is `jump` on device 1: the first gamepad ([[crates/winter-app/src/input.rs#desk]]). Without a number it is device 0, the keyboard and mouse, *whatever the action is bound to*. If what stands before the slash isn't a number, the whole word is taken as a name, and is then refused as not bound.
 
 ## tests
-at: 146-215
+at: 162-231
 sym: #[cfg(test)]
 kind: usage
-hash: 902c0fe1ba79
+hash: 6113841a8fb0
 up: c92dd618
 
 `plays_back_in_order` is a table of what each instruction does to `pressed`, `held` and `released`, tick by tick. It's the clearest statement of `tap`: pressed and released, but not held, all in one tick. That is also how a real tap between two ticks arrives ([[crates/winter-app/src/input.rs#input-struct]]).

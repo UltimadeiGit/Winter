@@ -1,7 +1,7 @@
 // Ink on paper. What was drawn says how much ink went where. This is what the
 // paper makes of it: ink creeps along its fibres, and settles where it dries last.
 //
-// tune[0]: the middle of the view, and how much of the world a pixel is.
+// tune[0]: the middle of the view, and how much of the world is in it from top to bottom.
 
 fn ink_at(p: vec2i) -> vec3f {
     return -log(max(color_at(p), vec3f(0.006)));
@@ -14,7 +14,8 @@ fn octaves(p: vec2f) -> f32 {
 fn finish(pixel: vec2i) -> vec3f {
     let n = params.supersample;
     let size = vec2f(textureDimensions(id_map)) / f32(n);
-    let scale = params.tune[0].z;
+    // How much of the world a pixel is.
+    let scale = params.tune[0].z / size.y;
     let middle = pixel * n + n / 2;
     let kind = id_at(middle) & 255u;
     let at = params.tune[0].xy + (vec2f(pixel) + 0.5 - size * 0.5) * vec2f(scale, -scale);

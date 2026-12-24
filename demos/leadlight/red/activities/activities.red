@@ -197,7 +197,7 @@ The glow is `heat / 36`, and never more than 1. So it is at its brightest until 
 kind: activity make
 about: [[src/game.rs#act]]
 sandbox: yes
-up: 258331ae
+up: ff55eacd
 
 **Add an ability: solder.** While a crack beside you is still hot, a new button closes it again: the pane across it and yours become one, with their colours mixed. When the lead is cold, the button does nothing.
 
@@ -237,4 +237,4 @@ In `bindings`: `.action("solder", &[key(KeyCode::KeyX), pad(PadButton::East)])`.
 
 Your chip is `c` in both lines. Had you written a second, unnamed `:Chip` for your side of the lead, it would have to be a *different* chip from `c` ([[winter:concept:isomorphic]]), and the rule could never match in a pane of one chip. The check doesn't find that mistake, as its pane has two.
 
-`Melt` deletes `b`, and `self.ahead` may be `b`. So your ability can run into the same fault as melting: [[src/game.rs#stale-ahead]].
+`Melt` deletes `b`, and `self.ahead` may be `b`. Until the next tick `ahead` then names a pane that is gone. The text asks for that before it reads the pane ([[src/game.rs#stale-ahead]]), and anything you add that uses `ahead` after your rule has to do the same.

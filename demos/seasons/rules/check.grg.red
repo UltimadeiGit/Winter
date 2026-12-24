@@ -5,7 +5,7 @@ at: file
 kind: overview purpose
 concepts: rule sequence
 hash: 3d848e27ff08
-up: 471bbdc8
+up: 6329b8a9
 
 Proof that Winter's engine and GrGen agree. `Go` builds an island of 49 plots, lets two years of 60 seconds pass (1,200 ticks) and prints eight totals. [[rules/check.txt]] is what GrGen 8.6 printed. The test `two_years_go_as_they_do_in_grgen` ([[src/world.rs#tests]]) wants the same text from Winter, to the last digit.
 

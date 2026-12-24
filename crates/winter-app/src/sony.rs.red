@@ -3,8 +3,8 @@ Notes on reading PlayStation controllers directly.
 ## file
 at: file
 kind: overview rationale
-hash: a8b7ee467574
-up: 4d19b258
+hash: 0fd0701c1b47
+up: 44bee905
 
 Windows offers Xbox pads to every program through XInput, but a DualSense or DualShock 4 only as a plain HID device: a stream of bytes with no agreed meaning. gilrs can't be relied on to see them there (sometimes it does, and then [[crates/winter-app/src/input.rs#poll-pads]] ignores them). So this file opens the device and reads the bytes itself.
 
@@ -29,7 +29,7 @@ The order of `BUTTONS` is the order of the bits [[#read]] puts together: four fa
 In gilrs's names `LeftTrigger` is the *shoulder* button (L1) and `LeftTrigger2` is the trigger (L2).
 
 ## watch
-at: 79-118
+at: 90-129
 sym: /// Looks for controllers
 kind: runtime
 hash: c611ad557c3a
@@ -44,11 +44,11 @@ A DualSense shows up as several HID devices, its microphone among them. Only the
 The number becomes a player's place in `Tick::each` by way of [[crates/winter-app/src/input.rs#desk]].
 
 ## follow
-at: 120-151
+at: 131-162
 sym: /// Passes on what one controller does
 kind: runtime
 hash: bf447e08bf81
-up: 4d19b258
+up: 44bee905
 
 Reports arrive a few hundred times a second, mostly with nothing new. `tell` compares each with the one before (`held ^ now`) and sends only what differs.
 
@@ -59,7 +59,7 @@ If nobody listens any more, sending fails and the thread returns. The game is cl
 For gilrs's pads, [[crates/winter-app/src/input.rs#poll-pads]] does the same when one is unplugged.
 
 ## read
-at: 153-173
+at: 164-184
 sym: /// The sticks, and a bit for each of the buttons.
 kind: runtime
 hash: 4e2bc0e1b0c1

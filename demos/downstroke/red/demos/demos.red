@@ -4,7 +4,7 @@ Demos: two short scenes, painted by scripts in the real game.
 kind: demo
 concepts: stroke-as-seed foresight ways scripted-play
 about: [[rules/downstroke.grg#drink]]
-up: 13b4c687
+up: 8ba7dad0
 
 **Bamboo that drinks.** You stand at the second gap, 10 wide, which bamboo alone can't cross. The script paints a low wave for a river, then bamboo by the edge.
 

@@ -4,7 +4,7 @@ Notes on world.rs: the graph that is the island, how it's built, and how time pa
 at: file
 kind: overview subgoals
 concepts: host-graph repeatable-future
-hash: a2ccf90d66ec
+hash: c0c6dbc506e3
 up: 413a3799
 
 `World` is a graph, the rules for it and an engine to apply them, and nothing about you or about pictures. Two of them exist while the game runs, each on its own thread ([[src/flow.rs#new]]).
@@ -69,18 +69,18 @@ Two ways to read an attribute. `of` looks the name up each time, which is fine f
 **`number` gives 0 for anything that isn't a number**, without a word. Ask for a `boolean` and you get 0.
 
 ## new
-at: 128-146
+at: 129-147
 sym: /// The island as it was made
 kind: runtime
 concepts: random repeatable-future
-hash: b0be1637a656
+hash: cb6fc124ced9
 up: 91626cb6
 
 From files to a living world: load and check the rules, make an empty graph, seed its random numbers, lay out the island, apply Begin ([[rules/seasons.grg#begin]]).
 
 The seed is always 7, so every game starts with the same island and the same future. What differs is what you do.
 
-"At a point in the year" in the comment is left over from something (inferred): the argument is the *length* of the year in seconds. The time of year is reached by ticking, in [[src/main.rs#begin]].
+The argument is the *length* of the year in seconds. The time of year is reached by ticking, in [[src/main.rs#begin]].
 
 ## split
 at: 148-158
@@ -129,13 +129,13 @@ up: 99765d5b
 
 ## year
 at: 201-204
-sym: /// The part of the year at a place
+sym: /// The time in years
 kind: pitfall
 concepts: season-by-place
-hash: c90d49fe2ba7
+hash: 6727595defdc
 up: 4da86f29
 
-**The comment is wrong about "from 0 to 1".** This is the year since the start and goes on past 1: 1.5 is halfway between the second summer and the second autumn. Tests wait for `until(&mut alone, 1.1)`, and the title shows its whole part plus one ([[src/game.rs#title]]). For the time of year, take the part after the point.
+The time goes on past 1: 1.5 is halfway between the second summer and the second autumn. Tests wait for `until(&mut alone, 1.1)`, and the title shows its whole part plus one ([[src/game.rs#title]]). For the time of year, take the part after the point.
 
 It's the time at a place with `lag` 0. No plot needs to be there.
 
@@ -184,12 +184,14 @@ at: 302-378
 sym: #[cfg(test)]
 kind: usage
 concepts: closed-water repeatable-future
-hash: f3dc8178d2c9
-up: 2dfea93e
+hash: a3e95bc53fae
+up: 6a95a459
 
-Three claims from the README and design, tested with no picture and no player:
+Claims from the README and design, tested with no picture and no player:
 - **A lamp decides whether a plant lives.** One autumn, two copies, four lamps moved in one of them. It prints "0 live alone, 4 by a lamp". See [[rules/seasons.grg#melt]].
 - **Two years go as they do in GrGen**, to the last digit ([[rules/check.grg#file]]).
 - **Water is neither made nor lost** in a year.
+- **Plants keep their distance**: up to year 0.6, no two stand on neighbouring plots ([[rules/seasons.grg#sprout]]).
+- **No plot gets two seeds** when two plants wither in the same tick ([[rules/seasons.grg#wither]]).
 
-Run them with `cargo test --release -p seasons`. All 13 tests of the game took 39 and 57 seconds in two runs of a release build. Some let whole years of 901 plots go by, which a debug build does far more slowly.
+Run them with `cargo test --release -p seasons`. All 18 tests of the game took 17 seconds in a release build. Some let whole years of 901 plots go by, which a debug build does far more slowly.

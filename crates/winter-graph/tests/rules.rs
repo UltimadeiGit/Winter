@@ -161,3 +161,301 @@ fn long_sequences_fit_on_the_stack() {
     let ball = graph.nodes_of(class).next().unwrap();
     assert_eq!(graph.node_value(ball, n), &Value::Int(3000));
 }
+
+const BALLS: &str = "
+    node class Ball { n:int; } node class Red extends Ball;
+    node class Box { a:int; b:int; c:int; inside:graph; weight:double; knows:Ball; } node class Bare;
+    edge class Rope { w:int; } edge class Wire extends Rope;
+";
+
+/// Rules about balls and boxes, given as text.
+fn balls(rules: &str) -> Result<Arc<Program>, String> {
+    let rules = format!("#using \"balls.gm\"\n{rules}");
+    let source = syntax::parse(&[("balls.grg", &rules), ("balls.gm", BALLS)]);
+    let program = Program::new(&source.map_err(|e| e.to_string())?);
+    program.map(Arc::new).map_err(|e| e.to_string())
+}
+
+/// What rules print when each is applied once, one after another. All must match.
+fn said(rules: &str, apply: &[&str]) -> String {
+    let program = balls(rules).unwrap();
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    for rule in apply {
+        let applied = engine.apply(&mut graph, rule, &[]).unwrap();
+        assert!(applied.is_some(), "{rule}");
+    }
+    engine.output
+}
+
+/// How often a pattern is found where a red ball 1 and a ball 2 have a rope each,
+/// and a box has a wire.
+fn times_found(pattern: &str) -> usize {
+    let program = balls(&format!(
+        "rule Begin {{ modify {{
+            :Red@(n=1) -:Rope-> :Bare; :Ball@(n=2) -:Rope-> :Bare; :Box -:Wire-> :Bare;
+        }} }}
+        test Find {{ {pattern} }}"
+    ))
+    .unwrap();
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    engine.apply(&mut graph, "Begin", &[]).unwrap();
+    engine.find(&mut graph, "Find", &[]).unwrap().len()
+}
+
+#[test]
+fn an_edge_can_be_drawn_to_either_name_of_a_node() {
+    for (pattern, times) in [
+        ("a:Ball -:Rope-> :Bare; x:Red<a>;", 1),
+        ("a:Ball; x:Red<a>; x -:Rope-> :Bare;", 1),
+        ("a:Ball; x:Red<a>; :Bare <-:Rope- x;", 1),
+        ("a:Ball; x:Red<a>; x -:Rope-> :Bare; if { a.n == 2; }", 0),
+        ("a:Ball; x:Red<a>; y:Ball<x>; y -:Rope-> :Bare;", 1),
+        (
+            "a:Ball; x:Red<a>; c:Bare; c <-e:Rope- x; if { e.w == 0; }",
+            1,
+        ),
+        ("a:Ball; b:Ball; x:Red<a>; x -:Rope-> :Bare;", 1),
+        ("a:Ball; b:Ball; hom(a, b); x:Red<a>; x -:Rope-> :Bare;", 2),
+        ("-e:Rope->; a:Box -w:Wire<e>->;", 1),
+    ] {
+        assert_eq!(times_found(pattern), times, "{pattern}");
+    }
+}
+
+#[test]
+fn an_element_can_stand_alone_in_a_negative() {
+    for (pattern, times) in [
+        ("a:Ball; negative { a; b:Red; }", 1),
+        ("a:Ball; independent { a; b:Red; }", 1),
+        ("a:Ball; negative { a; b:Ball; }", 0),
+        ("-e:Rope->; negative { -e->; -:Wire->; }", 1),
+        ("a:Ball; negative { negative { a; b:Red; } }", 1),
+    ] {
+        assert_eq!(times_found(pattern), times, "{pattern}");
+    }
+}
+
+/// The old name of something that has been retyped has the old values, wherever
+/// in the rewrite it is read.
+#[test]
+fn what_was_retyped_can_still_be_read() {
+    let begin = "rule Begin { modify { :Box@(a=1, b=2, c=3) -:Rope@(w=4)-> :Bare; } }";
+    for (rewrite, says) in [
+        ("n:Ball<x>@(n = x.c); --- emit(n.n);", "3"),
+        ("n:Bare<x>; m:Ball@(n = x.b); --- emit(m.n);", "2"),
+        ("n:Bare<x>; n -r:Rope@(w = x.c)-> n; --- emit(r.w);", "3"),
+        ("n:Ball<x>; m:Ball<y>@(n = x.a + x.c); --- emit(m.n);", "4"),
+        ("n:Ball<x>; --- eval { n.n = x.b; } emit(n.n);", "2"),
+        ("m:Ball<x, y>@(n = x.b); --- emit(m.n);", "2"),
+    ] {
+        let rules = format!("{begin} rule R {{ x:Box; y:Bare; modify {{ {rewrite} }} }}");
+        assert_eq!(said(&rules, &["Begin", "R"]), says, "{rewrite}");
+    }
+    let nested = "rule R {
+        x:Box;
+        iterated { x -r:Rope->; modify { m:Ball@(n = x.b); eval { r.w = x.c + m.n; } --- emit(r.w, x.a); } }
+        modify { n:Bare<x>; }
+    }";
+    assert_eq!(said(&format!("{begin} {nested}"), &["Begin", "R"]), "51");
+}
+
+/// Only Windows is asked how much stack there is.
+#[cfg(windows)]
+#[test]
+fn endless_recursion_is_an_error() {
+    let rules = "
+        function deep(var n:int) : int { return (n <= 0 ? 0 : 1 + deep(n - 1)); }
+        function endless(var n:int) : int { return (endless(n + 1)); }
+        procedure around(var n:int) { exec(Around(n)); return; }
+        pattern Chain(x:Ball) { optional { x -:Rope-> y:Ball; :Chain(y); } }
+        rule Around(var n:int) { modify { --- eval { around(n + 1); } } }
+        rule Function { modify { --- emit(endless(0)); } }
+        rule Procedure { modify { --- eval { around(0); } } }
+        rule Again { modify { --- exec($[Again]); } }
+        rule Begin { modify { :Ball; } }
+        rule Longer { x:Ball; negative { x -:Rope->; } modify { x -:Rope-> :Ball; } }
+        rule Lengthen(var n:int) { modify { --- eval { for (i:int in [1:n]) { exec(Longer); } } } }
+        test Follow { x:Ball; negative { :Ball -:Rope-> x; } :Chain(x); }
+        rule Deep(var n:int) { modify { --- emit(deep(n)); } }";
+    let program = balls(rules).unwrap();
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    for rule in ["Function", "Procedure", "Again"] {
+        let error = engine.apply(&mut graph, rule, &[]).unwrap_err();
+        assert!(error.to_string().contains("too deep"), "{rule}: {error}");
+    }
+    // The engine is fit for use after it, and what is only deep still works.
+    engine.apply(&mut graph, "Deep", &[50.into()]).unwrap();
+    assert_eq!(engine.output, "50");
+    engine.apply(&mut graph, "Begin", &[]).unwrap();
+    engine.apply(&mut graph, "Lengthen", &[100.into()]).unwrap();
+    assert!(engine.apply(&mut graph, "Follow", &[]).unwrap().is_some());
+    engine
+        .apply(&mut graph, "Lengthen", &[20_000.into()])
+        .unwrap();
+    let error = engine.apply(&mut graph, "Follow", &[]).unwrap_err();
+    assert!(error.to_string().contains("too deep"), "{error}");
+    // There is more room in a job.
+    let job = graph.in_background(move |graph| {
+        let mut engine = Engine::new(program);
+        engine.apply(graph, "Deep", &[3000.into()]).unwrap();
+        let error = engine.apply(graph, "Function", &[]).unwrap_err();
+        assert!(error.to_string().contains("too deep"), "{error}");
+        engine.output
+    });
+    assert_eq!(job.into_result().unwrap().1, "3000");
+}
+
+/// Within a graph, the values of what was found outside are those it has outside.
+#[test]
+fn elements_from_outside_can_be_read_within() {
+    let rules = |sequence: &str| {
+        format!(
+            "rule Begin {{ modify {{
+                x:Box@(a=5) -:Rope-> b:Ball@(n=6); y:Box@(a=8);
+                eval {{ x.knows = b; x.inside = copy(this); y.inside = copy(this); }}
+            }} }}
+            rule Change {{
+                x:Box -:Rope-> b:Ball; y:Box;
+                modify {{ eval {{ x.a = 77; b.n = 66; y.a = 88; }} }}
+            }}
+            rule Say(var n:int) {{ modify {{ --- emit(n, \" \"); }} }}
+            rule SayBall(b:Ball) {{ modify {{ --- emit(b.n, \" \"); }} }}
+            rule First : (Ball) {{ b:Ball; modify {{ return (b); }} }}
+            rule Begun {{
+                x:Box -:Rope-> b:Ball; y:Box; modify {{ --- exec({sequence}); }}
+            }}"
+        )
+    };
+    for (sequence, says) in [
+        ("in x.inside { Say(x.a) ;> Say(b.n) }", "77 66 "),
+        (
+            "in x.inside { { emit(b.n); def var n:int = y.a; emit(n); } }",
+            "6688",
+        ),
+        (
+            "in x.inside { (c:Ball) = First ;> SayBall(c) ;> Say(c.n) ;> Say(b.n) }",
+            "6 6 66 ",
+        ),
+        ("in x.inside { (b) = First ;> Say(b.n) }", "6 "),
+        (
+            "for { m:match<First> in [?First]; in x.inside { Say(m.b.n) } }",
+            "66 ",
+        ),
+        (
+            "in x.inside { (c:Ball) = First ;> { c.n = 1; } ;> Say(b.n) } ;> Say(b.n)",
+            "66 66 ",
+        ),
+        // What an attribute remembers may well be of the graph gone into.
+        (
+            "c:Ball ;> { c = x.knows; } ;> in x.inside { SayBall(c) ;> Say(c.n) }",
+            "6 6 ",
+        ),
+        // Null is only a mistake once something is read from it.
+        (
+            "z:Ball ;> in x.inside { n:int ;> { n = z == null ? 3 : z.n } ;> Say(n) }",
+            "3 ",
+        ),
+    ] {
+        let said = said(&rules(sequence), &["Begin", "Change", "Begun"]);
+        assert_eq!(said, says, "{sequence}");
+    }
+    for sequence in [
+        "in x.inside { SayBall(b) }",
+        "c:Ball ;> { c = b; } ;> in x.inside { SayBall(c) }",
+        "in x.inside { { b.n = 1; } }",
+        "in x.inside { (c:Ball) = First ;> { c = b; } }",
+        "in x.inside { in y.inside { First } }",
+    ] {
+        let mistake = balls(&rules(sequence)).unwrap_err();
+        assert!(mistake.contains("graph outside"), "{sequence}: {mistake}");
+    }
+}
+
+/// Looking for matches must leave the graph as it was.
+#[test]
+fn a_search_cannot_change_the_graph() {
+    for (rule, problem) in [
+        ("test T { a:Ball; yield { a.n = 3; } }", "a yield can only"),
+        ("test T { a:Ball; yield { rem(a); } }", "a yield can only"),
+        ("test T { yield { ::g = 3; } }", "a yield can only"),
+        ("test T { yield { p(); } }", "a yield can only"),
+        (
+            "rule T { a:Ball; optional { yield { if (true) { exec(R); } } } modify { } }",
+            "a yield can only",
+        ),
+        (
+            "test T { a:Ball; optional { modify { delete(a); } } }",
+            "a test cannot",
+        ),
+        (
+            "test T { a:Ball; alternative { A { modify { eval { a.n = 1; } } } } }",
+            "a test cannot",
+        ),
+        (
+            "test T : (Ball) { a:Ball; replace { return (a); } }",
+            "a test cannot",
+        ),
+    ] {
+        let rules = format!("var ::g:int; procedure p() {{ return; }} rule R {{ :Ball; }} {rule}");
+        let mistake = balls(&rules).unwrap_err();
+        assert!(mistake.contains(problem), "{rule}: {mistake}");
+    }
+    for rule in [
+        "test T { a:Ball; def var n:int; def ref l:array<int>; yield { yield n = a.n; l.add(n); emit(n); } }",
+        "test T : (Ball) { a:Ball; optional { modify { } } modify { return (a); } }",
+    ] {
+        balls(rule).unwrap();
+    }
+}
+
+/// A rule that asks for nothing is found once, however it is looked for.
+#[test]
+fn an_empty_pattern_is_one_match() {
+    let program = balls(
+        "test Empty { }
+        rule Add { modify { :Ball; } }
+        rule Each { modify { --- exec(for { m:match<Empty> in [?Empty]; Add }); } }",
+    )
+    .unwrap();
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    assert_eq!(engine.find(&mut graph, "Empty", &[]).unwrap().len(), 1);
+    engine.apply(&mut graph, "Each", &[]).unwrap();
+    assert_eq!(graph.node_count(), 1);
+}
+
+#[test]
+fn arithmetic_with_the_wrong_kind_of_value_says_so() {
+    let rules = "rule Begin { modify { :Box; } }
+        rule Weigh { b:Box; modify { eval { b.weight = b.weight * 2.0; } } }";
+    let program = balls(rules).unwrap();
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    engine.apply(&mut graph, "Begin", &[]).unwrap();
+    let class = program.model().nodes.find("Box").unwrap();
+    let weight = program.model().nodes[class].slot("weight").unwrap();
+    let node = graph.nodes_of(class).next().unwrap();
+    *graph.node_value_mut(node, weight) = 1.into();
+    let error = engine.apply(&mut graph, "Weigh", &[]).unwrap_err();
+    assert!(error.to_string().contains("Int(1)"), "{error}");
+}
+
+/// Applying a rule to one match can retype what another was found with.
+#[test]
+fn an_attribute_lost_to_an_earlier_match_is_an_error() {
+    for use_it in ["b.c = 2;", "a.c = b.c;"] {
+        let rules = format!(
+            "rule Begin {{ modify {{ :Box; :Box; }} }}
+            rule Bare {{ a:Box; b:Box; modify {{ :Bare<a>; --- eval {{ {use_it} }} }} }}"
+        );
+        let program = balls(&rules).unwrap();
+        let mut engine = Engine::new(program.clone());
+        let mut graph = program.new_graph();
+        engine.apply(&mut graph, "Begin", &[]).unwrap();
+        let error = engine.apply_all(&mut graph, "Bare", &[]).unwrap_err();
+        assert!(error.to_string().contains("another class"), "{error}");
+    }
+}

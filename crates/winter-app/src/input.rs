@@ -245,6 +245,10 @@ impl Devices {
     }
 
     pub fn poll_pads(&mut self) {
+        // Known from the start, as a stick may be all that is ever touched.
+        for pad in 0..self.sony.as_ref().map_or(0, Sony::count) {
+            self.number(Pad::Sony(pad));
+        }
         let sony: Vec<_> = self
             .sony
             .iter()
@@ -451,6 +455,19 @@ mod tests {
         assert_eq!(jumps, [false, false, true]);
         let looks: Vec<_> = each.iter().map(|i| i.motion("look").x > 0.0).collect();
         assert_eq!(looks, [true, false, false]);
+    }
+
+    #[test]
+    fn a_sony_pad_counts_before_any_button_is_pressed() {
+        let bindings = Bindings::default().axis("move", &[AxisSource::LeftStick]);
+        let (mut input, mut devices) = (Input::new(&bindings), setup().2);
+        let mut each = Vec::new();
+        devices.sony = Some(Sony::tilted(&[[Vec2::ZERO; 2], [Vec2::Y, Vec2::ZERO]]));
+        devices.poll_pads();
+        devices.read(&bindings, &mut input, &mut each, 0.01);
+        assert_eq!(input.axis("move"), Vec2::Y);
+        let moves: Vec<_> = each.iter().map(|i| i.axis("move")).collect();
+        assert_eq!(moves, [Vec2::ZERO, Vec2::ZERO, Vec2::Y]);
     }
 
     #[test]

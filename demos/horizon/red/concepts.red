@@ -58,7 +58,7 @@ Solvers for differential equations choose their steps in the same way.
 ## shared-shape
 kind: concept
 needs: concept:subgraph
-up: 8c285363
+up: a71371da
 
 **All trees are one graph until something happens to one of them.** A `Prop` has an attribute `shape` of type `graph`, and 239 trees hold the same one ([[src/world.rs#shared]]). When a tree is torn loose, `x.shape = copy(x.shape)` gives it a graph of its own, and rules can work on its points ([[rules/horizon.grg#uproot]]).
 
@@ -69,7 +69,7 @@ It is copy-on-write, done by hand and for a reason of the game's: not "when some
 ## coming-apart
 kind: concept
 needs: concept:due-clock concept:mesh-as-graph
-up: 316e2aa4
+up: e54d682a
 
 **The land falls apart by a few rules about neighbours, and no one directs it.**
 1. The rim lets go, 14 s after waking ([[rules/horizon.grg#breaking]]).
@@ -96,7 +96,7 @@ It is as repeatable as doing it all on one thread, because the game waits for fr
 ## undo-patches
 kind: concept rationale
 needs: concept:skin concept:snapshot
-up: 32274f8b
+up: cded4595
 
 **Time runs backwards because every change to a mesh says how to undo it.** Applying a patch swaps the new values with the old, and the old ones are a patch too ([[src/game.rs#show]]). Kept in a list and applied last to first, they lead back to the beginning exactly ([[src/game.rs#go-back]]).
 
@@ -124,7 +124,7 @@ Walking changes the weights. When one reaches 0 you are on an edge, and go on in
 ## numbers-twice
 kind: concept pitfall
 needs: concept:bend-map concept:due-clock
-up: a0765181
+up: 70c46c7e
 
 **Some numbers are written in several places, and nothing checks that they agree.** Before you change one, look here:
 

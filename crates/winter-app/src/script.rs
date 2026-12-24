@@ -103,9 +103,25 @@ impl Script {
             match step {
                 Step::Shot(path) => shots.push(path.clone()),
                 step => {
-                    let device = step.name().map_or(0, |name| split(name).0);
-                    for input in [&mut *input, &mut each[device]] {
-                        apply(step, input);
+                    let (device, name) = split(step.name().expect("only pictures have none"));
+                    apply(step, &mut each[device]);
+                    // All together, as real devices are: whatever any of them holds is
+                    // held, and of the gamepads the most tilted stick counts.
+                    match step {
+                        Step::Axis(..) if each.len() > 1 => {
+                            let tilts = each.iter().map(|one| one.axis(name));
+                            let pads = tilts.clone().skip(1);
+                            let most = pads.max_by(|a, b| a.length().total_cmp(&b.length()));
+                            let desk = tilts.take(1).sum::<Vec2>();
+                            input.set_axis(name, desk + most.unwrap_or_default());
+                        }
+                        Step::Axis(..) | Step::Motion(..) => {
+                            apply(step, input);
+                        }
+                        _ => {
+                            let held = each.iter().any(|one| one.held(name));
+                            input.set_held(name, held, matches!(step, Step::Tap(_)));
+                        }
                     }
                 }
             }
@@ -194,6 +210,40 @@ mod tests {
             .collect();
         assert_eq!(seen, [(false, 1.0), (false, 0.0), (true, 0.0)]);
         assert!(input.pressed("jump"));
+    }
+
+    #[test]
+    fn what_one_device_holds_stays_held_when_another_lets_go() {
+        let text = "0 press jump\n0 axis move 0 1\n0 axis 2/move 0.5 0\n1 press 1/jump\n\
+                    1 axis 1/move 1 0\n2 release 1/jump\n2 axis 1/move 0 0\n3 tap 1/jump\n\
+                    4 release jump\n4 axis move 0 0\n5 end";
+        let script = Script::parse(text, &bindings()).unwrap();
+        let mut input = Input::new(&bindings());
+        let mut each = vec![input.clone(); script.devices()];
+        let seen: Vec<_> = (0..script.end())
+            .map(|tick| {
+                script.play(tick, &mut input, &mut each);
+                let jump = [
+                    input.pressed("jump"),
+                    input.held("jump"),
+                    input.released("jump"),
+                ];
+                (jump, input.axis("move"))
+            })
+            .collect();
+        let (no, yes) = (false, true);
+        // Of the gamepads, the stick that is tilted most counts.
+        let (keys, half) = (Vec2::Y, Vec2::new(0.5, 0.0));
+        assert_eq!(
+            seen,
+            [
+                ([yes, yes, no], (keys + half).normalize()),
+                ([no, yes, no], Vec2::ONE.normalize()),
+                ([no, yes, no], (keys + half).normalize()),
+                ([yes, yes, no], (keys + half).normalize()),
+                ([no, no, yes], half),
+            ]
+        );
     }
 
     #[test]

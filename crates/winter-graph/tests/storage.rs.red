@@ -2,7 +2,7 @@
 at: file
 kind: overview
 concepts: paged-storage background-job
-hash: 17fa31100991
+hash: 196e1d97dc65
 
 The graph as storage, without rules: does it hold what was put into it, through snapshots, jobs and merges?
 

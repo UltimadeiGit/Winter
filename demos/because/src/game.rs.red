@@ -4,7 +4,7 @@ Notes on the game itself: walking, aiming, pulling, showing what comes of it, an
 at: file
 kind: overview subgoals
 concepts: how-far pulled-thread game-loop
-hash: a0d82a51f83e
+hash: 8872d7f51bbb
 
 The stories come from [[src/story.rs]]. This file lets the player walk about in one, and turns the difference between two into a comic.
 
@@ -158,17 +158,17 @@ at: 267-288
 sym: fn floor(&self, at: Vec3) -> Option<f32> {
 kind: runtime pitfall
 concepts: how-far
-hash: d90e3b6d5d34
-up: a9433cec
+hash: 6ae2d3be017f
+up: 1c47d9aa
 
-Two lists from [[src/sets.rs]]: rectangles that block ([[src/sets.rs#blocks]]) and heights to stand on ([[src/sets.rs#floors]]). Many blocks count only if an event is, or isn't, more than half shown.
+Two lists from [[src/sets.rs]]: rectangles that block ([[src/sets.rs#blocks]]) and heights to stand on ([[src/sets.rs#floors]]). Some blocks count only if certain events are, or aren't, more than half shown.
 
 - **"Whoever a taxi was put back on top of may still walk out of it"**: a block that you are already inside doesn't hold you. Undoing moves large things, and it could move one onto you.
 - A step up or down may be 0.45 m at most. Of several floors in reach the highest is taken.
 - `self.case == 2 && at.y > 2.0` is page three's gallery. Nothing blocks up there, since the blocks have no height.
 
 ## pull
-at: 290-325
+at: 291-326
 sym: fn pull(&mut self, key: Key) {
 kind: runtime subgoals
 concepts: pulled-thread how-far
@@ -188,7 +188,7 @@ Runs the page without one event and makes a list of shots from the difference:
 `tried` keeps what it came to, for the line "TRIED THAT". If the story had no end, nothing would be noted and no last shot shown.
 
 ## act
-at: 327-348
+at: 328-349
 sym: fn act(&mut self) {
 kind: runtime
 hash: 3805fe5fe00c
@@ -203,7 +203,7 @@ One button, and the order of the arms decides what it means:
 So only one thread is ever pulled at a time. The exception is inside the last page ([[src/cases.rs#pages]]).
 
 ## tell-on
-at: 350-395
+at: 351-396
 sym: fn tell_on(&mut self, seconds: f32, skip: bool) {
 kind: runtime
 concepts: how-far
@@ -216,7 +216,7 @@ Plays the list of shots. The change is over after 62% of a shot, or after 1.15 s
 At the end `shown` is set to exactly the story, so that small errors can't add up. Then the view is turned for you, to the card, and up to 0.2 rad towards the way out. The tests' player has to know about that turn ([[#tests]]).
 
 ## tick
-at: 403-466
+at: 404-467
 sym: fn tick(&mut self, tick: &Tick) {
 kind: runtime
 concepts: game-loop fixed-step
@@ -231,7 +231,7 @@ The usual `tick` of a Winter game ([[winter:crates/winter-app/src/run.rs#game-tr
 The rules don't run here. They ran once, in [[#tell]], when you pressed the button.
 
 ## view
-at: 468-484
+at: 469-485
 sym: fn view(&mut self, blend: f32)
 kind: runtime rationale
 concepts: game-loop media-rendering
@@ -242,7 +242,7 @@ Every picture is drawn from nothing: the list of instances is emptied and filled
 `std::mem::take` lifts the scene out of `self` and puts it back at the end. That is for the borrow checker: the drawing functions read `self` while they fill the scene. Taking `instances` as well keeps its memory for the next picture.
 
 ## light
-at: 487-493
+at: 488-494
 sym: fn light(scene: &mut Scene
 kind: invariant
 concepts: pale-not-colour
@@ -252,7 +252,7 @@ up: 2c7aab36
 `lamp_color` is 0.2 on purpose. The finish tells hard light (window, moon) from soft (lamps) only by how strong it is, and draws lamplight as dots ([[src/look.wgsl#drawn]]). Brighter lamps would turn into white patches with hard edges.
 
 ## camera
-at: 513-544
+at: 514-545
 sym: fn camera(&self, blend: f32) -> Camera {
 kind: runtime
 hash: 77964291829e
@@ -264,7 +264,7 @@ hash: 77964291829e
 `blend` matters only for walking ([[winter:concept:blend]]). A script's pictures are drawn at a tick, so you won't see it there.
 
 ## rush
-at: 546-559
+at: 547-560
 sym: fn rush(&self) -> Vec4 {
 kind: usage
 concepts: finish-shader
@@ -276,7 +276,7 @@ Four numbers for the finish, sent as `scene.tune[0]` and read as `params.tune[0]
 A good end has none.
 
 ## draw-page
-at: 571-587
+at: 572-588
 sym: fn draw_page(&self, all
 kind: runtime
 hash: 2ef2ebcafee2
@@ -287,7 +287,7 @@ The scene, then you (only if the camera is more than 1.6 m from your own eyes), 
 The order matters for more than looks: things are numbered as they are drawn, and outlines are drawn between numbers ([[src/draw.rs#draw-struct]]).
 
 ## draw-threads
-at: 603-667
+at: 604-668
 sym: fn draw_threads(&self
 kind: runtime
 concepts: thread
@@ -300,7 +300,7 @@ For each event in the picture: a thread from each of its causes, and its number.
 - "The first thread of all comes from somewhere else": pages one to three have one thread that comes from the sky, into what the stranger did. It is the only thread that no rule made, and the last page explains it.
 
 ## thread
-at: 669-698
+at: 670-699
 sym: fn thread(&self, draw: &mut Draw
 kind: runtime
 hash: 25f757fc01ee
@@ -310,7 +310,7 @@ hash: 25f757fc01ee
 A thread is drawn only as far as its effect has happened. That is why it seems to be pulled tight, or to run back when it's cut. The 0.03 here has to go with the 0.026 in [[#number]]: a disc is 1.32 times that in radius with its rim, so about 0.034, and a thread ends just under the rim. With a much larger 0.03 there would be a gap. The aimed disc is half as large again and covers more of the thread.
 
 ## number
-at: 700-730
+at: 701-731
 sym: fn number(
 kind: runtime
 hash: a205c18ae4f2
@@ -320,7 +320,7 @@ A disc that faces the camera, 7% nearer than where it belongs so that it lies ov
 Numbers count from 1 and are places in the story *now*. After a pull the same event may have another number.
 
 ## draw-sheet
-at: 732-838
+at: 733-839
 sym: fn draw_sheet(
 kind: runtime subgoals invariant
 concepts: sheet window
@@ -336,7 +336,7 @@ All three panels look into **one** scene, so they show the same moment from diff
 On the last page the windows are thrown away and used for the wall. The code before it therefore makes no panels there.
 
 ## pictures
-at: 859-888
+at: 860-889
 sym: fn pictures(&self, draw: &mut Draw
 kind: runtime
 concepts: window how-far
@@ -350,7 +350,7 @@ They are drawn from `rooms`, so they really are the pages as they now end, not p
 Lamps are limited to 8 in a scene, and there are three pages to light: `picture_light`, just above, picks two or three for each.
 
 ## walk-sheet
-at: 890-1023
+at: 891-1024
 sym: fn walk_sheet(&self
 kind: runtime
 hash: d4d3050bab0e
@@ -362,7 +362,7 @@ On both sides are the causes (up to three) and **one** effect: `.next()` takes t
 `BECAUSE` is written out only for an event without causes, or on the last page, where there are no panels.
 
 ## tell-sheet
-at: 1025-1089
+at: 1026-1090
 sym: fn tell_sheet(
 kind: runtime
 hash: 66c6a9f3cf50
@@ -373,7 +373,7 @@ The words of a shot. An undone event is struck through. One that happens gets it
 The verdict on the last shot compares ends by key: "NO DIFFERENCE" if it is the same as at first, "NO BETTER" if it's another. A piano or a sign: to her it makes no difference.
 
 ## end-sheet
-at: 1091-1115
+at: 1092-1116
 sym: fn end_sheet(&self
 kind: purpose
 hash: bf50b3ec7d66
@@ -381,7 +381,7 @@ hash: bf50b3ec7d66
 Two endings with the same screen. `quiet` is the one without a pull on the last page: you left no cards, nobody came. The lines come one after another, and the title last. How you get to each: [[#mode]].
 
 ## describe
-at: 1117-1129
+at: 1118-1130
 sym: pub fn describe(&self) -> String {
 kind: usage
 concepts: scripted-play
@@ -390,7 +390,7 @@ hash: 44f1b947e5df
 One line about where the game stands. `because run` prints it at the end, and the tests use it when they fail. The easiest way to find out what a script was aiming at.
 
 ## bindings
-at: 1171-1205
+at: 1172-1206
 sym: pub fn bindings() -> Bindings {
 kind: usage
 hash: 6d772a89e15e
@@ -399,14 +399,12 @@ up: 7a722782
 Three buttons and two directions. The names (`pull`, `back`, `again`, `move`, `look`) are what scripts use. A test makes sure that nothing needs more than a gamepad has ([[winter:crates/winter-app/src/input.rs#beyond-gamepads]]).
 
 ## tests
-at: 1207-1345
+at: 1208-1346
 sym: mod tests {
 kind: usage
 concepts: scripted-play
-hash: 6d3bdf38bcbe
+hash: 5d42e44737bd
 
-`Player` writes a script the way a person would play who knows where everything is, and the script is run without a window. So these tests play the whole game. One pulls a wrong thread first and then all four answers, and leaves its card each time: five pulls. One leaves no cards: three pulls, and the last page ends well by itself. A third climbs the stairs.
+`Player` writes a script the way a person would play who knows where everything is, and the script is run without a window. So these tests play the whole game. One pulls a wrong thread first and then all four answers, and leaves its card each time: five pulls. One leaves no cards: three pulls, and the last page ends well by itself. A third climbs the stairs. Another doesn't play, but asks [[#floor]] what is solid in each of page two's stories.
 
 It keeps its own idea of where it stands and looks, and never asks the game. If you change where a page starts, how fast you walk or how the view turns after a solution, it will aim at the wrong thing. `motion look` is a *turn*, so an error stays.
-
-(The comment above `mod tests`, about "the turn needed to look from one way to another", describes something that is no longer there.)

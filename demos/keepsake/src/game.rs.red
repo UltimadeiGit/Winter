@@ -4,7 +4,7 @@ Notes on game.rs: you, your hands, the camera, and what is said.
 at: file
 kind: overview subgoals
 concepts: self-held-world shown-and-true game-loop
-hash: dea6c4e72186
+hash: b8f2526f017e
 up: 4c4f8f2c
 
 The largest file. It has the game's state ([[#keepsake-struct]]) and everything that happens 120 times a second. In reading order:
@@ -24,7 +24,7 @@ sym: const SPEED
 kind: invariant
 concepts: fixed-step
 hash: f015d39bb75f
-up: d193b932
+up: fc86e910
 
 Units a second, seconds, and lengths in the world you're in. Some have to fit others:
 - `TURN` (0.1) sets how fast the rules' time goes. The 4% in [[rules/keepsake.grg#wander]] is per turn, so a shorter one makes livelier sheep.
@@ -74,7 +74,7 @@ Its inverse goes outwards. [[#draw-selves]] applies one or the other again and a
 at: 166-255
 sym: Begins further on: with the rock gone
 kind: purpose runtime pitfall
-hash: d5dc8bb08dec
+hash: c51d044a1f3c
 
 For `--chapter N`, and for the tests ([[#tests]]). It doesn't load a saved game: it *plays* the puzzles that come before, by calling the same rules, only without walking. So apart from where you stand, a chapter can't be in a state that the rules couldn't produce.
 
@@ -86,10 +86,10 @@ For `--chapter N`, and for the tests ([[#tests]]). It doesn't load a saved game:
 | 4 | there's a print, your twin is on plate 0, the first gate is open |
 | 5 | your twin is a giant on plate 2, both gates are open |
 
-**Pitfalls:** `start[3]` is read and never used: right after `start` is looked up, chapter 4 puts its own place, (4.6, -4), in the way. And the order counts: `Turn` must run while you and your twin are both on their plates, or the gate stays shut.
+**Pitfall:** the order counts: `Turn` must run while you and your twin are both on their plates, or the gate stays shut.
 
 ## outside-of
-at: 268-276
+at: 278-286
 sym: The world this one is seen from
 kind: purpose
 concepts: self-held-world shelf
@@ -100,7 +100,7 @@ What is around the world you're in, one or two steps out: it's drawn as your sky
 `outside` is kept to six, and only two are ever asked for. It's also *cleared* when you reach into a globe that shows your own world ([[#act]]). Say you've come home through a print: then your sky is the print. The hand you put into the globe must come out of your sky, so the sky has to be your own world again.
 
 ## hand
-at: 278-289
+at: 288-299
 sym: Where a hand in a globe is
 kind: runtime
 concepts: drawn-again
@@ -112,7 +112,7 @@ Your mitten, in the world *you* stand in: a point in the globe, brought outside 
 While you rise, the glass is written as `0`. [[src/world.rs#lift-yourself]] explains why it can't be another.
 
 ## figure
-at: 291-321
+at: 301-331
 sym: fn figure(&self, blend
 kind: runtime
 concepts: blend power-of-nine
@@ -124,8 +124,20 @@ The comment "as fast as you shrink" is about `near`. It follows your size, not t
 
 In the graph you haven't moved during any of this. `Enter` runs at the end ([[#arrive]]).
 
+## seen
+at: 260-271
+sym: fn seen(&self, id: GraphId) -> Place {
+kind: purpose rationale
+concepts: shown-and-true
+hash: 0f6563f4b94e
+up: 6b813871
+
+A copy of a world in which sheep are where you *see* them, not where they are going ([[rules/keepsake.grg#wander]]). Everything here that asks what you bump into, stand near or would pick up asks this and not `world.place()`.
+
+Only sheep, as they alone take seconds to walk somewhere. Other things are where the graph says as soon as you let go: you may walk on the pencil while it's still falling.
+
 ## settle
-at: 323-427
+at: 333-437
 sym: Lets every thing move on towards where it is
 kind: purpose subgoals pitfall
 concepts: shown-and-true
@@ -146,15 +158,17 @@ Takes every thing in every world a tick further from where it's shown to where i
 Pencils of level 1 are turned to lie along z here, in the picture alone.
 
 ## within-reach
-at: 435-447
+at: 445-457
 sym: The thing on the ground nearest
 kind: runtime
-hash: cc00beaa502f
+hash: 09513b481933
 
 "In front of you" is a point half a unit ahead, and distance counts from a thing's *edge*, so a house can be reached as easily as a pencil. What can't be lifted has 5 added to its distance. It's chosen only if there's nothing else, and then only to tell you that it's too big ([[#take-or-put]]).
 
+The place asked is `seen`, not the graph's: a sheep is touched where it is drawn, and not where it is going.
+
 ## at-lever
-at: 460-465
+at: 470-475
 sym: fn at_lever
 kind: rationale
 hash: 9d3b24a41f17
@@ -162,10 +176,10 @@ hash: 9d3b24a41f17
 The lever isn't a thing in the graph, only a place. It's checked before [[#within-reach]], so it wins over whatever stands beside it. In a print that would be a nuisance: your twin stands exactly where you stood when you pulled it. So the lever doesn't count while a twin is near.
 
 ## take-or-put
-at: 467-512
+at: 477-522
 sym: fn take_or_put
 kind: subgoals
-hash: 18d33cc79e19
+hash: 930bb03c24b7
 up: 9e0544f1
 
 One button, three meanings, in this order: put down what you hold, or pull the lever, or lift what's in front.
@@ -175,12 +189,12 @@ Putting down looks for room: it snaps a globe to the table or the press and a tw
 The heights 0.45 and 0.21 are the tops of the table and of the press's bed as drawn in [[src/draw.rs#fixed]]. The snapping isn't only for looks: [[#print]] wants a globe within 0.5 of the bed.
 
 ## print
-at: 514-554
+at: 524-564
 sym: fn print(&mut self)
 kind: subgoals
 concepts: print-parts-ways shown-and-true
-hash: 98770673ccba
-up: b0ad1cc5
+hash: f73c5221f1cb
+up: fb332eae
 
 Checks that there's a globe on the bed, room in the tray and ink left, then applies [[rules/keepsake.grg#print]].
 
@@ -189,24 +203,24 @@ After it comes a trick that needs explaining. The copied world is new to [[#sett
 Your twin is left over. You have no pose, so it has none to copy and starts from the seed with the new globe. It takes a fraction of a second to get to its place.
 
 ## under
-at: 556-576
+at: 566-586
 sym: What a hand over a place in a globe would close on
 kind: purpose invariant
 concepts: self-held-world
-hash: 67612b8ed1bb
+hash: c753c01b390a
 up: 55934757
 
-The nearest thing under your hand, or you. The comment's "None in `Err`" is out of date: the `None` that means *you* is the last item of the triple.
+The nearest thing under your hand, or you. The last item of the triple is the thing, and `None` there means *you*.
 
 Three filters are laws of the game: nothing that's held, **no globes**, and nothing of level -1. Globes are left out because they can't cross ([[rules/keepsake.gm#thing]]), small things because they'd get 81 times smaller than usual ([[src/world.rs#can-be-lifted]]).
 
 `place.you` is only there if the glass shows the world you're in. For the ending there's no special case: you come up in the same list as the rocks.
 
 ## landing
-at: 578-612
+at: 588-622
 sym: Where something let go of over a place
 kind: purpose
-hash: a0d15f8f7dd3
+hash: 7feca30b6367
 
 The laws of putting into a globe, in the coordinates of the world in it and at the size the thing will have there. It may move the place a little (a twin onto a plate of its size, a pencil across the canal) or refuse, with the reason as the `Err` that's shown.
 
@@ -215,7 +229,7 @@ Things of level 1 may be put on top of trees and hedges: `blocked` is asked only
 `reach` calls it every tick to draw the ring of dots where the thing would land, and once more when you let go.
 
 ## reach
-at: 614-718
+at: 624-728
 sym: fn reach(&mut self, tick
 kind: subgoals
 concepts: across-worlds shown-and-true
@@ -234,7 +248,7 @@ Both crossings have the same shape. Note where the thing is *shown*, translate t
 `fall: -11.0` throws what you let go of upwards first. The comment says why: it gives you time to look up.
 
 ## point-out
-at: 720-726
+at: 730-736
 sym: Shows what a hand in a globe has just done
 kind: purpose
 hash: 3a1a5c51e851
@@ -242,11 +256,11 @@ hash: 3a1a5c51e851
 Without this a new player looks at their hand in the globe, and misses the rock leaving the sky behind them. For 2.1 seconds the camera turns to it and the hand waits ([[#wanted-eye]]). It happens five times at most, and only for globes that show your own world.
 
 ## walk
-at: 737-758
+at: 747-768
 sym: fn walk(&mut self, tick
 kind: runtime
 concepts: walker
-hash: 455f91d82a19
+hash: f18f7db68aee
 up: 62d4ec09
 
 About twenty lines of character controller. x and z are tried one after the other, so you slide along a wall instead of sticking to it. A step is taken if it doesn't take you *deeper* into something ([[src/world.rs#blocked]]).
@@ -254,20 +268,20 @@ About twenty lines of character controller. x and z are tried one after the othe
 At the end it tells the graph where you are ([[src/world.rs#set-you]]), since plates and the exit are rules and look there.
 
 ## act
-at: 760-812
+at: 770-822
 sym: fn act(&mut self, tick
 kind: runtime invariant
-hash: ecb74bdde855
-up: bfa93b38
+hash: c360964d7ca8
+up: 4a8520c6
 
 What the buttons do while you walk. For [[#reach]] and [[#arrive|going in]] you must be near a globe that isn't held.
 
-**`full` guards a real hole.** With a globe in your hands you may neither reach nor enter, and the game says a globe can't go into a globe. The reason is in the rules: a crossing doesn't carry `glass` along ([[rules/keepsake.grg#held-and-picked]]). Take the guard away and the globe comes out with glass -1, and the next look at it panics.
+**`full`** means a globe in your hands. With one you may neither reach nor enter, and the game says a globe can't go into a globe. The reason is in the rules: a crossing doesn't carry `glass` along, so they refuse globes ([[rules/keepsake.grg#held-and-picked]]). Take the guard away and reaching in with one does nothing, and going in leaves it behind.
 
 A tap of `enter` only begins the fall. `footing` finds a free place first, because where you stand here may be a hedge there.
 
 ## arrive
-at: 814-844
+at: 824-854
 sym: fn arrive(&mut self, glass
 kind: subgoals
 concepts: drawn-again shown-and-true
@@ -283,7 +297,7 @@ The end of a fall, and the one moment when you change worlds:
 You've just shrunk to 1/9 and are drawn from 1/9 of the distance. Now everything is measured nine times larger, and the picture is all but the same as the tick before. The change of worlds can't be seen, since nothing on the screen moves.
 
 ## wanted-eye
-at: 852-901
+at: 862-911
 sym: fn wanted_eye
 kind: runtime
 hash: 675ad1139f74
@@ -293,7 +307,7 @@ Where the camera would like to be, for each mode. [[#tick]] lets the real one fo
 Everything about you is multiplied by `f.size`. If you shrink, the camera comes closer by as much, and you look the same size while the world grows. When reaching, it looks into the globe from only 2.7 away, over your shoulder.
 
 ## outwards
-at: 903-927
+at: 913-937
 sym: Those who hold each other
 kind: purpose rationale
 concepts: drawn-again
@@ -306,7 +320,7 @@ The zoom at the end, out past yourself four times in 15 seconds. It never gets f
 Without this, coordinates would grow to 9⁴ = 6,561 times and lose precision (inferred).
 
 ## hint
-at: 931-1052
+at: 941-1062
 sym: fn hint(&self)
 kind: usage
 hash: 0b5dc3cfb0da
@@ -318,7 +332,7 @@ It's also the shortest description of the whole game. To change a puzzle, look f
 "Home" is `inside(0)`. Any other world gets the hint for a print, also a print of a print.
 
 ## text
-at: 1054-1111
+at: 1064-1121
 sym: fn text(&self)
 kind: runtime
 hash: 14499763edf7
@@ -328,7 +342,7 @@ Three lines: the hint's two, the first of which gives way to news for 4.5 second
 The five texts of the ending are indexed by how far out you are, so there must be `SELVES + 1` of them ([[#constants]]).
 
 ## describe
-at: 1113-1127
+at: 1123-1137
 sym: pub fn describe
 kind: usage
 hash: fcb010542949
@@ -336,7 +350,7 @@ hash: fcb010542949
 One line of state, printed at the end of a script and in failed tests. It's enough to check a puzzle without a picture: `gates [true, false]`, `plates [true, false, false]`. The check for [[activity:modify-gates-shut]] reads it.
 
 ## tick
-at: 1140-1253
+at: 1150-1263
 sym: fn tick(&mut self, tick
 kind: subgoals runtime
 concepts: fixed-step game-loop
@@ -355,7 +369,7 @@ The order of 4 and 5 matters: you walk first, then the plates look at where you 
 `Turn` runs in every mode, the ending too. While you admire yourself, the sheep go on.
 
 ## view
-at: 1255-1352
+at: 1265-1362
 sym: fn view(&mut self, blend
 kind: subgoals
 concepts: drawn-again blend
@@ -375,7 +389,7 @@ The other two modes draw something else: the chain of selves, or the sheet.
 - The dark blue of the text (0.030, 0.040, 0.215) is the blue ink of [[src/riso.wgsl#finish]], written a second time.
 
 ## sky
-at: 1330-1335
+at: 1340-1345
 sym: let sky =
 kind: invariant
 concepts: four-inks
@@ -385,7 +399,7 @@ up: 1ce72903
 The table of [[src/shapes.rs#printed]] again, for parts of ink instead of steps from 0 to 3. The two must agree, or a print's sky won't match its ground. If you add a fifth loading of the drums, add it twice.
 
 ## draw-selves
-at: 1355-1394
+at: 1365-1404
 sym: Where the globe you came out of stands
 kind: runtime
 concepts: drawn-again
@@ -396,7 +410,7 @@ From two inside to three outside the one you're looking at, but never beyond `SE
 Each is drawn with a globe, and it's always glass 0. All these worlds are one world, so there's nothing to choose. Their colours differ only because each gets another print run.
 
 ## bindings
-at: 1419-1453
+at: 1429-1463
 sym: pub fn bindings
 kind: usage
 hash: 795018947b79
@@ -407,14 +421,15 @@ The names that scripts use: `move`, `look`, `act`, `reach`, `enter`, `back`, `ag
 `reach` also takes your arm out again, so `back` is a second way for those who look for one.
 
 ## tests
-at: 1455-1519
+at: 1465-1529
 sym: mod tests
 kind: usage
 concepts: scripted-play
-hash: 953527b5ff2a
+hash: 3867f497eaf8
 
 - The game can be played to its end ([[play.script]]).
 - All of it can be done with a gamepad.
+- A sheep on its way is bumped into where it's seen ([[#seen]]).
 - **Whoever only presses buttons can't break it**: 20 games of 250 random inputs, spread over the five chapters. At the end of each you must still be on the land. It's the test most likely to find a hole in [[#reach]] or [[#act]], as it does things in orders nobody would think of. A panic in `world.inside` would show up here.
 
 `play` needs no graphics card, because its scripts take no pictures.

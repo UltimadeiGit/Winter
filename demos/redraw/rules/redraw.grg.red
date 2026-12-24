@@ -4,10 +4,10 @@ Notes on the rules: everything that happens in redraw's world.
 at: file
 kind: overview subgoals
 concepts: rule host-graph
-hash: 70364d508fe7
+hash: 4cf9bdfb4fbb
 up: 340c52f7
 
-These 51 lines are all of redraw's game logic that isn't movement or drawing. Each rule is called by name from Rust through [[src/world.rs#apply]], which passes node arguments and gets back whether the rule matched.
+These 52 lines are all of redraw's game logic that isn't movement or drawing. Each rule is called by name from Rust through [[src/world.rs#apply]], which passes node arguments and gets back whether the rule matched.
 
 The rules in four groups:
 1. **Redrawing**: [[#cast]] changes one plot's medium. [[#tick]] runs [[#spread]], then [[#dry]], which carry the change outwards as a wave.
@@ -41,7 +41,7 @@ kind: purpose runtime rationale
 concepts: exec all-bracket sequence
 ask: activity:predict-wave
 hash: 0df14a21d63c
-up: 0bcafcaa
+up: ab1c10df
 
 `Tick` is a rule with an empty pattern, so it always matches. All it does is run a *sequence* after it has been applied ([[winter:concept:exec]]). It's GrGen's way of giving a sequence of rules a name that the host can call like a rule.
 
@@ -105,21 +105,21 @@ Like [[#tick]], this is a name for a sequence. [[src/game.rs#tick]] runs `Turn` 
 ## war
 at: 27-31
 sym: rule War
-kind: purpose runtime
+kind: purpose runtime rationale
 concepts: random all-bracket media-cycle
-hash: e5fe25d956c9
-up: 09bc3358
+hash: 8d5ef3d1e120
+up: ee270820
 
-War is Spread without the wave: a plot beats any neighbour its medium beats, all over the world in the same tick. Since every medium beats one other and is beaten by the third, none of them can win. That's "they chase each other around the world for good" in [[README.md]].
+War is Spread without the wave: a plot beats any neighbour its medium beats, with a chance of 45%, all over the world in the same tick. Since every medium beats one other and is beaten by the third, none of them can win. That's "they chase each other around the world for good" in [[README.md]].
 
-**Pitfall:** `random() < 0.45` reads like a chance for each pair of plots. It is one for the whole search. The condition mentions no plot, so it is asked once, before any is looked for ([[winter:crates/winter-graph/src/plan.rs#random-once]]). In about 45% of ticks every pair that can fight does, and in the rest none do. Whether that was meant isn't written down.
+**Why the chance is written with `? :`:** each pair needs luck of its own. `random() < 0.45` by itself mentions no plot, so it would be asked once for the whole search, before any plot is looked for ([[winter:crates/winter-graph/src/plan.rs#random-once]]). Then everybody would fight in the same tick or nobody would. As the chance depends on both `a` and `b`, it's asked again for every pair, and it's 0 for those that don't fight.
 
-`random()` draws from the graph's own generator, seeded in [[src/world.rs#new]] with `graph.seed(5)`. So the same ticks are quiet and the same ticks are war in every game ([[winter:concept:random]]).
+`random()` draws from the graph's own generator, seeded in [[src/world.rs#new]] with `graph.seed(5)`. So the luck is the same in every game ([[winter:concept:random]]).
 
-**The war itself still differs from game to game.** Matches overlap, and each reads `a.medium` when it is applied, by which time an earlier match may have changed `a`. So the order of the edges decides, and that differs each time a world is built ([[src/world.rs#beside-edges]]). Four runs of the same script with `--finished` ended with four different counts of plots.
+**The order of the edges counts too.** Matches overlap, and each reads `a.medium` when it is applied, by which time an earlier match may have changed `a`. The war goes the same way in every game only because the edges are always added in the same order ([[src/world.rs#beside-edges]]).
 
 ## take
-at: 33-39
+at: 34-40
 sym: // In text
 kind: purpose runtime pitfall
 concepts: rule-parameters pattern negative delete
@@ -137,7 +137,7 @@ The rewrite deletes `o` and adds `w -:Carries-> t`. The `Thing` node isn't delet
 **Pitfall:** nothing here stops you from taking a `Star`, since a star is a `Thing` too. The game prevents it in Rust: [[src/game.rs#act]] only offers non-star things to Take. If you call `Take` yourself, filter the same way, or exclude stars in the rule itself. GrGen's type exclusion (`Thing\Star`, any thing except a star) works on pattern elements but not on parameters, so Take would have to be given the plot and find the thing on it. [[activity:make-erase]] uses that shape. Which is better is a good question to think about: the rule is the single source of truth for the world's laws, but the choice of what is nearby is already made in Rust.
 
 ## put
-at: 41-46
+at: 42-47
 sym: rule Put
 kind: purpose runtime
 concepts: rule-parameters pattern negative delete
@@ -149,7 +149,7 @@ The mirror image of [[#take]]: the word you carry is written onto `p`, if `p` is
 After `Put`, the thing *is* whatever its class says. Put a `Wall` on an ASCII plot, redraw it as pencil, and it's now a solid wall 5.2 units high ([[src/world.rs#cell-floor]]).
 
 ## collect
-at: 48-51
+at: 49-52
 sym: rule Collect
 kind: purpose
 concepts: rule-parameters delete

@@ -61,6 +61,9 @@ fn run() -> Result<(), Failure> {
             "--page" => page = value()?.parse()?,
             "--whole" => whole = Some(value()?.parse::<usize>()?.min(4)),
             "--frames" => frames = Some(value()?.parse()?),
+            _ if word.starts_with("--") && word != "--help" => {
+                return Err(format!("unknown option '{word}'; try 'crease help'").into());
+            }
             _ => words.push(word),
         }
     }

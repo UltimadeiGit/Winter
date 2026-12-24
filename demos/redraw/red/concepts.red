@@ -20,7 +20,7 @@ The price is the copying in `read`, and a discipline: never change `cells` direc
 ## media-cycle
 kind: concept
 needs: concept:rule
-up: 63d9867f
+up: 2cb100f1
 
 The three media form a cycle of "beats", like rock-paper-scissors: **pencil beats ASCII, ASCII beats pixels, pixels beat pencil.** With media numbered 1 to 3, "x beats y" is `x == (y + 1) % 3 + 1`, and redrawing a plot turns it into the medium that beats it ([[rules/redraw.grg#cast]]).
 

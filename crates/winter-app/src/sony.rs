@@ -63,6 +63,11 @@ impl Sony {
         Self { sticks, changes }
     }
 
+    /// How many controllers there have been.
+    pub fn count(&self) -> usize {
+        self.sticks.lock().expect("never panics while held").len()
+    }
+
     pub fn tilt(&self, pad: usize) -> [Vec2; 2] {
         let all = self.sticks.lock().expect("never panics while held");
         all.get(pad).copied().unwrap_or_default()
@@ -70,8 +75,14 @@ impl Sony {
 
     #[cfg(test)]
     pub fn none() -> Self {
+        Self::tilted(&[])
+    }
+
+    /// Controllers that nobody has pressed a button of.
+    #[cfg(test)]
+    pub fn tilted(sticks: &[[Vec2; 2]]) -> Self {
         let (_, changes) = mpsc::channel();
-        let sticks = Sticks::default();
+        let sticks = Arc::new(Mutex::new(sticks.to_vec()));
         Self { sticks, changes }
     }
 }

@@ -4,8 +4,8 @@ Notes on carrying out rewrites, and on running statements, sequences and express
 at: file
 kind: overview
 concepts: rule eval exec sequence
-hash: ef9eca402ece
-up: d8f8b206
+hash: 080995d866a8
+up: 099c8dc9
 
 What happens once a match is found. [[crates/winter-graph/src/engine.rs#apply-matches]] calls `rewrite` for each match, with the match in the current frame. The file has four parts:
 1. **Rewrites**: [[#phases]] is the order everything in a `modify` happens in, whatever order it was written in. Learn this one first.
@@ -16,7 +16,7 @@ What happens once a match is found. [[crates/winter-graph/src/engine.rs#apply-ma
 It runs trees of [[crates/winter-graph/src/code.rs#file|checked code]] directly. There is no byte code. What a program *may* say is decided in [[crates/winter-graph/src/check.rs#file]], so much here trusts that types are right. The exceptions are null and deleted elements, which only show up when running.
 
 ## deferred
-at: 25-26
+at: 27-28
 sym: pub(crate) type Deferred
 kind: runtime
 concepts: exec
@@ -25,12 +25,12 @@ hash: 043018629e46
 Work to do after a rule is finished: `exec`s, and `emit`s after `---`. Each item has a **copy of the frame** as it was then. A nested pattern's or subpattern's `exec` goes in the same list as the outer rule's. It comes first, since nested rewrites run first.
 
 ## phases
-at: 31-226
+at: 33-228
 sym: pub(crate) fn rewrite<'p>(
 kind: runtime invariant subgoals
 concepts: rule exec yield-def
 ask: activity:trace-phases
-hash: 00ec7f857f72
+hash: 9d497595a1ff
 
 **The order of a rewrite is fixed. Where you write things in `modify` hardly matters:**
 
@@ -57,26 +57,26 @@ Consequences:
 Practise with [[activity:trace-phases]].
 
 ## initial-values
-at: 125-146
+at: 127-148
 sym: for (slot, values) in rewrite
 kind: pitfall
 concepts: retype attribute
 hash: fe5b9c850dd4
-up: 6073bbcf
+up: e17d5c42
 
-**Do not read a retyped element in `@(...)`.** Starting values are worked out in phase 7, after retyping in phase 3, so the old values are gone. Say `A` has an attribute `only` which `B` lacks:
+Starting values, the `@(...)`, are worked out in phase 7, after retyping in phase 3. **A retyped element can be read in them by its old name, and has its old values**, just as in an `eval`. Say `A` has an attribute `only` which `B` lacks:
 
 ```
-modify { b:B<a>@(z = a.only); }              // wrong: gives 0, not a's value
-modify { b:B<a>; eval { b.z = a.only; } }    // right
+modify { b:B<a>@(z = a.only); }
+modify { b:B<a>; eval { b.z = a.only; } }    // the same
 ```
 
-The checker takes both. The first reads the slot number of `only` from the *new* values, which gives whatever `B` keeps there, or **panics** if there are too few. If the new class has no attributes at all it is an error: "cannot read an attribute of a node that is null or deleted". It is the same if another new element in the rule reads `a`.
+This holds for other new elements in the rule too, and for the rewrites of nested patterns. It works because the old values are saved first ([[#keep]], [[crates/winter-graph/src/check.rs#kept]]).
 
-The second works because the checker gives old values a slot of their own when an `eval` reads them ([[#keep]], [[crates/winter-graph/src/check.rs#kept]]). It does so only after it has checked the starting values. No rule file in the repository has the wrong form.
+**Reading is all the old name is good for.** `a.only = 3` after retyping writes to the node as it is now. If its class has no such attribute it is an error, or changes another that has the same slot. Write to the new name.
 
 ## nested-rewrites
-at: 147-206
+at: 149-208
 sym: // Then nested rewrites
 kind: runtime
 concepts: iterated subpattern
@@ -87,16 +87,16 @@ For each repetition of an `iterated`, the values it matched are copied back into
 A subpattern gets a frame of its own instead. Its rewrite only runs if the rule calls it ([[concept:subpattern]]). What it hands back is copied out by `outputs`.
 
 ## keep
-at: 246-256
+at: 255-265
 sym: fn keep(
 kind: runtime
 concepts: retype
-hash: 2cab71c5cc42
+hash: 223a1f2e5e2d
 
-Before a node is retyped, its old values are saved as an array in a slot, if the checker found that something reads them later. `last_node_values` is used so that it works even if the node is gone.
+Before a node is retyped, its old values are saved as an array in a slot, if the checker found that something reads them later. `last_node_values` is used so that it works even if the node is gone. `in` keeps the values of outer elements the same way ([[#inside]]).
 
 ## statements
-at: 258-405
+at: 267-414
 sym: // Statements
 kind: runtime pitfall
 concepts: eval computation
@@ -111,18 +111,19 @@ Each statement says how it ended (`Flow`), so `break` and `return` inside nested
 - After an error, blocks stop at once ([[crates/winter-graph/src/engine.rs#outside]]).
 
 ## calls
-at: 407-425
+at: 416-434
 sym: /// Calls a function or procedure
 kind: runtime pitfall
 concepts: computation
-hash: 85dfb306d311
+hash: 513f582d5f18
+up: 797dcc12
 
 Arguments are worked out straight into the new frame. What is returned goes through `self.returned`, one shared place, so whoever calls must take it before calling anything else.
 
-**The guard against endless recursion does not work.** It allows 4,000,000 *values*, and a small function uses a few per call. The machine's stack is full long before. In a release build on Windows, a function that calls itself 100 deep was fine, and **500 deep ended the program** ("has overflowed its stack"), and one without end did so on a job's 64 MiB stack too. The error `this calls itself without end` was never seen. Use a loop, or a job ([[concept:background-job]]), for anything deep.
+A function that calls itself without end is stopped with an error, "this goes too deep, and may be calling itself without end" ([[crates/winter-graph/src/engine.rs#stack]]). **So is one that is only deep.** In a release build on Windows' main thread, 200 deep was fine and 250 was not. Use a loop, or a job ([[concept:background-job]]), for anything deep.
 
 ## changes
-at: 427-486
+at: 434-493
 sym: fn change(&mut self
 kind: runtime
 concepts: computation
@@ -134,18 +135,18 @@ up: 231f4b7f
 They also count for the history: what they make is in `made` of the rule being applied ([[crates/winter-graph/src/engine.rs#history]]).
 
 ## places
-at: 488-566
+at: 495-573
 sym: // Places
 kind: runtime
 concepts: attribute
-hash: 8a197a15ddfe
+hash: 6fa0e3b31c58
 
 Writing to a variable, an attribute, a global or an item of an array. `put` does the common ones quickly. `change_place` is for changing part of a value, as in `n.items[2] = 5`: it takes a closure and applies it in place, so that the array is not copied if nothing else holds it.
 
 If something else does hold it, `Arc::make_mut` copies it. Arrays are therefore values: `a = b;` and then changing `a` leaves `b` as it was.
 
 ## sequences
-at: 568-598
+at: 577-607
 sym: // Sequences
 kind: runtime pitfall
 concepts: sequence all-bracket
@@ -161,7 +162,7 @@ Runs an `exec`. Every sequence gives true or false: a rule gives whether it was 
 - With `(x) = [R]`, `x` is an array with one item for each match. If nothing matched, `x` keeps its old value.
 
 ## random-choice
-at: 599-611
+at: 608-620
 sym: Apply::Random(count)
 kind: runtime
 concepts: random
@@ -172,39 +173,43 @@ hash: da0b5d915210
 It uses the graph's own random numbers and draws one per match chosen. Adding or removing a random choice anywhere shifts all that come after it, so recorded games made with the old rules will play differently.
 
 ## match-loops
-at: 695-709
+at: 704-718
 sym: Sequence::ForMatches {
 kind: pitfall
 concepts: sequence
-hash: eb4c864dc65d
-up: ccc95b3c
+hash: 667b3fcc543d
 
 `for { m:match<R> in [?R]; ... }` finds all matches, then runs the body for each. **Matches are not looked at again** as they are for `[R]`. If the body for one match deletes a node in a later match, the later body gets a dead node. Applying a rule to it does nothing. Reading its attributes gives its last values, or an error once its place has been used again.
 
-**If `R` has an empty pattern the body never runs**, though `[R]` would apply it once ([[crates/winter-graph/src/engine.rs#find]]).
+If `R` has an empty pattern the body runs once.
 
 ## inside
-at: 725-737
-sym: Sequence::Within(inner, body)
+at: 734-746
+sym: Sequence::Within {
 kind: runtime pitfall
 concepts: subgraph
-hash: 6df3a441870e
-up: 0fa1ba75
+hash: c232aa3ea411
+up: ff6485d5
 
 `in g { ... }`: lends the inner graph the global variables and random numbers and runs the body there ([[crates/winter-graph/src/graph.rs#within]]).
 
-**Everything in the body is read in the inner graph, also elements of the outer one.** A node is only a number, and `b.n` inside the braces reads the inner graph's node with `b`'s number. In a test where the outer `b.n` was 77 and the inner graph had another node in that place, `exec(in b.inside { Say(b.n) })` said 5. There is no error unless the place is empty.
+**A node of the outer graph is only a number in here**, and the inner graph has another node with that number, or none. So the checker keeps the two apart. It knows for each variable how many `in`s were around the place where it was last set (`levels` in [[crates/winter-graph/src/check.rs#sequences]]):
+- **Attributes of an outer element can be read**: `in b.inside { Say(b.n) }` says what the outer `b` has. They are copied on the way in, all of them, for each element that is read. That is `keep`.
+- Whether it is null can be asked.
+- Anything else, such as giving it to a rule or changing it, is refused: "this belongs to the graph outside". So is a `graph`, an object, or an array of any of these.
 
-Copy what you need to a variable first, as [[keepsake:rules/keepsake.grg#file]] does: `n:int ;> { n = p.n } ;> in h.place { Deliver(n) }`. [[docs/graph-engine.md]] mentions this under "Differences to know about", but says the attributes "cannot be read", which sounds like an error.
+**To take a node of the inner graph in, put it in a variable first**, from the attribute or global variable that remembers it: `{ under = x.face; } ;> in w.shape { (py) = Height(under) }` in [[horizon:rules/horizon.grg#uproot]]. What is remembered may be of any graph, so the checker takes your word for it. It cannot tell if you are wrong.
+
+A variable that is set in here holds something of the inner graph from then on, as the text goes. **Not checked:** using it after the `}`, where its number means an outer node, and elements in global variables.
 
 Entering a graph that is being worked in already is an error.
 
 ## expressions
-at: 758-827
+at: 777-846
 sym: // Expressions
 kind: rationale
 concepts: eval
-hash: a3c726e397b0
+hash: d9251c58cbe4
 up: 5890f6c6
 
 Most of the engine's time in rules that compute goes here ([[docs/graph-engine.md]]: about 4 ns a step). Hence three layers:
@@ -217,20 +222,20 @@ If you add an expression, put it in `eval_other` and measure before doing more.
 `peek` reads an element's values even after it was deleted, until its place is used again ([[crates/winter-graph/src/graph.rs#last-values]]). Rewrites rely on this.
 
 ## arithmetic
-at: 876-904
+at: 907-935
 sym: fn arithmetic(
 kind: pitfall
 concepts: computation
-hash: 60bffd9c0891
-up: bc899c6f
+hash: d819c9e411b1
+up: 5277f4c5
 
 - Whole numbers wrap round at 2^31, with no error.
 - `7 / 2` is 3. Whole numbers divide to whole numbers, and the linter warns of a constant division that loses its fraction.
 - Division of whole numbers by zero is an error. Of doubles it gives infinity, which can spread through attributes unseen.
-- "cannot do arithmetic with null" also comes up when the variant is wrong, such as an `Int` in a `double` attribute set from Rust ([[crates/winter-graph/src/graph.rs#values]]).
+- A value of the wrong variant, such as an `Int` in a `double` attribute set from Rust, is an error that names it: "cannot do arithmetic with Int(1), which is not of the type declared" ([[crates/winter-graph/src/graph.rs#values]]). A comparison or a call from a rule may let it pass.
 
 ## builtins
-at: 1084-1242
+at: 1121-1279
 sym: fn builtin(
 kind: runtime usage
 concepts: computation
@@ -242,7 +247,7 @@ Functions of the language. To add one: a name in [[crates/winter-graph/src/code.
 Some details: `Math::round` sends halves to the even number, as .NET does. `random(n)` gives 0 to n - 1. `adjacent` gives each node once even if several edges lead to it, but `incident` and the `count` functions count edges. `isReachable` goes depth first and visits each node once. A node is reachable from itself with `isReachableOutgoing` only through a loop or a cycle. `isReachable` ignores the direction of edges, so any edge will do: out along it and back.
 
 ## around
-at: 1250-1285
+at: 1287-1322
 sym: /// Calls `found` with each edge at a node
 kind: runtime
 concepts: edge-class
@@ -251,7 +256,7 @@ hash: e6f98eefa3dc
 Edges at a node, for the functions above. Undirected edges are in the lists too, with one end called source and the other target. "Incoming" and "outgoing" leave them out, "incident" has them.
 
 ## absorb
-at: 1287-1303
+at: 1324-1340
 sym: /// Moves all of a node's edges
 kind: runtime
 concepts: retype
@@ -260,7 +265,7 @@ hash: e17c84f756c0
 Merging nodes: moves every edge of one to the other and deletes the first. It loops on "the first edge" because moving an edge takes it off the list. An edge between two merged nodes becomes a loop. The values of the absorbed node are lost.
 
 ## describe
-at: 1305-1351
+at: 1342-1388
 sym: fn describe(
 kind: rationale
 concepts: rule

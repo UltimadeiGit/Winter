@@ -280,7 +280,7 @@ impl<'a> Search<'a> {
                 slot,
                 accepts: e.accepts.clone(),
                 may_equal: e.may_equal.clone(),
-                known: self.known.contains(&slot) || e.cast_from.is_some(),
+                known: self.known.contains(&slot),
             },
             None => Bind {
                 slot,
@@ -288,6 +288,15 @@ impl<'a> Search<'a> {
                 may_equal: Vec::new(),
                 known: true,
             },
+        }
+    }
+
+    /// What to look for in order to reach something. If it is another thing seen as
+    /// some class, that is what is found first, and the cast then follows from it.
+    fn origin(&self, slot: Slot) -> Slot {
+        match self.element(slot).and_then(|e| e.cast_from) {
+            Some(from) if !self.known.contains(&slot) => self.origin(from),
+            _ => slot,
         }
     }
 
@@ -421,7 +430,7 @@ impl<'a> Search<'a> {
                 let link = &pattern.links[i];
                 let fan = self.fan_out(link, from);
                 let edge = self.bind(link.edge);
-                let to = link.ends[1 - from].map(|slot| self.bind(slot));
+                let to = link.ends[1 - from].map(|slot| self.bind(self.origin(slot)));
                 let near = link.ends[from].expect("the near end is known");
                 // Two ends naming one node make a loop.
                 let to = to.map(|bind| Bind {
@@ -433,6 +442,7 @@ impl<'a> Search<'a> {
                     (false, 0) => &[0],
                     (false, _) => &[1],
                 };
+                let far = to.as_ref().map(|bind| bind.slot);
                 self.known.insert(link.edge);
                 // Whatever can be checked about the edge alone comes before
                 // going on to the node beyond.
@@ -459,29 +469,27 @@ impl<'a> Search<'a> {
                         to,
                     }),
                 }
-                if let Some(to) = link.ends[1 - from] {
-                    self.arrive(to);
-                }
+                self.known.extend(far);
                 self.links[i] = true;
                 fan
             }
             Choice::Ends(i) => {
                 let link = &pattern.links[i];
-                let mut nodes = link.ends.map(|end| end.map(|slot| self.bind(slot)));
+                let mut nodes = link
+                    .ends
+                    .map(|end| end.map(|slot| self.bind(self.origin(slot))));
                 if let [Some(a), Some(b)] = &mut nodes
                     && a.slot == b.slot
                 {
                     b.known = true;
                 }
+                self.known
+                    .extend(nodes.iter().flatten().map(|bind| bind.slot));
                 self.steps.push(Step::Ends {
                     edge: link.edge,
                     either_way: link.either_way,
                     nodes,
                 });
-                link.ends
-                    .iter()
-                    .flatten()
-                    .for_each(|&slot| self.arrive(slot));
                 self.links[i] = true;
                 1.0
             }
@@ -509,12 +517,6 @@ impl<'a> Search<'a> {
         self.work += self.width * expected.max(0.1);
         self.width *= expected.max(0.1);
         self.settle();
-    }
-
-    /// A node has been reached by an edge. If it is one that is seen as another
-    /// class, what it is seen from has not been, so that must be checked later.
-    fn arrive(&mut self, slot: Slot) {
-        self.known.insert(slot);
     }
 
     fn cast(&mut self, element: &Element) {
@@ -600,9 +602,10 @@ impl<'a> Search<'a> {
                 || self.pattern.defines.iter().any(|d| d.0 == slot)
         };
         let mut ready = true;
-        mentions(&absence.pattern, &mut |slot| {
-            ready &= !mine(slot) || self.known.contains(&slot)
-        });
+        let mut each = |slot| ready &= !mine(slot) || self.known.contains(&slot);
+        mentions(&absence.pattern, &mut each);
+        // Something can be mentioned with nothing asked of it.
+        absence.mentioned.iter().for_each(|&(_, slot)| each(slot));
         ready
     }
 }

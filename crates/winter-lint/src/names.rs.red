@@ -2,7 +2,7 @@
 at: file
 kind: overview
 concepts: lint
-hash: 58f132cc7b03
+hash: c2abe2e19c44
 up: 3154d427
 
 Works out what every name in a set of rules refers to, for hovering and going to a definition ([[crates/winter-lint/src/lib.rs#meaning]]).

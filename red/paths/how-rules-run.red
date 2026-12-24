@@ -59,7 +59,7 @@ Run `cargo run --release -p winter-graph --example storage` and compare. Then re
 ## step-checker
 kind: step
 visit: [[crates/winter-graph/src/check.rs#passes]]
-up: 2677f6ba
+up: 8ff9fa39
 
 **6. From tree to program.** The checker finds mistakes and, in the same go, turns names into numbers: each node of a pattern gets a *slot* ([[crates/winter-graph/src/code.rs#slot]]). From here on, the engine never looks up the name of a node or an attribute.
 
@@ -87,7 +87,7 @@ Now answer the question from step 1 in two sentences: one for "why 3", one for "
 kind: step
 visit: [[crates/winter-graph/src/engine.rs#lock]]
 ask: activity:investigate-lonely
-up: 7277d9f6
+up: 9b64d33d
 
 **9. Patterns within patterns.** Four small rules with a `negative`, one of which can never match. Then [[activity:predict-both-cases]], for an `alternative` in which two cases fit. Read [[crates/winter-graph/src/engine.rs#nested]] afterwards.
 
@@ -105,7 +105,7 @@ Afterwards, look through the rules of a demo for `random()` in an `if`. What doe
 kind: step
 visit: [[crates/winter-graph/src/rewrite.rs#phases]]
 ask: activity:trace-phases
-up: 0bcafcaa
+up: ab1c10df
 
 **11. The rewrite.** What happens in a rewrite has a fixed order that is not the order on the page. Do the trace **before** reading the note, or it gives the answer away.
 
@@ -136,8 +136,8 @@ Think of a change to the plan that would make a search faster and leave every ru
 ## step-make
 kind: step
 visit: [[activity:make-arcsin]]
-up: de1a0ee3
+up: 8c477274
 
 **15. Add to the language.** A new function for rules, in a copy of the crate, with an automatic check. It touches the enum, the checker and the rewrite: the same journey as this path, in three lines.
 
-From here, [[crates/winter-lint/src/lints.rs#file]] shows how to add advice, and the pitfalls [[crates/winter-graph/src/plan.rs#cast-fault]] and [[crates/winter-graph/src/engine.rs#absence-panic]] are faults waiting for someone who has come this far.
+From here, [[crates/winter-lint/src/lints.rs#file]] shows how to add advice, and [[crates/winter-graph/src/plan.rs#cast-fault]] and [[crates/winter-graph/src/engine.rs#absence-panic]] show what a planner must not get wrong.

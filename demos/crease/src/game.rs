@@ -160,7 +160,7 @@ pub struct Crease {
     text: [String; 2],
     written: [String; 2],
     widths: [f32; 2],
-    arrow: Option<(usize, f32, usize)>,
+    arrow: Option<(usize, f32)>,
     help: Option<JoinHandle<Option<Vec<Move>>>>,
     /// The next move, once someone has asked.
     hint: Option<Move>,
@@ -643,12 +643,19 @@ impl Crease {
         };
         let doing = std::mem::replace(&mut self.doing, Doing::Nothing);
         self.stale = true;
+        // The next one has other paper to move.
+        self.arrow = None;
         self.folds += 1;
         if doing == Doing::Folding {
             self.world.fold(swing.crease);
             self.made = self.seconds;
         } else if swing.ride {
             self.frame *= swing.turn(PI);
+        }
+        // Not in `look`, which is asked at every step, as a bridge stays.
+        let mut whole = self.world.whole.iter();
+        if whole.any(|w| self.world.half(w[0]).picture == Picture::Bridge) {
+            self.say("HALF A BRIDGE AND HALF A BRIDGE. CROSS IT");
         }
         self.look();
         if self.phase != Phase::Play {
@@ -677,14 +684,6 @@ impl Crease {
                 (w[0], at, half.front)
             })
             .collect();
-        if self
-            .world
-            .whole
-            .iter()
-            .any(|w| self.world.half(w[0]).picture == Picture::Bridge)
-        {
-            self.say("HALF A BRIDGE AND HALF A BRIDGE. CROSS IT");
-        }
         if !self.world.take() {
             return;
         }
@@ -1132,11 +1131,7 @@ impl Crease {
         let Some(swing) = self.swing.as_ref().filter(|_| self.doing == Doing::Lifting) else {
             return;
         };
-        let now = (
-            swing.crease,
-            swing.side,
-            self.world.folds.len() * 2 + usize::from(self.world.turned),
-        );
+        let now = (swing.crease, swing.side);
         if self.arrow == Some(now) {
             return;
         }
@@ -1688,6 +1683,10 @@ impl Crease {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
+    use winter::app::{Config, Script, run_script};
+
     use super::*;
 
     #[test]
@@ -1696,5 +1695,76 @@ mod tests {
         game.skip(4);
         game.view(1.0);
         assert!(game.ahead.is_some());
+    }
+
+    /// Folds at once, without waiting for the paper.
+    fn fold(game: &mut Crease, crease: usize) -> bool {
+        let Outcome::Folds(side) = game.world.outcome(crease) else {
+            return false;
+        };
+        game.swing = Some(game.flap(crease, side));
+        game.doing = Doing::Folding;
+        game.land();
+        true
+    }
+
+    fn unfold(game: &mut Crease) {
+        game.unfold();
+        game.land();
+    }
+
+    /// Goes to a scrap that can be reached.
+    fn go(game: &mut Crease, to: usize) {
+        while game.world.on != to {
+            let (back, mut next) = (game.world.reach(), to);
+            while back[&next] != game.world.on {
+                next = back[&next];
+            }
+            assert!(game.world.step(next));
+        }
+        game.at = scrap_middle(to);
+    }
+
+    #[test]
+    fn a_bridge_does_not_talk_over_a_hint() {
+        let mut game = Crease::new(2).unwrap();
+        game.phase = Phase::Play;
+        while game.world.whole.is_empty() {
+            let moves = game.world.solve().unwrap();
+            let (Move::Fold(_, from) | Move::Unfold(from)) = moves[0];
+            go(&mut game, from);
+            match moves[0] {
+                Move::Fold(crease, _) => assert!(fold(&mut game, crease)),
+                Move::Unfold(_) => unfold(&mut game),
+            }
+        }
+        assert!(game.text[0].starts_with("HALF A BRIDGE"));
+        game.say("GO TO THE RING");
+        let (script, before) = ("0 axis move 0 1\n12 end", game.at);
+        let script = Script::parse(script, &bindings()).unwrap();
+        run_script(&mut game, &script, Path::new("."), &Config::default()).unwrap();
+        assert_ne!(game.at, before);
+        assert_eq!(game.text[0], "GO TO THE RING");
+    }
+
+    /// Two folds made in another order leave other paper for the third to move.
+    #[test]
+    fn the_arrow_is_about_the_paper_as_it_lies() {
+        let mut game = Crease::new(3).unwrap();
+        go(&mut game, 92);
+        let mut arrows = Vec::new();
+        for order in [[0, 1], [1, 0]] {
+            assert!(order.iter().all(|&crease| fold(&mut game, crease)));
+            let Outcome::Folds(side) = game.world.outcome(2) else {
+                panic!("the third should fold");
+            };
+            game.swing = Some(game.flap(2, side));
+            game.doing = Doing::Lifting;
+            game.point();
+            arrows.push(game.scene.mesh(game.shapes.arrow).vertices[0].position);
+            game.swing = None;
+            order.iter().for_each(|_| unfold(&mut game));
+        }
+        assert_ne!(arrows[0], arrows[1]);
     }
 }

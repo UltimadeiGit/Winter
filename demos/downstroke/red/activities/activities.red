@@ -71,7 +71,7 @@ With `way = -1` it's `Drop` to 38.91, and then **it stays there**. The ground be
 kind: activity predict
 about: [[rules/downstroke.grg#land]]
 demo: [[demo:drinking-bridge]]
-up: 896a2887
+up: a99c6e2b
 
 The first gap is about 5.5 wide and the second 10. A culm is a little over 1 long. A painted stroke gives 8 to 10 culms, and bamboo that has drunk has 7 more.
 
@@ -90,7 +90,7 @@ Tried on 40 different scrolls each:
 | 8, 9, 10 | 40 of 40 | 0 of 40 |
 | 17 | 40 of 40 | 40 of 40 |
 
-So there is no luck in it, though lengths and twists are random. The design leaves a margin on both sides. In between there is luck: 11 culms never crossed the second gap, 12 did on 24 of the 40 scrolls, and 13 on 39.
+So there is no luck in it, though lengths and twists are random. The design leaves a margin on both sides: 11 culms never crossed the second gap, and 12 always did.
 
 Ten culms are only a little over 9 long, as the first is just the foot. And they stand as an *arch*. The foot stays nearly upright and only the top bends, so the tip comes down far short of 10 away. The 1.55 that `Land` allows doesn't make up for that.
 
@@ -98,7 +98,7 @@ Ten culms are only a little over 9 long, as the first is just the foot. And they
 kind: activity parsons
 about: [[rules/downstroke.grg#drink]]
 concepts: check-again negative
-up: 13b4c687
+up: 8ba7dad0
 
 `[Drink]` calls `Feed(b, w)` for each piece of water near a stand of bamboo, and a river has several. Put `Feed` together so that the bamboo drinks **once**, and then wants seven more culms. One line doesn't belong.
 
@@ -109,7 +109,7 @@ rule Feed(b:Bamboo, w:Water) {
     negative { b -:Drinks-> w; }  //! distractor
     modify {
         b -:Drinks-> w;
-        eval { b.want = b.want + 7; b.bow = b.bow * 0.4; }
+        eval { b.want = b.want + 7; b.bow = b.bow * 0.4; b.drunk = true; }
     }
 }
 ```
@@ -128,7 +128,7 @@ up: c6caa329
 A bridge of bamboo crosses the first gap, and you wash it away. Suppose `Wash` didn't call `[Forget]`:
 
 ```grgen
-exec(Remove(s));
+exec([Uproot(y, s)] ;> Remove(s));
 ```
 
 `[Look]*` still runs in every tick. What is `ahead` now on your side of the gap: 14, where the ground ends, or 31, the end of the far bank? Why? Name one thing the player would notice.
@@ -269,7 +269,7 @@ kind: activity make
 about: [[src/draw.rs#birds]]
 concepts: seven-birds one-coin check-again
 sandbox: yes
-up: ed4df920
+up: 4cc964d3
 
 **Add a heron that comes to still water.** One heron, `kind` 5, comes to each river that ends in a pool on the ground. None comes to a waterfall or the lake. All other birds must still come as before.
 

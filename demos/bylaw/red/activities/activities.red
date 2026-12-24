@@ -113,7 +113,7 @@ If your answer was that the law "runs out of water": it doesn't, there is as muc
 ## predict-proof
 kind: activity predict
 about: [[src/game.rs#proof-loop]]
-up: 4ac12b88
+up: 3ab4707f
 
 You open a law, turn it, watch the proof to its end, and cut. Then you stand still and watch the real world.
 
@@ -124,7 +124,7 @@ Will it end up **exactly** as the proof did, plot for plot, or only roughly? Wha
 
 **Not if you walk.** The plot you stand on is left alone ([[concept:protected-ground]]), and in the proof you stand still. Another plot spared means another neighbour that finds a partner, and so on. The *kind* of result is the same, the pattern may not be.
 
-There is one more way in which a proof can mislead, which is a fault: see the pitfall in [[src/game.rs#proof-loop]].
+A proof can also stop too soon. It must not give up before every law has got everywhere: see [[src/game.rs#proof-loop]].
 
 ## predict-burn
 kind: activity predict
@@ -196,7 +196,7 @@ In `Spread`:
 
 Only changing 200 to 12 isn't enough. The reach goes 2.6, 5.2, 7.8, 10.4 and then, as 10.4 is less than 12, to 13.0. With the `min` the furthest changed plot is 14.0 away: 12, and one neighbour further ([[activity:trace-reach]]).
 
-Run `cargo test --release` in the sandbox as well. The game can still be played to its end by [[whole.script]], but `a_copy_can_be_changed_without_the_world_noticing` fails, because a flood no longer gets far enough. That test isn't wrong and neither are you: it had taken "everywhere" for granted.
+Run `cargo test --release` in the sandbox as well. The game can still be played to its end by [[whole.script]], but two tests fail. In `a_copy_can_be_changed_without_the_world_noticing` a flood no longer gets far enough, and in `a_proof_waits_for_what_is_far_away` a law never gets to the wall. The tests aren't wrong and neither are you: they had taken "everywhere" for granted.
 
 ## make-thing
 kind: activity make

@@ -4,7 +4,7 @@ Notes on world.rs: the graph that is the world, and the plain Rust copy the game
 at: file
 kind: overview subgoals
 concepts: graph-is-truth host-graph
-hash: 1f50611a890e
+hash: b2e9c449ab0f
 up: 496300da
 
 `World` owns four things: the graph, the compiled rules ([[winter:crates/winter-graph/src/lib.rs#file|Program]]), an [[winter:crates/winter-graph/src/engine.rs#engine-struct|Engine]] to run them, and `cells`, a Rust `Vec` that mirrors what each plot currently is.
@@ -34,7 +34,7 @@ sym: pub const ASCII
 kind: invariant
 concepts: media-cycle
 hash: f469ec7fa907
-up: c4e6c9d7
+up: 3171d7c2
 
 These must agree with `Plot.medium` in the rules ([[rules/redraw.gm#plot]]) and with `Medium`'s values in the renderer ([[winter:crates/winter-render/src/media.rs#medium]]). Nothing checks that they do. If you add a medium, change all three together.
 
@@ -88,7 +88,7 @@ at: 68-72
 sym: pub fn regions
 kind: purpose
 hash: 9e4194190d84
-up: cba66805
+up: a7879ed2
 
 The three regions, as (centre, starting medium). Each star sits at its region's centre ([[#premade]]), and the tests in [[src/game.rs#tests]] start just outside each one.
 
@@ -98,13 +98,13 @@ sym: impl World
 kind: subgoals usage
 concepts: host-graph attribute
 ask: activity:trace-new
-hash: 44247c002df8
-up: aa2ff848
+hash: 8358dbadf0ca
+up: 76d21484
 
 Building a graph from Rust, in subgoals:
 1. **Load and check the rules**: `syntax::load` parses `redraw.grg` (and the model it `#using`s), and `Program::new` checks it ([[winter:crates/winter-graph/src/check.rs#program-new]]).
 2. **Look things up by name once**: closures `node`, `edge` and `slot` turn class and attribute names into IDs, panicking at startup if the rules don't define them. The rest of the code then uses the IDs.
-3. **Make an empty graph and seed its random numbers** (`graph.seed(5)`), so that [[rules/redraw.grg#war]] strikes in the same ticks every time. (Its outcome still varies: [[#beside-edges]].)
+3. **Make an empty graph and seed its random numbers** (`graph.seed(5)`), so that [[rules/redraw.grg#war]] has the same luck every time. (Its outcome also needs the edges in the same order: [[#beside-edges]].)
 4. **Lay out the grid**: for each hex position inside a ragged circle, add a `Plot`, set its attributes through `node_value_mut(node, slot)` ([[winter:crates/winter-graph/src/graph.rs#values]]), and perhaps add a thing `On` it ([[#premade]]).
 5. **Join neighbours** with `Beside` edges ([[#beside-edges]]).
 6. **Make the engine, then read the graph into `cells`** ([[#read]]).
@@ -112,21 +112,21 @@ Building a graph from Rust, in subgoals:
 Note that `cells` are pushed with `thing: None` even when a thing was added. [[#read]] at the end fills them in, so there's only one place that knows how to turn the graph into cells.
 
 ## beside-edges
-at: 117-125
-sym: for (&(r, c), &i)
+at: 120-128
+sym: for (i, (r, c)) in sites {
 kind: runtime rationale
 concepts: either-direction
-hash: e93abe3d9782
-up: 76444402
+hash: fdc19807909b
+up: a6eaa00a
 
 Each plot adds edges to three of its six neighbours: the next one in its row, and two in the row below. The other three neighbours add the edge to it. Each pair is therefore joined exactly once, in an arbitrary direction, and rules match `Beside` either way ([[rules/redraw.grg#spread]]).
 
 Odd rows are shifted half a cell (`middle` adds `r.rem_euclid(2)`), so which two cells are "below" depends on whether the row is odd: `below = c + r.rem_euclid(2)`. `rem_euclid` rather than `%` because `r` is negative for half the grid, and `-1 % 2` is `-1` in Rust.
 
-**Pitfall:** `places` is a `HashMap`, and Rust goes through one in a different order each time. So the edges are added in another order in every game, and matches are found in another order too ([[winter:concept:match-order]]). The redrawing waves come out the same, but the war at the end does not ([[rules/redraw.grg#war]]). Going through the plots row by row would cure it.
+**Why they are sorted first:** `places` is a `HashMap`, and Rust goes through one in a different order each time. The order of the edges decides the order in which matches are found ([[winter:concept:match-order]]). The redrawing waves come out the same whatever it is, but the war at the end does not ([[rules/redraw.grg#war]]).
 
 ## split
-at: 139-149
+at: 142-152
 sym: pub fn split
 kind: purpose rationale
 concepts: snapshot
@@ -139,7 +139,7 @@ A copy of the world to try things on, used by the lens ([[src/game.rs#lens]]). `
 The copy gets a **new `Engine`**, not a clone of this one. An engine keeps plans for searching, made from the size of the graph it last saw, and a different plan can find a different match first ([[winter:crates/winter-graph/src/engine.rs#engine-struct]]). Where a search stopped is *not* in the engine. That is kept in the graph, so the snapshot carries on from the same place ([[winter:concept:match-order]]).
 
 ## apply
-at: 151-157
+at: 154-160
 sym: pub fn apply
 kind: usage pitfall
 concepts: host-graph
@@ -153,7 +153,7 @@ The one way the game changes the world: apply a rule once, then [[#read]] the re
 **Pitfall:** `expect("the rules are right")` panics on a *runtime* error in a rule, such as a wrong number of arguments. That suits a game whose rules are fixed. If you edit rules while experimenting, a typo in a rule name here crashes the game instead of failing quietly.
 
 ## read
-at: 159-178
+at: 162-181
 sym: fn read
 kind: purpose runtime
 concepts: graph-is-truth
@@ -164,7 +164,7 @@ Copies each plot's medium, and what stands on it, from the graph into `cells`. I
 "What stands on it" means: the source of an incoming `On` edge, translated from graph class to [[#kinds|Kind]]. A `Thing` without a known kind is a bug, hence `expect`.
 
 ## carried
-at: 185-194
+at: 188-197
 sym: pub fn carried
 kind: usage
 hash: a239ad063db9
@@ -173,7 +173,7 @@ up: bb744eb6
 Which word you carry, by following your outgoing `Carries` edge ([[rules/redraw.gm#you]]). It returns the class *name*, which [[src/game.rs#act]] prints in messages like "YOU TOOK THE WORD WALL".
 
 ## found
-at: 204-216
+at: 207-219
 sym: pub fn found
 kind: usage pitfall
 concepts: attribute
@@ -187,7 +187,7 @@ For each of your `Has` edges, reads the star's `gives` and marks that medium as 
 `if ... && let Value::Int(m) = ...` is a *let chain* (Rust 2024): the condition holds only if the class matches *and* the value is an `Int`.
 
 ## cell-lookup
-at: 218-227
+at: 221-230
 sym: pub fn cell
 kind: runtime
 hash: 4def506e9960
@@ -196,7 +196,7 @@ up: e00b4f21
 Which plot is at a point in the world. It guesses the row from `z`, then checks the nine nearest grid positions and picks the closest middle. Cheaper than searching all plots, and exact for a hex grid. It returns `None` off the edge of the island, which [[src/game.rs#walk]] treats as a cliff.
 
 ## premade
-at: 234-284
+at: 237-287
 sym: fn premade
 kind: purpose subgoals
 hash: fdf1c805bde2
@@ -211,13 +211,13 @@ How the world looks at the start, for a point `p`. Not game logic; it's level de
 Point 4 is the puzzle design. Each star is "safe from you only in its own medium", and you must redraw the ground twice ([[activity:predict-cast]]).
 
 ## tests
-at: 296-332
+at: 299-335
 sym: #[cfg(test)]
 kind: usage
 concepts: host-graph
-hash: 187384a7dbba
-up: 51f75d42
+hash: 3ffc7f18a701
+up: b6d2ede7
 
 Tests that drive the world through rules alone, no window. Run them with `cargo test -p redraw`.
 
-`redrawing_twice_opens_every_way` checks the puzzle design in [[#premade]]: cast twice at a region's edge, run ten Ticks after each, and the ground is in the medium that lets you in. `words_can_only_be_taken_from_text` checks [[rules/redraw.grg#take]] from outside. These are good templates for checking a rule you've changed, and [[activity:modify-reach]] uses the same approach.
+`redrawing_twice_opens_every_way` checks the puzzle design in [[#premade]]: cast twice at a region's edge, run ten Ticks after each, and the ground is in the medium that lets you in. `words_can_only_be_taken_from_text` checks [[rules/redraw.grg#take]] from outside. Two more check that in [[rules/redraw.grg#war]] each pair has luck of its own, and that it goes the same way in every game. These are good templates for checking a rule you've changed, and [[activity:modify-reach]] uses the same approach.

@@ -20,7 +20,7 @@ If you want something new to happen, look first for the rule that would make it 
 ## ways
 kind: concept
 needs: concept:edge-class
-up: 8a301a15
+up: 71f695ce
 
 **What can be walked on is decided by `Way` edges, and never by shape.** A `Way` from a to b means that one can go on from a to b, and back again. It always points onward, towards greater x.
 
@@ -31,7 +31,7 @@ So the traveller needs no collision and can't fall ([[src/game.rs#walk]]), and a
 ## furthest-ahead
 kind: concept
 needs: concept:ways concept:sequence
-up: 39d1339b
+up: bcb6a516
 
 **Each place knows how far the journey can go from there.** That's `ahead`, the greatest x that can be reached along ways. Say place 13 leads to 14, a brink, and to bamboo that ends at 21. Then 14 has ahead = 14, and 13 has whatever the far bank has, 31.
 
@@ -42,7 +42,7 @@ Numbers handed on like this can only grow. When a way disappears they must all b
 ## grown-of
 kind: concept
 needs: concept:edge-class
-up: 304c6229
+up: 230a2dd1
 
 **`Of` edges say which stroke a thing grew from.** A leaf is `Of` its bamboo, a needle `Of` its pine, that pine `Of` its mountain. Follow them to the end and you're at the stroke that was painted, the *root*.
 
@@ -56,13 +56,13 @@ Much hangs on it:
 ## check-again
 kind: concept rationale
 needs: concept:all-bracket concept:exec
-up: bdf1e4d7
+up: ff068fd2
 
 **Find candidates with one rule, then let each call a second rule that asks once more whether it still holds.** Here is why. `[R]` finds all matches first and only then rewrites them ([[winter:concept:all-bracket]]). If five pieces of water lie near one bamboo, "it hasn't drunk yet" is true for all five, and it would drink five times.
 
 So the first rule only does `exec(Feed(b, w))`. Those calls run one after the other, and `Feed` looks for the `Drinks` edge itself. The second call finds the one that the first made and does nothing.
 
-You'll see the pair in [[rules/downstroke.grg#drink]], [[rules/downstroke.grg#land]], [[rules/downstroke.grg#mount]], [[rules/downstroke.grg#seedling]], [[rules/downstroke.grg#spring]] and [[rules/downstroke.grg#other-birds]]. The condition is written twice on purpose. Taking away the second one is a mistake that looks like tidying up.
+You'll see the pair in [[rules/downstroke.grg#drink]], [[rules/downstroke.grg#land]], [[rules/downstroke.grg#mount]], [[rules/downstroke.grg#seedling]], [[rules/downstroke.grg#spring]], [[rules/downstroke.grg#sedge]] and [[rules/downstroke.grg#other-birds]]. The condition is written twice on purpose. Taking away the second one is a mistake that looks like tidying up.
 
 Applying the rule once, without brackets, would do for a single bamboo, but then two stands couldn't drink in the same tick.
 
@@ -83,7 +83,7 @@ What that means here:
 ## ink-economy
 kind: concept
 needs: concept:stroke-as-seed
-up: a87707de
+up: 1ecc6c0a
 
 Ink is the one thing that limits you. The pool holds 100, and all of these change it:
 
@@ -127,7 +127,7 @@ up: 7f46429a
 
 **While you paint, a copy of the whole world has already grown your stroke for eight seconds.** What it became is drawn faintly under the brush.
 
-There is no second set of rules for it. The copy is ticked by the same `Tick` as the world ([[src/world.rs#look-ahead]]), so everything is in it: whether the river is near enough, whether the tip lands. It is a forecast and not a promise. Chance goes on in the real world while you draw, and the copy may even find its matches in another order ([[src/world.rs#look-ahead]]).
+There is no second set of rules for it. The copy is ticked by the same `Tick` as the world ([[src/world.rs#look-ahead]]), so everything is in it: whether the river is near enough, whether the tip lands. It is a forecast and not a promise. Chance goes on in the real world while you draw, so the plant may come out a little differently ([[src/world.rs#look-ahead]]).
 
 One runs at a time, on another thread ([[src/game.rs#foresee]]). See it in the second picture of [[demo:drinking-bridge]].
 
@@ -145,7 +145,7 @@ So "right" in a rule, such as `e.side > 0`, is onward and thus left on the scree
 ## layers-of-ink
 kind: concept
 needs: concept:wash
-up: dc66b2cf
+up: be955cff
 
 **The picture is made as a painter would make it: one layer over another, from back to front.** All ink is washes, which lie in the order in which they're listed, and nothing hides what's behind it. Two habits follow:
 - **The order of the list is the depth.** Things are sorted by layer before they're drawn ([[src/draw.rs#layers]], [[src/game.rs#groups]]).

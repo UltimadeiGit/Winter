@@ -291,7 +291,7 @@ pub const DETECTIVE: Clothes = Clothes {
     tie: true,
 };
 
-/// A place, a turn about the vertical, and how far it leans.
+/// A place, and a turn about the vertical.
 pub fn placed(at: Vec3, yaw: f32) -> Mat4 {
     Mat4::from_translation(at) * Mat4::from_rotation_y(yaw)
 }

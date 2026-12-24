@@ -4,8 +4,8 @@ Notes on the ink shader: outlines, drawing in media, and the last word on every 
 at: file
 kind: overview
 concepts: media-rendering finish-shader
-hash: b9f7c19030e0
-up: efa25609
+hash: 5a4466f50402
+up: 78827273
 
 The last pass of the renderer. The scene has already been drawn in flat tones into several maps: colour, normals, depth, and an `id_map` of `object << 8 | surface` ([[crates/winter-render/src/scene.wgsl]]). This shader turns those maps into the final picture. It has three ways to do that, chosen in [[#fs-main]]:
 - **ink** ([[#finish]], [[#shade]]): lines where the object, surface, normal or depth changes abruptly. The normal case;
@@ -20,8 +20,8 @@ If you write a finish, this file is your library. The most useful parts: `color_
 at: 4-32
 sym: struct Params {
 kind: invariant usage
-hash: 7a6aaebaf08b
-up: 028e8dcb
+hash: 8251c13bc4bf
+up: 0c8faa88
 
 Matches [[crates/winter-render/src/renderer.rs#ink-params]] byte for byte. For a finish:
 - `params.tune[i].x` to `.w` are the sixteen numbers of `Scene::tune`;
@@ -60,8 +60,8 @@ Chance for shaders: the same place always gives the same number from 0 to 1, so 
 at: 98-110
 sym: fn id_at(p: vec2i)
 kind: runtime
-hash: 8cca4b738708
-up: efa25609
+hash: 4c56d1cb21dc
+up: 78827273
 
 `id_at` and `color_at` never read outside the picture, so ask them for neighbours without checking. `lightness` is the square root of the luminance, which is closer to how bright a colour *looks*, so that ramps and strokes are spread evenly.
 
@@ -130,20 +130,20 @@ at: 261-285
 sym: fn media(at: vec2i)
 kind: runtime subgoals
 concepts: media-rendering
-hash: 96d1a75e56a6
-up: efa25609
+hash: c1ee5334e2b2
+up: 78827273
 
 How one output pixel is drawn in media. Three checks, coarsest first:
 1. **ASCII**: the screen is cut into letter cells of 6×9 dots. If the surface under the cell's *middle* is ASCII, the whole cell becomes one letter, from the surface's word or from brightness ([[crates/winter-render/src/media.rs#medium]]).
 2. **Pixels**: otherwise, the screen is cut into 3×3-dot blocks. If the surface under the block's middle is pixels, the block becomes one flat, dithered colour.
-3. **Pencil** (or plain): otherwise, each supersample is drawn in pencil strokes, or in its flat colour if the surface has no medium, and they're averaged.
+3. **Pencil** (or plain): otherwise, each supersample is drawn in pencil strokes, or in its flat colour if the surface has no medium, and they're averaged. A plain sky is the background's colour, as the colour map is black there.
 
-`medium_of(id)` is `id & 3`, undoing `Medium::with`. The sky has id 0 and takes `params.sky`, the medium the game chose for it.
+`medium_of(id)` is `id & 3`, undoing `Medium::with`. The sky has id 0 and takes `params.sky`, the medium the game chose for it. That number has 4 added (`MEDIA` in the renderer), which `& 3` takes off again.
 
 Because each check looks only at the *middle* of its cell, the borders between media are stepped, not smooth. ASCII regions end on letter boundaries and pixel regions on block boundaries. That's the characteristic look of redraw's borders.
 
 ## behind-hole
-at: 287-312
+at: 294-319
 sym: // Light passing a black hole
 kind: runtime
 hash: c2aca1c003ae
@@ -156,7 +156,7 @@ It only knows what is already on the screen. So near the picture's edge the bend
 A game sets it with [[crates/winter-render/src/scene.rs#hole]].
 
 ## finish
-at: 314-326
+at: 321-333
 sym: // FINISH
 kind: usage
 concepts: finish-shader
@@ -168,7 +168,7 @@ What a game replaces, and the smallest example of how: `pixel` is a pixel of the
 Return linear colour; the texture format turns it into sRGB. Forget the `* n` and you see the top left quarter of the picture, twice as large.
 
 ## fs-main
-at: 328-333
+at: 335-340
 sym: @fragment
 kind: runtime
 concepts: finish-shader

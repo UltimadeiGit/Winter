@@ -97,7 +97,7 @@ ask: activity:predict-glow
 ## step-bug
 kind: step
 visit: [[src/game.rs#work]]
-up: 0a6b9d42
+up: cee1d483
 
 **11. Mend something.** Do [[activity:modify-rejoin]] **before** you read the note on `finish_row`, for that gives it away. It's a common kind of bug, two records of one thing that disagree for a moment, and you've seen in step 6 how the rest of the game guards against it.
 

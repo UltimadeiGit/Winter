@@ -4,8 +4,8 @@ Notes on game.rs: your body among the seasons, and putting the picture together.
 at: file
 kind: overview subgoals
 concepts: game-loop two-clocks look-not-graph
-hash: 2c308a2aa2c4
-up: 1eba8984
+hash: 6f281bafd29c
+up: 1526cf47
 
 `Seasons` is the game as Winter sees it: it implements [[winter:crates/winter-app/src/run.rs#game-trait|Game]]. It owns your body, the camera and the latest [[src/look.rs#look-struct|Look]], and no graph. What it wants done to the world, it sends to [[src/flow.rs#file]].
 
@@ -58,7 +58,7 @@ What is under your feet, as found by the last `slide`. Only `Ground` is told to 
 ## seasons-struct
 at: 69-102
 sym: pub struct Seasons {
-kind: purpose pitfall
+kind: purpose
 concepts: two-clocks scripted-play
 hash: bab03d6ab159
 
@@ -67,7 +67,7 @@ Three kinds of thing, in this order: the link to the world (`flow`, `look`, `pro
 - `feet` and `sea` hold two values, before and now, to blend between ([[winter:concept:blend]]). They change at different rates: `feet` 120 times a second, `sea` ten.
 - `waiting` is true from asking for a tick until its `Look` has been taken in.
 
-**`patient` promises more than it keeps.** "So that scripts always play out the same" holds for the present, which is always waited for. Of the forecasts only the *first* is ([[#tick]]). Later ones show up whenever their thread is done. The same script played twice gave the same positions and the same world, but two of its five pictures, with the mirror in them, weren't the same files. Don't compare pictures of the mirror byte for byte.
+`patient` waits for both threads: for each look at the present, and for each forecast ([[#tick]]). So the same script gives the same pictures each time, also of the mirror.
 
 ## new
 at: 104-146
@@ -111,11 +111,13 @@ at: 237-260
 sym: /// Lets time pass for the world
 kind: runtime subgoals
 concepts: two-clocks
-hash: bea0c394f4a9
+hash: 77208be5e40d
 
 `progress` is the time since the last tick of the world, measured in such ticks. At 1:
 1. **Take in** the look that was asked for, if it's there.
 2. **Ask** for the next, saying which plot you stand on.
+
+It says whether it asked, which [[#tick]] needs for the forecast.
 
 If the look isn't ready, `progress` goes on past 1, and everything that uses it stops at 1: the world seems to hold still for a moment, but you can go on walking. In a script it's waited for.
 
@@ -124,11 +126,11 @@ So what you see is always one tick old, and the next one is worked out while thi
 Hurrying makes `progress` go 8 times as fast. It's the same ticks, sooner, and gives the same year ([[concept:rates-per-tick]]). At 8 ms a tick, 80 ticks a second keep one thread busy for two thirds of the time, and a second one as well.
 
 ## carried
-at: 262-288
+at: 265-291
 sym: let feet = self.feet();
 kind: runtime
 concepts: mirror
-hash: 3682909f5763
+hash: 12020348f2aa
 
 Between two ticks of the world, clods rise and the mirror moves. Whatever you stand on takes you along: you're moved by just as much as it is, before you walk.
 
@@ -137,13 +139,14 @@ The mirror also picks you up when it rises around you, if your feet are less tha
 - `top - 0.5`: the box is 1 thick, so this puts its upper side at `top`.
 - Once you have sunk past `DEEP`, the box goes to -44, below the abyss. That is how the mirror "lets go".
 - `clamp(-0.5, 0.5)` stops a sudden change from throwing you.
+- What it returns, `asked`, says whether the world's next tick was begun just now. A forecast is waited for only then.
 
 ## walk
-at: 290-342
+at: 294-346
 sym: fn walk(&mut self, tick: &Tick)
 kind: runtime subgoals
 concepts: walker season-by-place
-hash: 6409e21d6289
+hash: 304a2378aa66
 up: 8afc3956
 
 1. **Wish**: the stick, turned the way you look.
@@ -158,19 +161,19 @@ If you touch two such things, the last one counts.
 The mixture divides by the total, since the four amounts don't add up to 1 ([[rules/seasons.grg#season-fn]]).
 
 ## sinking
-at: 317-324
+at: 321-328
 sym: // The mirror bears whoever
-kind: runtime pitfall
+kind: runtime
 concepts: mirror
 ask: activity:predict-still
-hash: d34666bf04c5
+hash: 7de4f6e47bfc
 
-On the mirror, below 1 metre a second you sink, and above it you come back up quickly. Elsewhere the depth wears off, *unless* it's more than `DEEP`. Then it must stay, or the mirror would catch you again on your way down.
+On the mirror, below 1 metre a second you sink, and above it you come back up quickly. Elsewhere the depth wears off, *unless* it's more than `DEEP` and you are still below the surface. Then it must stay, or the mirror would catch you again on your way down.
 
-**It stays too long.** Only falling through the abyss sets it back to 0 ([[#travel]]). If there's land under the mirror where you sink, you come to stand on that, with `sunk` still at 1.6. From then on no mirror bears you or lifts you, this winter or the next, until you happen to fall out of the world. Checked: after sinking at (16, 8.7) in winter, a player put on the open sea and kept moving fell straight through. The depth needed is over 1.6, and at year 0.97 36 plots lie that deep.
+Where the ground has dropped, you may come to stand on it under the mirror. You then walk about below the surface, and the mirror bears you again once you have come out of it. It is the same when it sinks away in spring. Falling through the abyss sets the depth back to 0 at once ([[#travel]]).
 
 ## travel
-at: 344-379
+at: 349-384
 sym: /// Goes through folds
 kind: runtime invariant
 concepts: fold
@@ -184,7 +187,7 @@ up: 3b78db79
 0.55 is written three times in this file, here, in [[#furnish]] and in [[#view]], and has no name. If they differed you would see yourself through a fold you can't enter.
 
 ## near-and-spot
-at: 381-399
+at: 386-404
 sym: /// The nearest of some things
 kind: usage
 hash: 4cd9a7c8ef1e
@@ -192,23 +195,23 @@ hash: 4cd9a7c8ef1e
 `near` finds what you'd pick up, and `spot` where you'd put something: the plot 0.9 metres in front of you, only if you stand on ground. [[#marks]] asks the same two, so a ring always shows what a button will *try*. The rule may still refuse: a plot that has a lamp already gets its ring all the same.
 
 ## act
-at: 401-431
+at: 406-436
 sym: fn act(&mut self, tick: &Tick)
 kind: runtime usage
 concepts: player-as-a-node rule-parameters
-hash: f7ceeabda461
+hash: 266324872cd1
 up: 511583e1
 
 Rust chooses *what*, by distance, and the rule decides *whether* ([[rules/seasons.grg#take-and-put]]).
 
-The answer comes later. `change` only sends an order. What you carry changes with a later look, one or two tenths of a second on. Press twice within that time and the same rule is asked for twice. For most rules the second finds no match, and nothing goes wrong. (Pick is the exception: it takes a second bulb, if that one is ripe too.) That's worth keeping when you add a rule: make it fail harmlessly.
+The answer comes later. `change` only sends an order. What you carry changes with a later look, one or two tenths of a second on. Press twice within that time and the same rule is asked for twice. The second finds no match, and nothing goes wrong. That's why Pick is told which *bulb* to take: told only the plant, it would take a second one. That's worth keeping when you add a rule: make it fail harmlessly.
 
 `stir = 1` makes the mirror ripple even when the rule turns out not to match, as the game can't know yet.
 
 For an action of your own, see [[activity:make-stitch]].
 
 ## describe
-at: 433-451
+at: 438-456
 sym: /// One line about how things are
 kind: usage
 concepts: scripted-play
@@ -217,7 +220,7 @@ hash: 98f59c318421
 What a script prints at its end, and what failing tests show. The quickest way to check where a script left you. The positions of the folds are the places to aim `--at` at.
 
 ## furnish
-at: 453-572
+at: 458-577
 sym: /// Everything there is to see
 kind: runtime subgoals
 concepts: two-clocks
@@ -230,15 +233,15 @@ Fills the scene for one picture:
 4. Marks, motes and windows.
 
 ## marks
-at: 574-609
+at: 579-614
 sym: /// Rings around whatever
 kind: usage
-hash: 11c07f64a214
+hash: fe8d26181b0b
 
 The only instruction the game gives while you play: a ring around what a button would take, or where it would try to put something. The pink ring marks a plant whose bulb you can pick, from a metre further away than other things.
 
 ## motes
-at: 611-668
+at: 616-673
 sym: /// Whatever is in the air
 kind: runtime
 concepts: season-by-place
@@ -249,7 +252,7 @@ hash: 1ff7378f8902
 Each has a fixed random number that picks its season from the mixture here. As autumn grows, one speck after another turns from spark to leaf.
 
 ## fold-windows
-at: 670-716
+at: 675-721
 sym: fn windows(&mut self
 kind: runtime usage
 concepts: window fold
@@ -261,7 +264,7 @@ Each end of a fold is a disc, showing what is at the other end. `through` moves 
 A scene has at most three windows ([[winter:crates/winter-render/src/scene.rs#window]]), and one is for the mirror. So only the two nearest ends can be seen through. Others are pale discs. You can still walk into them.
 
 ## mirror-window
-at: 717-744
+at: 722-749
 sym: // It would hide the part
 kind: runtime
 concepts: window mirror repeatable-future
@@ -274,7 +277,7 @@ The mirror is one more window: `beyond: true` makes it look into the *other* sce
 Until the first forecast is there, it's a plain surface.
 
 ## clod-shape
-at: 758-771
+at: 763-776
 sym: fn clod_shape() -> Shape {
 kind: invariant
 hash: 4c217e814494
@@ -283,20 +286,20 @@ up: 50691be0
 The solid clod: an even eight-sided top with a point 1.3 below. The one you see is uneven by a tenth ([[src/look.rs#shapes-new]]), so here and there you stand on a little air, or not quite at the edge. Change the size in both places.
 
 ## tick
-at: 778-806
+at: 783-811
 sym: fn tick(&mut self, tick: &Tick)
 kind: runtime
 concepts: two-clocks game-loop scripted-play
-hash: 699241696052
+hash: c153eae1317d
 
 The order matters: first the world and what carries you, then your own step, then folds, and last the buttons, so they go by where you *are* now.
 
 A new forecast is moved into the scene beyond: sky, light, lamps, instances, ground.
 
-`self.patient && !self.future`: a script waits for the first forecast and never again. That first wait is where a script sits for some seconds at its start. What it means for pictures is under [[#seasons-struct]].
+**A script waits for each forecast.** The first is asked for in [[#new]], and after that there is exactly one for each tick of the world, so `asked || !self.future` waits once for each. A script sits for some seconds wherever the forecast starts over: at its beginning, once a minute, and after each change you make.
 
 ## view
-at: 808-851
+at: 814-857
 sym: fn view(&mut self, blend: f32)
 kind: runtime subgoals
 concepts: fold game-loop
@@ -311,7 +314,7 @@ hash: 81455a1b462e
 The result depends on `self` alone, and nothing here changes the game. A script calls it only when a picture is wanted.
 
 ## title
-at: 853-873
+at: 859-879
 sym: fn title(&self)
 kind: usage
 hash: 003816b5467b
@@ -319,7 +322,7 @@ hash: 003816b5467b
 The window's title is the only place where the game says which season it is: one name, or two if the second is above 0.35. In the graph view it counts nodes and edges too.
 
 ## bindings
-at: 876-916
+at: 882-922
 sym: pub fn bindings() -> Bindings {
 kind: usage
 concepts: scripted-play
@@ -331,15 +334,14 @@ Names for everything you can do, each with its keys and pad buttons ([[winter:cr
 A test fails if something can only be done with a keyboard.
 
 ## tests
-at: 918-1062
+at: 924-1068
 sym: #[cfg(test)]
 kind: usage
 concepts: scripted-play rates-per-tick
-hash: 8c30f3258d3c
-up: d4671c32
+hash: 937dbaf46dc3
 
 Whole-game tests: begin somewhere in the year, put the player down, play a few lines of script, look where they are.
 
-Most use a year of 60 seconds to save time. `floating_ground_carries_the_player` can't, and says why: in a short year, no plant grows large enough to float. That's [[concept:rates-per-tick]].
+Most use a year of 60 seconds to save time. `floating_ground_carries_the_player` can't, and says why: in a short year, no plant grows large enough to float. Nor can `the_mirror_bears_you_again_after_you_sank_onto_land`: the ground has no time to drop below the mirror. Nor `pressing_twice_at_once_picks_one_bulb`, which needs a plant with two ripe bulbs. That's [[concept:rates-per-tick]].
 
-These worlds have had `leave` called, so there is no walker's edge at the start. That is why the fault in [[src/flow.rs#live]] doesn't show in them.
+These worlds have had `leave` called, so there is no walker's edge at the start.

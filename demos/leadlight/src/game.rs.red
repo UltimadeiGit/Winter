@@ -4,7 +4,7 @@ Notes on game.rs: flying, acting and drawing.
 at: file
 kind: overview subgoals
 concepts: window-graph winter:game-loop winter:fixed-step
-hash: 6904e40419de
+hash: 3bffb14c393d
 up: 633a5fb6
 
 `Leadlight` is the game as Winter sees it ([[winter:crates/winter-app/src/run.rs#game-trait]]). The parts, in the order you'd want to read them:
@@ -16,8 +16,6 @@ up: 633a5fb6
 6. **Tests**, with a player that finds its own way ([[#plan]]).
 
 Rust does what needs a position, and rules what needs only the graph. The boundary is easy to see in [[#act]].
-
-**There is a fault that stops the game**: [[#stale-ahead]].
 
 ## constants
 at: 18-30
@@ -73,7 +71,7 @@ hash: dd6cc31286a5
 
 What the graph doesn't hold. Your place is `at`, for this tick and the last, so that [[#view]] can draw you in between.
 
-`ahead` is worth knowing: the pane you are up against, found by [[#fly]] in every tick and used by [[#act]] and [[#text]]. It is an id, and **the pane can be gone by the time it's used** ([[#stale-ahead]]).
+`ahead` is worth knowing: the pane you are up against, found by [[#fly]] in every tick and used by [[#act]] and [[#text]]. It is an id, and the pane can be gone by the time a frame is drawn, so [[#text]] asks first ([[#stale-ahead]]).
 
 `whole` is the time at which the heart was lit. While it's `None` the game is on.
 
@@ -211,7 +209,7 @@ at: 560-606
 sym: fn text(&self)
 kind: runtime
 concepts: colour-bits
-hash: b248e0e066c0
+hash: f4ea7877225f
 up: f43bbbde
 
 Two lines: news or what is still to be done ([[#goal]]), and what you can do right here. The second is the game's only lesson. It names the button that fits, or says where you can go if there is none to press.
@@ -221,30 +219,23 @@ Two lines: news or what is still to be done ([[#goal]]), and what you can do rig
 It looks only at your colour and at what is ahead, not at the glass you are in. In finished glass it can still offer "CRACK IT", which [[#act]] then refuses.
 
 ## stale-ahead
-at: 585
-sym: let ahead = self.ahead.map
+at: 585-586
+sym: // The pane ahead may have gone
 kind: pitfall
 concepts: winter:blend
-hash: d992b1de41af
-up: b94747a4
+hash: 124d2355ba3f
+up: ed836e6b
 
-**This line can stop the game.** `Melt` deletes the pane you were facing ([[rules/leadlight.grg#empty]]), and `self.ahead` still holds its id until [[#fly]] looks again in the next tick. If a frame is drawn in between, `pane_kind` is asked about a node that is gone, and panics.
+`Melt` deletes the pane you were facing ([[rules/leadlight.grg#empty]]), and `self.ahead` still holds its id until [[#fly]] looks again in the next tick. A crack that runs on can delete it too, when all its chips go over to the pane that is cut from it. A frame can be drawn in between: at 120 frames a second or more, a frame has one tick or none.
 
-To see it, play the first lines of `play.script` up to `136 tap melt`, and add `136 shot x.png`:
+So the text asks `has_node` before anything else. A pane that is gone counts as nothing ahead, for the one frame it takes. Without that, `pane_kind` panics with "is gone".
 
-```text
-thread 'main' panicked at crates\winter-graph\src\graph.rs:657:9:
-NodeId { index: 1639, generation: 0 } is gone
-```
+[[#act]] needs no such question, as it comes right after `fly` in the same tick. Anything else that uses `ahead` later than that does.
 
-With the `shot` at 137 all is well.
-
-In a window it depends on the screen (worked out from [[winter:crates/winter-app/src/run.rs#frame]], not tried). A press counts in the first tick of a frame. At 60 frames a second a frame usually has two ticks, and the second one puts `ahead` right. At 120 or more it has one or none, so nearly every melt from loose glass should end the game.
-
-The tests don't find it, as they never draw. Setting `self.ahead = None` after a melt would be one cure: with that, the same frame is drawn without an error (tried in a copy).
+The test `a_picture_can_be_drawn_after_any_tick` plays the whole of `play.script` and draws after every tick. The other tests never draw, so they can't find a mistake of this kind.
 
 ## goal
-at: 608-635
+at: 610-637
 sym: /// What is still to be done
 kind: runtime
 concepts: tiers
@@ -253,7 +244,7 @@ hash: ae017a437397
 Looks at the highest tier that is open, and lists its shapes that aren't done. The greeting shows only while nothing has been melted, cracked or dropped, and all three figures of the sea are dark.
 
 ## draw
-at: 637-735
+at: 639-737
 sym: fn draw(&mut self, at
 kind: runtime
 concepts: light-on-screen
@@ -267,7 +258,7 @@ A new list of instances for every frame. The window is two instances, however mu
 `glow: 0.0` for the glass, and 1 for everything else: how much shows is then up to the alpha in each vertex ([[src/glaze.rs#color]]).
 
 ## tick
-at: 749-806
+at: 751-808
 sym: fn tick(&mut self, tick
 kind: runtime subgoals
 concepts: winter:fixed-step
@@ -286,7 +277,7 @@ up: 183b1954
 `day` follows the share of shapes that are done. The sun, the beams and the brightness of the church all hang on it.
 
 ## view
-at: 808-857
+at: 810-859
 sym: fn view(&mut self, blend
 kind: runtime invariant
 concepts: place-patch winter:blend
@@ -302,7 +293,7 @@ Then the camera, between a near place and a far one. `t` is `back` made smooth a
 `scene.light` comes from behind the window, so the front of everything is in shadow and only what glows shows a colour.
 
 ## describe
-at: 860-877
+at: 862-879
 sym: impl Leadlight {
 kind: usage
 hash: cbd67ecb5816
@@ -310,7 +301,7 @@ hash: cbd67ecb5816
 One line about how the game stands, for scripts, tests and checks. `remade` is how many sides the *last drawn frame* made. In a script without pictures that is still the 2,038 of the start.
 
 ## bindings
-at: 879-922
+at: 881-924
 sym: pub fn bindings()
 kind: usage
 concepts: winter:scripted-play
@@ -320,7 +311,7 @@ up: 107f9b00
 The names that [[#act]], [[#fly]] and every script use ([[winter:crates/winter-app/src/input.rs#bindings]]). A new action needs a gamepad button as well: the test `everything_can_be_done_with_a_gamepad` asks for it.
 
 ## whole-test
-at: 936-954
+at: 938-956
 sym: fn everything_can_be_done_with_a_gamepad
 kind: usage
 hash: 4225a05cd21d
@@ -328,7 +319,7 @@ hash: 4225a05cd21d
 `the_window_can_be_finished` plays the recorded game and asks that every pane is lit. It fails after almost any change to the glass or the rules, and then the cure is to record again ([[#record]]). Only if that fails as well is the game broken.
 
 ## plan
-at: 956-1030
+at: 984-1058
 sym: enum Step {
 kind: runtime subgoals
 concepts: colour-bits pane-life
@@ -341,7 +332,7 @@ It has to know the rules of the game a second time: what mixes, what a crack lea
 It gives only the first step. The rest is planned afresh once that is taken, as the glass will have changed.
 
 ## finish
-at: 1032-1091
+at: 1060-1119
 sym: /// Plays on by itself
 kind: runtime
 hash: db2402c8bdb9
@@ -351,7 +342,7 @@ Carries out one step of the plan ([[#plan]]) at a time by writing two or three l
 `still` is for corners. After 40 rounds without getting anywhere it flies in circles for a while.
 
 ## record
-at: 1093-1104
+at: 1121-1132
 sym: /// Run this after changing
 kind: usage
 hash: 46820ac45ebd
@@ -359,7 +350,7 @@ hash: 46820ac45ebd
 Writes [[play.script]]. `#[ignore]` keeps it out of an ordinary test run, since it changes a file.
 
 ## spoil-test
-at: 1106-1132
+at: 1134-1160
 sym: fn nothing_you_do_can_spoil_the_window
 kind: rationale
 concepts: colour-bits
@@ -369,7 +360,7 @@ up: 60eac1a1
 The promise "nothing you do can spoil the window", tested: 12 times over, make 1,200 short flights in random directions with random buttons, and then see whether the player can still finish. [[rules/leadlight.grg#renew]] and [[rules/leadlight.grg#late]] are what it leans on.
 
 ## speed-test
-at: 1134-1176
+at: 1162-1204
 sym: /// cargo test --release -p leadlight speed
 kind: usage
 hash: 652b8b4583b8

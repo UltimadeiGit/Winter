@@ -52,6 +52,9 @@ fn run() -> Result<(), Failure> {
         match word.as_str() {
             "--frames" => frames = Some(value()?.parse()?),
             "--awake" => awake = true,
+            _ if word.starts_with("--") && word != "--help" => {
+                return Err(format!("unknown option '{word}'; try 'horizon help'").into());
+            }
             _ => words.push(word),
         }
     }

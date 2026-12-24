@@ -5,7 +5,7 @@ at: file
 kind: overview
 concepts: fixed-step blend
 hash: c8759a636459
-up: b2babdc2
+up: f3b1ad3c
 
 Two small clocks, used one after the other in [[crates/winter-app/src/run.rs#frame]]:
 1. [[#pacer]] turns "how long since I was last woken up" into "how long the last frame was really on the screen";

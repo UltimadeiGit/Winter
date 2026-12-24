@@ -247,7 +247,8 @@ impl<G: Game> App<G> {
         let Some(open) = &mut self.open else {
             return Ok(false);
         };
-        // The wait comes first, so that what is pressed meanwhile still counts.
+        // The wait comes first, so that what gamepads do meanwhile still counts. Keys and
+        // the mouse only get here between frames.
         let Some(frame) = open.target.next(&open.gpu)? else {
             open.window.request_redraw();
             return Ok(false);

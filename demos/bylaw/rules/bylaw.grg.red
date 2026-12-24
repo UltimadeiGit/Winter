@@ -38,7 +38,7 @@ sym: // Out of the picture
 kind: purpose
 concepts: delete
 hash: 72add89e62ab
-up: 42df4182
+up: a241cce1
 
 The end of the game is one deleted edge. Without `At` you are nowhere, so no law can match you, and [[src/world.rs#questions|is_free]] is just "has no `At` edge". [[src/game.rs#walk]] applies it when your feet are over no plot at all.
 

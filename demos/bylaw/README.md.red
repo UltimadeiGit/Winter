@@ -35,7 +35,7 @@ sym: ## What the engine does here
 kind: overview
 concepts: law-as-rule laws-in-the-graph proof one-change-a-step protected-ground recorded-causes
 hash: 223813e10b49
-up: 93448c41
+up: 2f25a6d1
 
 Each bullet, and where it lives in the code:
 

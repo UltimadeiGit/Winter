@@ -16,7 +16,7 @@ The reason matters more than the answer. As an edge, "what stands here" is somet
 kind: activity predict
 about: [[rules/redraw.grg#cast]]
 demo: [[demo:stepper]]
-up: 9ac213b5
+up: 8c5f85b6
 
 You stand on **ASCII** ground (medium 1) and cast. Using only `p.medium = (p.medium + 1) % 3 + 1`, what medium is your plot now? What if you cast on the same plot once more?
 
@@ -104,7 +104,7 @@ The garden is walled and starts in pencil: **wall in ASCII** is 0, so you walk t
 ## trace-new
 kind: activity trace
 about: [[src/world.rs#beside-edges]]
-up: 29b903fe
+up: 276511f7
 
 Trace the `Beside` edges that [[src/world.rs#beside-edges]] adds from the cell at row 0, column 0, and from the cell at row 1, column 0. Give the `(r, c)` of each neighbour.
 
@@ -134,7 +134,7 @@ What does differ comes at the end of the game. Once every star is found the real
 ## predict-jump
 kind: activity predict
 about: [[src/game.rs#walk]]
-up: 473e1f4a
+up: 39c55577
 
 The ASCII region's star sits on a "high table" 4.4 above the ground ([[src/world.rs#premade]]). A normal jump peaks at 1.0 and a pixel jump at 4.9. A step up is allowed if it's less than 0.5.
 

@@ -57,6 +57,9 @@ fn run() -> Result<(), Failure> {
             }
             "--frames" => frames = Some(value()?.parse()?),
             "--finished" => finished = true,
+            _ if word.starts_with("--") && word != "--help" => {
+                return Err(format!("unknown option '{word}'; try 'redraw help'").into());
+            }
             _ => words.push(word),
         }
     }

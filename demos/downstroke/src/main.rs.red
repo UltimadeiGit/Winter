@@ -4,7 +4,7 @@ Notes on main.rs: starting the game, in a window or from a script.
 at: file
 kind: overview
 concepts: game-loop scripted-play
-hash: 9a3f5df336d3
+hash: 16307436aad5
 up: de4945b2
 
 The entry point. It reads the arguments, makes the game ([[src/game.rs#new]]) and hands it to Winter in one of three ways ([[#modes]]). [[#look]] is all it tells the engine about how the picture is made.
@@ -40,12 +40,12 @@ up: 2f30ae03
 `finish` replaces the engine's ink with the game's own shader ([[src/finish.wgsl]]). `include_str!` reads it when the game is *built*, so a change to the shader needs a build, while a change to the rules needs only a restart ([[src/world.rs#laws]]).
 
 ## modes
-at: 126-186
+at: 129-189
 sym: let config = Config
 kind: usage
 concepts: scripted-play foresight
 hash: 37ee70d1f4f9
-up: f7b4d49c
+up: bd0154e0
 
 - `downstroke`: play in a window.
 - `downstroke run SCRIPT FOLDER`: no window. Plays a script, saves its pictures and prints one line ([[src/game.rs#describe]]).

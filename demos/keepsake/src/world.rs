@@ -582,6 +582,62 @@ mod tests {
     }
 
     #[test]
+    fn you_cannot_hold_yourself_twice() {
+        let mut world = World::new().unwrap();
+        world.set_you(vec3(EXIT.x, 0.0, EXIT.y), 0.0);
+        assert!(world.lift_yourself(0));
+        assert!(!world.lift_yourself(0));
+        let (you, here) = (world.you().node, world.here());
+        assert_eq!(world.graph.graph(here).outgoing(you).count(), 1);
+    }
+
+    #[test]
+    fn a_globe_does_not_go_into_a_globe() {
+        let mut world = World::new().unwrap();
+        let here = world.here();
+        let globe = world.place().globe(0).unwrap().body.node;
+        // Not out of one either, though this one is in itself.
+        world.take_out(0, globe);
+        assert!(world.place().held().is_none());
+        assert!(world.apply_in(here, "Lift", &[globe.into()]));
+        world.apply_at("PutIn", 0, Vec3::ZERO);
+        let held = world.place().held().unwrap();
+        assert_eq!((held.kind, held.body.level), (Kind::Globe, 0));
+        assert_eq!(world.inside(held.glass), here);
+        // Whoever goes in with one in their hands leaves it behind.
+        world.apply_at("Enter", 0, Vec3::ZERO);
+        assert!(world.place().held().is_none());
+        assert!(world.place().globe(0).is_some());
+    }
+
+    #[test]
+    fn each_sheep_goes_when_it_likes() {
+        let mut world = World::new().unwrap();
+        let sheep = |w: &World| -> Vec<Vec2> {
+            let all = w.place().things.iter();
+            all.filter(|t| t.kind == Kind::Sheep)
+                .map(Thing::flat)
+                .collect()
+        };
+        let (mut alone, mut together) = (0, 0);
+        let mut before = sheep(&world);
+        for _ in 0..1000 {
+            world.apply("Turn", &[]);
+            let now = sheep(&world);
+            match now.iter().zip(&before).filter(|(a, b)| a != b).count() {
+                0 => {}
+                1 => alone += 1,
+                _ => together += 1,
+            }
+            before = now;
+        }
+        assert!(
+            alone > 40 && together < 10,
+            "{alone} alone, {together} together"
+        );
+    }
+
+    #[test]
     fn gates_wait_for_the_right_feet() {
         let mut world = World::new().unwrap();
         let here = world.here();

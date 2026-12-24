@@ -3,7 +3,7 @@ Ideas particular to seasons. General ideas about Winter and GrGen are in the eng
 ## season-by-place
 kind: concept rationale
 needs: winter:concept:eval
-up: 4d472e09
+up: 2a7f7e20
 
 **A season isn't a state of the game. It's four amounts at each place.** Every plot has `spring`, `summer`, `autumn` and `winter`, each from 0 to 1, and a `lag` that says how far behind the year it is ([[rules/seasons.grg#climate]]).
 
@@ -19,20 +19,20 @@ Adding a law means choosing what to multiply by. `if { p.winter > 0.5; }` would 
 ## rates-per-tick
 kind: concept pitfall
 needs: winter:concept:fixed-step
-up: 742a100f
+up: 5fa67d8a
 
 **Every rate in the rules is "so much per tick", and a tick is a tenth of a second.** `p.heat + (goal - p.heat) * 0.06` means 6% per tick. No rule scales by how long a year is. Only the *year* moves on by `::dt / ::seconds` ([[rules/seasons.grg#tick]]).
 
 So these two are very different:
 - **Hurrying** gives more ticks per second. The same year, sooner.
-- **`--length 60`** gives fewer ticks per year: 600 instead of 2,400. Plants have a quarter of the time to grow and seams a quarter of the time to strain. In a year of 60 seconds 8 seams break. In one of 240, over 1,200 do ([[activity:predict-length]]).
+- **`--length 60`** gives fewer ticks per year: 600 instead of 2,400. Plants have a quarter of the time to grow and seams a quarter of the time to strain. In a year of 60 seconds no seam breaks. In one of 240, over 1,200 do ([[activity:predict-length]]).
 
 Tests use short years to be quick ([[src/game.rs#tests]]). What they show about growth or cracks doesn't carry over.
 
 ## closed-water
 kind: concept
 needs: winter:concept:eval
-up: a8954cf2
+up: 83f728e4
 
 **Water is moved, never made or lost.** It's in the ground, in the sky (`::sky`) or in the mirror (`::mirror`), and the total stays at about 541 for good.
 
@@ -54,7 +54,7 @@ If you add an edge class, say a bridge of ice, deciding what it `extends` decide
 ## body-of-nodes
 kind: concept
 needs: winter:concept:retype
-up: c3574c7b
+up: de355f28
 
 **A plant is a tree of nodes, and growing means that a node changes class and gets children.** A `Tip` turns into a `Stem` with new tips, or into a `Bulb` ([[rules/seasons.grg#fork]], [[rules/seasons.grg#grow]]).
 
@@ -65,7 +65,7 @@ What belongs to the whole plant (sap, lift) is on one `Plant` node, which all pa
 ## player-as-a-node
 kind: concept
 needs: winter:concept:host-graph
-up: e1923d4c
+up: de296f08
 
 **The world knows you only as a node with two kinds of edge**: `Stands` to a plot, and `Carries` to a lamp or seeds ([[rules/seasons.gm#walker]]). Position, speed and camera are Rust's ([[src/game.rs#seasons-struct]]).
 
@@ -76,7 +76,7 @@ With the `Stands` edge gone, there is nobody. The forecast is run like that, and
 ## check-again
 kind: concept
 needs: winter:concept:all-bracket winter:concept:exec
-up: a7d97415
+up: ab2f41c2
 
 **A match found by `[A]` can be out of date by the time it's applied. If matches can get in each other's way, look again just before changing anything.** `[A]` finds all matches first. The first rewrite may take away what the second one counted on, and the second is applied all the same. (Only a match that has lost one of its own nodes or edges is passed over.)
 
@@ -89,7 +89,7 @@ rule Bring(a:Plot, b:Plot) { ...check once more...; modify { ... } }
 
 An `exec` runs after each rewrite, so every `Bring` sees what the one before it did.
 
-In this game it's done right once, in [[rules/seasons.grg#gather]], done by half in [[rules/seasons.grg#sprout]] (neighbours aren't checked again), and missing in [[rules/seasons.grg#fork]], where two tips spend the same sap, and in [[rules/seasons.grg#wither]], where two plants can leave a seed on the same plot. A second cure is a condition so strict that all matches together can't do harm.
+In this game it's done in [[rules/seasons.grg#gather]], in [[rules/seasons.grg#sprout]], where two seeds may be neighbours, and in [[rules/seasons.grg#wither]], where two plants may leave a seed on the same plot. It's missing in [[rules/seasons.grg#fork]], where two tips spend the same sap. A second cure is a condition so strict that all matches together can't do harm.
 
 ## fold
 kind: concept
@@ -106,7 +106,7 @@ Both ends face the same way, so going through is only a shift ([[src/look.rs#fol
 ## mirror
 kind: concept
 needs: concept:closed-water winter:concept:window
-up: d24b37ca
+up: 2780787b
 
 **Winter's sea, which reflects the island as it will be in half a year.** Three things that share a surface:
 - **water**: the amount in `::mirror`, and the height that comes of it ([[rules/seasons.grg#level]], [[src/world.rs#sea]]);
@@ -118,7 +118,7 @@ It's different from a real mirror in one way that tells you what it is: you aren
 ## repeatable-future
 kind: concept rationale
 needs: winter:concept:snapshot winter:concept:random
-up: a4a6bad7
+up: 10eb7057
 
 **If all that a world depends on is in its graph, a copy that is run ahead shows exactly what will happen.** Not a guess and not a separate, simpler model: the same rules, sooner.
 
@@ -134,7 +134,7 @@ You are what it doesn't know. When you change something, the forecast is thrown 
 ## two-clocks
 kind: concept
 needs: winter:concept:fixed-step winter:concept:blend
-up: 4702b3bd
+up: ae32b5df
 
 **Your body moves 120 times a second, the world 10 times.** 901 plots can't be worked out 120 times a second, and needn't be.
 
@@ -145,7 +145,7 @@ The world's tick runs on another thread while the last one is shown ([[src/flow.
 ## look-not-graph
 kind: concept
 needs: winter:concept:host-graph
-up: 61b9419a
+up: c6423b69
 
 **The game never looks at the graph. It gets a `Look`: everything there is to see and touch, worked out once after each tick.** ([[src/look.rs#look-struct]])
 

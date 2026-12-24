@@ -4,7 +4,7 @@ Notes on game.rs: you, what you see, and keeping the picture in time with the wo
 at: file
 kind: overview subgoals
 concepts: game-loop world-ahead undo-patches
-hash: cb3b411d69ee
+hash: 170a8f803119
 
 `Horizon` is the game as Winter sees it: `tick` 120 times a second, `view` for each picture ([[#tick]], [[#view]]). It never touches the graph. It has meshes, which patches from the world keep up to date, and it has you.
 
@@ -35,7 +35,7 @@ sym: /// What brings back
 kind: purpose
 concepts: undo-patches
 hash: 92fd9f13d53e
-up: a09a66be
+up: 6e9273b1
 
 The opposite of a `Change` ([[src/world.rs#frame]]). `Torn` needs no mesh: to undo it, the thing is drawn as one of its kind again, and its own mesh is left lying about until the next time.
 
@@ -97,14 +97,14 @@ So `awake()` is a little *below* 0 for the first 133 ms, as the picture hasn't g
 ## show
 at: 163-191
 sym: fn show(&mut self, frame: Frame)
-kind: runtime pitfall
+kind: runtime
 concepts: undo-patches skin
-hash: 272fd70fb0d1
+hash: 397052124b7e
 up: 4bbc4ca9
 
 Applies a tick's changes to the meshes. Each patch gives back the one that undoes it ([[winter:crates/winter-render/src/scene.rs#patch-mesh]]), and those are kept from waking on. Before that nothing can be undone, so there's nothing to keep: raised ground stays raised.
 
-**Pitfall:** the time in the window's title is `skinning`, how long it took to find out what to redraw. The rules' own time isn't in it. While 2,900 points were falling, one tick took 30 ms and the title would have said 6.5.
+The time in the window's title is that of the whole tick: the rules, and finding out what to redraw. While 2,900 points were falling, one tick took 30 ms, and only 6.5 of those were for what to redraw.
 
 `busy` is the longest whole tick so far, and [[#describe]] prints it.
 

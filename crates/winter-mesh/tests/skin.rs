@@ -133,6 +133,47 @@ fn points_follow_their_cubic() {
     assert!((at(1.5) - 0.15625).abs() < 1e-6);
 }
 
+#[test]
+fn corners_may_be_of_a_class_of_their_own() {
+    let own = "#using \"mesh.gm\";\nedge class Sharp extends Corner;";
+    let mesh_gm = std::fs::read_to_string(MODEL).unwrap();
+    let rules = syntax::parse(&[("own.gm", own), ("mesh.gm", &mesh_gm)]).unwrap();
+    let model = Arc::new(Model::new(&rules.model).unwrap());
+    let point = model.nodes.find("Point").unwrap();
+    let grid = Mesh::heightfield(2, |x, z| x * 0.5 + z * z);
+    let with = |corner: &str| {
+        let corner = model.edges.find(corner).unwrap();
+        let mut graph = Graph::new(model.clone());
+        let (points, _) = add_mesh(&mut graph, &Mesh::default(), point);
+        assert!(points.is_empty());
+        let points: Vec<_> = (grid.vertices.iter())
+            .map(|vertex| {
+                let node = graph.add_node(point);
+                for (name, value) in ["x", "y", "z"].into_iter().zip(vertex.position) {
+                    let slot = model.nodes[point].slot(name).unwrap();
+                    *graph.node_value_mut(node, slot) = Value::Double(value.into());
+                }
+                node
+            })
+            .collect();
+        for corners in grid.indices.as_chunks::<3>().0 {
+            let face = graph.add_node(model.nodes.find("Face").unwrap());
+            for (at, &to) in corners.iter().enumerate() {
+                let edge = graph.add_edge(corner, face, points[to as usize]);
+                *graph.edge_value_mut(edge, 0) = (at as i32).into();
+            }
+        }
+        let mut skin = Skin::new(&graph, 0.0);
+        let slot = model.nodes[point].slot("y").unwrap();
+        *graph.node_value_mut(points[4], slot) = Value::Double(2.0);
+        skin.update(&graph, 0.0);
+        (drawn(skin.mesh()), skin.work())
+    };
+    let (plain, work) = with("Corner");
+    assert_eq!((plain.len(), work.normals), (8, 7));
+    assert_eq!(with("Sharp"), (plain, work));
+}
+
 /// cargo test --release -p winter-mesh -- --ignored --nocapture
 #[test]
 #[ignore = "only measures"]

@@ -155,9 +155,29 @@ fn same_object(a: &Graph, b: &Graph, index: u32) -> bool {
 
 fn same_graph(a: &Graph, b: &Graph, index: u32) -> bool {
     match (a.graphs.get(index), b.graphs.get(index)) {
-        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b) || same_inside(a, b),
         _ => false,
     }
+}
+
+/// Whether two copies of a graph hold the same. Working in one gives it memory of
+/// its own, even if nothing in it is changed. Random numbers do not count, as
+/// they do not for the graph a job works on.
+fn same_inside(a: &Graph, b: &Graph) -> bool {
+    let changed = b.changes_since(a);
+    a.nodes.len() == b.nodes.len()
+        && a.edges.len() == b.edges.len()
+        && a.objects.len() == b.objects.len()
+        && a.graphs.len() == b.graphs.len()
+        && changed.nodes.is_empty()
+        && changed.edges.is_empty()
+        && b.objects
+            .changed_since(&a.objects)
+            .all(|i| same_object(a, b, i))
+        && b.graphs
+            .changed_since(&a.graphs)
+            .all(|i| same_graph(a, b, i))
+        && a.globals == b.globals
 }
 
 fn same(a: &Option<Arc<[Value]>>, b: &Option<Arc<[Value]>>) -> bool {

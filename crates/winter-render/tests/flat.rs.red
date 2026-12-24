@@ -4,7 +4,7 @@ Notes on the tests of flat pictures.
 at: file
 kind: overview usage
 concepts: flat-picture
-hash: 69b84eca8857
+hash: ea4d62a8587b
 up: cefb8259
 
 Draws tiny pictures and looks at single pixels. They're also the shortest examples of how a `Flat` is put together. One unit is one pixel of the picture and four of the screen, so `at(&image, x, y)` can speak in world coordinates.

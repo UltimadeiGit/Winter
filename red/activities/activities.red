@@ -110,7 +110,7 @@ This looks like a detail and changes games: "each plot has a 45% chance" becomes
 ## trace-phases
 kind: activity trace
 about: [[crates/winter-graph/src/rewrite.rs#phases]]
-up: 6d4e8a70
+up: f725d9a2
 
 There is one ball, with `n = 1`. Trace this by hand:
 
@@ -204,7 +204,7 @@ Rule names are strings, so a misspelt `"Pikc"` compiles and fails when it is app
 ## explain-two-bridges
 kind: activity explain
 about: [[crates/winter-graph/src/job.rs#merge]]
-up: 7a7423a7
+up: e17d7312
 
 A rule builds a bridge, unless there is one:
 

@@ -44,15 +44,17 @@ rule TakeOut(h:Here, g:Glass) {
     }
 }
 
+// The number of a globe does not come along, so globes stay in their world.
 rule Held : (Kind, int, int, double) {
     :You -:Holds-> t:Thing;
+    if { t.kind != Kind::GLOBE; }
     modify { return (t.kind, t.level, t.run, t.yaw); }
 }
 rule Drop { :You -:Holds-> t:Thing; modify { delete(t); } }
 
 rule Picked : (Kind, int, int, double) {
     t:Thing;
-    if { t.picked; }
+    if { t.picked && t.kind != Kind::GLOBE; }
     modify { return (t.kind, t.level, t.run, t.yaw); }
 }
 rule Remove { t:Thing; if { t.picked; } modify { delete(t); } }
@@ -93,8 +95,9 @@ rule Arrive(var r:int, var x:double, var y:double, var z:double) {
 rule Print(h:Here, g:Glass, var x:double, var y:double, var z:double) {
     modify {
         p:Glass;
-        eval { p.n = ::glasses; p.inside = copy(g.inside); }
+        eval { p.inside = copy(g.inside); }
         ---
+        eval { p.n = ::glasses; }
         exec({ ::glasses = ::glasses + 1 } ;> in p.inside { [Recolor] ;> [Reprint] ;> [Double] }
             ;> n:int ;> { n = p.n } ;> in h.place { Deliver(n, x, y, z) });
     }
@@ -135,7 +138,8 @@ rule Open {
 
 rule Wander {
     t:Thing;
-    if { t.kind == Kind::SHEEP && random() < 0.04; }
+    // Luck that asks about a sheep is asked for again for every sheep.
+    if { random() < (t.kind == Kind::SHEEP ? 0.04 : 0.0); }
     negative { :You -:Holds-> t; }
     modify { eval { t.x = t.hx + random() * 2.4 - 1.2; t.z = t.hz + random() * 2.4 - 1.2; } }
 }
@@ -147,5 +151,6 @@ rule LiftYourself {
     y:You; e:Exit;
     if { y.picked && (y.x - e.x) * (y.x - e.x) + (y.z - e.z) * (y.z - e.z) < e.reach * e.reach; }
     negative { y -:Holds-> :Body; }
+    negative { y -:Holds-> y; }
     modify { y -:Holds-> y; }
 }

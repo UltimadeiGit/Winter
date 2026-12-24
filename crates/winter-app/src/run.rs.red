@@ -4,7 +4,7 @@ Notes on running a game: the loop, in a window or from a script.
 at: file
 kind: overview
 concepts: game-loop fixed-step scripted-play
-hash: 47e08909cdff
+hash: 8ec9a53649ab
 
 Winter owns the game loop. A game implements [[#game-trait]] and hands itself to [[#run-window]] or [[#run-script]], which call its methods at the right times. Coming from Unity, this is the part of the engine you never see there; here it's under 400 readable lines.
 
@@ -126,12 +126,12 @@ at: 245-292
 sym: /// Returns whether a frame was shown.
 kind: runtime subgoals rationale
 concepts: fixed-step blend
-hash: 28e4a2cd727d
+hash: 299c46b5e94a
 up: 69903b34
 
 One frame of play:
 1. **Wait for the screen** (`target.next`). It comes first so that the input read after it is as new as can be.
-2. **Read gamepads.** Whatever a pad did during the wait counts for this frame. Keys and mouse come as events ([[#events]]), and only those that came *before* the wait are in: see the pitfall below.
+2. **Read gamepads.** Whatever a pad did during the wait counts for this frame. Keys and mouse come as events ([[#events]]), and only those that came *before* the wait are in, as said below.
 3. **Find how long it's been**, evened out to what the screen shows ([[crates/winter-app/src/time.rs#pacer]]), and how many ticks that makes.
 4. **Tick** that many times: at 60 frames a second usually two, at 144 sometimes none.
 5. **View** once, with what is left over as `blend`, and draw.
@@ -139,12 +139,12 @@ One frame of play:
 
 If the window can't take a frame, being hidden or mid-resize, nothing ticks. The time isn't lost, as `last_frame` isn't moved on, but [[crates/winter-app/src/time.rs#fixed-step]] then allows only 8 ticks of it. **So a hidden window pauses the game.**
 
-**Pitfall: the comment promises more than a keyboard gets.** It says that what is pressed during the wait still counts. winit hands out key and mouse events on this same thread, and can't while `frame` is waiting. So a key pressed during the wait is seen by the next frame. (Read from winit 0.30's code for Windows, not measured.)
+**Keys and the mouse gain nothing from waiting first.** winit hands out key and mouse events on this same thread, and can't while `frame` is waiting. So a key pressed during the wait is seen by the next frame. (Read from winit 0.30's code for Windows, not measured.)
 
 A tick reads the devices afresh, so when two ticks fall in one frame, `pressed` is true in the first and not in the second.
 
 ## events
-at: 295-373
+at: 296-374
 sym: impl<G: Game> ApplicationHandler for App<G>
 kind: runtime pitfall
 hash: ec1a20abcadc

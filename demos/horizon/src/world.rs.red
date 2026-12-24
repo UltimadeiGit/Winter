@@ -4,7 +4,7 @@ Notes on world.rs: the graph that is the world, the tick, and the land it starts
 at: file
 kind: overview subgoals
 concepts: host-graph subgraph skin
-hash: 758c278c047c
+hash: a33023b2aed2
 
 Three things in one file:
 1. **The world as a graph**: [[#new]] builds it, [[#advance]] takes it a tick on and says what changed, [[#go-back]] returns it to how it was when the hole woke.
@@ -47,15 +47,15 @@ at: 45-60
 sym: pub enum Change
 kind: purpose
 concepts: skin
-hash: 31bef92ce0be
-up: 112fb747
+hash: bfc1700bb71c
+up: 092bf0d3
 
 What one tick did, as patches for meshes. `Torn` carries a whole mesh, for a thing that has just got one, and it is boxed so that every other `Change` needn't be as large.
 
-`skinning` is only the time for finding out what to redraw. `seconds` is all of the tick, rules included. The window's title shows the first ([[src/game.rs#show]]).
+`seconds` is how long all of the tick took, rules included. The window's title shows it ([[src/game.rs#show]]).
 
 ## state
-at: 62-79
+at: 61-78
 sym: #[derive(Clone)]
 kind: rationale invariant
 concepts: snapshot undo-patches
@@ -68,7 +68,7 @@ hash: 3f7dbfa352c2
 What isn't in `State` stays as it is: the engine, and the node ids. Engines remember where searches stopped ([[winter:concept:match-order]]), and still the second end of the world is the same as the first: 700 ticks after waking both had equal vertices and triangles.
 
 ## world
-at: 70-79
+at: 69-78
 sym: pub struct World
 kind: purpose
 hash: 3f58feb9aada
@@ -78,25 +78,25 @@ hash: 3f58feb9aada
 `kept` holds the `State` from when the hole woke. It is empty while the hole sleeps.
 
 ## new
-at: 81-163
+at: 80-162
 sym: impl World
 kind: subgoals
 concepts: subgraph shared-shape rest-and-now
-hash: 62d7c26fc7c7
+hash: 65b601116e9a
 up: dc6790c0
 
 1. **Load the rules**, and look up what is needed by name.
 2. **Set the globals**: the random seed, so each run is the same, and `begun = NEVER` ([[rules/horizon.grg#globals]]).
 3. **Make the land**: a graph with a clock ([[#wound]]), the mesh added to it, and each point's place copied into `rx, ry, rz` ([[concept:rest-and-now]]).
 4. **Make three shapes**, each a graph once ([[#shared]]).
-5. **Place the things**, with their nearest point of the land as `root`.
+5. **Place the things**, with the face of the land they stand on, and the nearest of its points as `root`.
 
 Slots are asked for by class *and* name, as in `slot(prop, "px")`. A name that the model doesn't have panics here and never later.
 
 Note that the points of the three shapes get no `rx, ry, rz`: they stay 0 until [[rules/horizon.grg#plant]] works them out.
 
 ## shared
-at: 108-117
+at: 107-116
 sym: // Everything of one kind shares one graph.
 kind: rationale
 concepts: shared-shape
@@ -125,8 +125,8 @@ at: 183-234
 sym: /// Lets a tick pass
 kind: runtime subgoals
 concepts: skin changes-since
-hash: 09d5df734ac4
-up: f9e7fca2
+hash: 4ad35dc29cef
+up: dbd6bc68
 
 1. **Apply `Advance`**: all of the rules for this tick ([[rules/horizon.grg#advance]]).
 2. **Ask the land's skin** what is different ([[winter:crates/winter-mesh/src/skin.rs#update]]).
@@ -140,7 +140,7 @@ Things that still share a shape cost one look at `free`. That is all it takes to
 Taking `self.now` apart with `let State { … } = &mut self.now` lets the graph be read while the skins are changed.
 
 ## go-back
-at: 236-247
+at: 234-245
 sym: pub fn wake(&mut self)
 kind: purpose rationale
 concepts: undo-patches snapshot
@@ -155,7 +155,7 @@ The assertion checks that the copy is from before: `::begun` must be `NEVER` aga
 This is only the graph's half. The picture gets there by another road, patch by patch ([[src/game.rs#go-back]]), and the two meet at the tick of waking.
 
 ## test-helpers
-at: 249-267
+at: 247-265
 sym: #[cfg(test)]
 kind: usage
 hash: b1a5dc6af817
@@ -165,7 +165,7 @@ Two ways for tests to look inside. The comment over `land_skin` is about what th
 `is_free` looks up its slot by name each time it's called, up to 368 times a tick. The other slot used there is kept in `shape_slot`.
 
 ## wound
-at: 269-286
+at: 267-284
 sym: /// A graph with nothing in it but a clock.
 kind: purpose invariant
 concepts: due-clock numbers-twice
@@ -177,7 +177,7 @@ up: 434a43cb
 `n` has to be the same as the place in the array, since rules use both: [[rules/horizon.grg#pass]] finds the tick by `t.n`, and appointments are made through `c.ticks[…]`. The 32 is in the rules as `% 32` in eight places, and as `31`, the longest wait.
 
 ## noise
-at: 288-301
+at: 286-299
 sym: fn noise(p: Vec2)
 kind: purpose
 hash: 4ddcec90765f
@@ -187,7 +187,7 @@ Smooth random hills without any stored numbers: each corner of a grid gets a val
 The odd numbers added to the place where it is called (31, 7, 50, 90 and 11) move each use to another part of the noise, so that woods don't follow hills.
 
 ## stretch
-at: 303-312
+at: 301-310
 sym: /// How much larger things are at a distance
 kind: rationale invariant
 concepts: bend-map
@@ -200,7 +200,7 @@ The bend shrinks a place `r` metres out by 1 + r²/6400. `grown` is that number,
 Both have `HOLE` in them. Someone who changes the bend in the rules and not here gets a ball with giants on top.
 
 ## height
-at: 314-320
+at: 312-318
 sym: fn height(p: Vec2)
 kind: runtime
 hash: efe2fa666e04
@@ -210,7 +210,7 @@ Three layers of noise: 65% broad hills, 27% smaller ones, 8% roughness. Taking o
 The power 0.9 instead of 1 keeps distant mountains a little lower than their size would make them (why isn't said).
 
 ## land
-at: 322-391
+at: 320-389
 sym: /// Rings of points
 kind: subgoals runtime
 concepts: bend-map
@@ -226,7 +226,7 @@ The land is made of rings round the middle, each with as many points as fit at 1
 A square grid would be simpler, but bent into a ball it would be crowded at the bottom and thin at the top. As it is, triangles are of about equal size where you end up looking at them.
 
 ## weave
-at: 359-388
+at: 357-386
 sym: // Around both rings at once
 kind: runtime
 concepts: mesh-as-graph
@@ -240,7 +240,7 @@ The middle is one point, `old == 1`. It has no steps of its own, which is what `
 Most of the arithmetic before the loop finds a good place to begin, as each ring starts at an angle of its own. Corners go counter-clockwise seen from above, so that normals point up ([[winter:crates/winter-mesh/src/mesh.gm#face-and-corner]]).
 
 ## place
-at: 393-424
+at: 391-422
 sym: fn place(land: &Mesh)
 kind: runtime
 concepts: bend-map
@@ -256,7 +256,7 @@ The numbers 0, 1 and 2 are the order of `vec![tree(), rock(), house()]` in [[#ne
 The result is 239 trees, 109 rocks and 20 houses.
 
 ## shapes
-at: 426-522
+at: 424-520
 sym: fn around(k: usize
 kind: usage
 hash: 2c878f44ca93
@@ -267,14 +267,15 @@ Built face by face at size 1, standing at the origin. Each reaches a little belo
 `Mesh::face` adds new vertices for each face ([[winter:crates/winter-render/src/mesh.rs#face]]). So the sides of a tree share no points with each other, and only the two halves of a four-cornered side do. When a tree falls each side goes its own way from the start, with next to nothing for [[rules/horizon.grg#break]] to split.
 
 ## tests
-at: 524-606
+at: 522-604
 sym: #[cfg(test)]
 kind: usage
 concepts: bend-map
-hash: 6e871b7ae876
-up: 01e27bd1
+hash: dcaab844168a
+up: 6e452ccd
 
 `cargo test -p horizon`. Use `--release`, as the first test plays a whole minute of the world.
 
 - `the_world_ends_and_every_patch_is_right` applies every patch to a copy and compares at the end, so a change that [[#advance]] forgot to report would show. It expects 33 nodes to be left. With `-- --nocapture` it prints how much each part of the story costs.
 - `space_bends_as_the_formula_says` works out the bend in Rust and compares places halfway between ticks. The `9.0` and `60.0` there are copies of those in [[rules/horizon.grg#progress]], so changing the rules' numbers makes it fail, and rightly.
+- `what_is_torn_loose_does_not_jump` raises or digs the ground by 2 m under five rocks, wakes the hole, and compares the middle of each when it comes loose with where it was drawn until then ([[rules/horizon.grg#uproot]]).

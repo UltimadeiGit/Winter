@@ -71,7 +71,7 @@ kind: runtime
 concepts: halves-and-wholes turned-over
 ask: activity:make-page
 hash: 06eba4e3ed30
-up: 1e6078d0
+up: 5ca879b1
 
 What each page teaches, and its shortest solution (found by running [[src/world.rs#solve]]):
 

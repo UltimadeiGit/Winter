@@ -4,14 +4,14 @@ Notes on the planner: in what order the parts of a pattern are looked for.
 at: file
 kind: overview rationale
 concepts: search-plan match-order
-hash: 36638b000a23
+hash: 5c93831a94d5
 up: bffe99b2
 
 Turns a pattern into a list of steps for [[crates/winter-graph/src/engine.rs#run]]. The same pattern can take 3 steps or 3 million, depending on where the search begins, so this file decides the speed of the rules more than any other.
 
 It has two aims that pull apart: **be quick**, and **find the same match first as GrGen would**, since rules come to rely on that. The compromise is in [[#plan]]: follow GrGen's order unless it looks slow.
 
-How it works: [[#search]] builds a plan greedily, asking [[#cheapest]] for the best next step, and [[#take]] to add it. After each, [[#settle]] adds everything that has become free, such as conditions. Two known faults are described in [[#cast-fault]] and [[#absence-ready]].
+How it works: [[#search]] builds a plan greedily, asking [[#cheapest]] for the best next step, and [[#take]] to add it. After each, [[#settle]] adds everything that has become free, such as conditions. Two things that are easily got wrong here are in [[#cast-fault]] and [[#absence-ready]].
 
 ## steps
 at: 14-91
@@ -66,23 +66,23 @@ It is greedy: it never takes a dear step now for a cheaper one later.
 ## cast-fault
 at: 277-292
 sym: fn bind(
-kind: pitfall
+kind: rationale invariant
 concepts: retype
-hash: 7ae7f504dc4d
+hash: 9d04f16b6b7f
 
-**A pattern can fail to match because of a cast in the same pattern:**
+**An edge may be drawn to either name of a node that has two**, and both of these find the same:
 
 ```
-a:T; x:A<a>; x -e:E-> c:C;      // finds nothing
-a:T -e:E-> c:C; x:A<a>;         // finds it
+a:T; x:A<a>; x -e:E-> c:C;
+a:T -e:E-> c:C; x:A<a>;
 ```
 
-Both ask for the same thing. In the first, the edge touches `x`, which is `a` seen as an `A`. The plan begins with the edge and gets to `x` before `a` has been found. `bind` says `known` for anything with a `cast_from`, so the step compares the node with an empty slot. The comment at `arrive` says this "must be checked later", but nothing does.
+In the first, the edge touches `x`, which is `a` seen as an `A`, and the plan gets there before `a` has been found. A cast finds nothing by itself: it only looks at something found already. So `origin` goes back to what is behind the cast, the step binds *that*, and [[#settle]] adds the cast right after. Were `x` given to `bind` as it is, the step would have to say `known`, and compare with an empty slot.
 
-Until it is mended, draw edges to the *original* name and not the cast one. It is safe if the original is a parameter. Casts of edges were found to work.
+What may be the same (`hom`) is looked up for the origin too, so name `a` in a `hom`, not `x`.
 
 ## cheapest
-at: 294-375
+at: 303-384
 sym: fn cheapest(
 kind: runtime rationale
 concepts: match-order
@@ -101,7 +101,7 @@ The best next step. The numbers are costs in "elements to go through":
 The last line is a rule and not an estimate, for the reason in the comment: starting afresh might be quicker, but then the first match would depend on what else is in the graph. Among lookups, edges go first in the order written, then nodes in the *opposite* order. That looks arbitrary, and is what GrGen was seen to do. The test against GrGen's own output ([[crates/winter-graph/tests/rules.rs#file]]) fails if you tidy it.
 
 ## fan-out
-at: 377-393
+at: 386-402
 sym: fn fan_out(
 kind: runtime
 hash: 51dc54598190
@@ -111,18 +111,18 @@ A guess at how many edges a node has of the right kind: edges of the class divid
 It is an average. A graph in which one node has 10,000 edges and the rest have 1 will be planned badly, and there is no way to say so but to write the edges in another order.
 
 ## take
-at: 406-512
+at: 415-521
 sym: fn take(
 kind: runtime
 concepts: search-plan
-hash: 30a4cd13f673
+hash: 3e116b7f8490
 
 Adds one step and marks what it finds as known. The subtle part is `Follow`: if a condition can be decided from the edge alone, the step is split into `Follow` (to the edge only), the check, and `Beyond` (to the node). That saves visiting nodes for edges that fail anyway.
 
 A link from a node to itself is dealt with by hand in `Follow` and `Ends`: the second end is marked `known`, so that it is compared and not locked twice, which would fail.
 
 ## settle
-at: 530-594
+at: 532-596
 sym: /// Does everything that has become possible
 kind: runtime invariant
 concepts: condition negative
@@ -136,7 +136,7 @@ After each step, add everything that costs no searching: casts, `def` variables,
 `random()` is a condition like any other, with a surprising result: [[#random-once]].
 
 ## random-once
-at: 570-576
+at: 572-578
 sym: for (i, check) in pattern.checks.iter()
 kind: pitfall
 concepts: random all-bracket condition
@@ -147,18 +147,18 @@ hash: 36dabdf66672
 
 To have a chance for *each* match, let the number depend on what must be found last: `random() < b.chance`, or `random() < 0.5 + 0.0 * b.v`. Anything that mentions `b` waits for `b`.
 
-Several games have rules of the first kind which are run with `[ ]`, such as [[redraw:rules/redraw.grg#war]]: with a condition `... && random() < 0.45`, the war moves everywhere at once in 45% of ticks and not at all in the others. Whether that was meant is for its author to say. Whether GrGen does the same has not been checked.
+A rule of the first kind that is run with `[ ]` is all or nothing: a fire that spreads this way lights every tile beside it at once, or none. The war in [[redraw:rules/redraw.grg#war]] was like that too, until its chance was made to depend on both plots. Whether GrGen does the same has not been checked.
 
 A rule that is run once for each thing, as `Wander(g)` is by `Stroll` in Leadlight, has a chance for each and is right.
 
 ## absence-ready
-at: 596-637
+at: 598-639
 sym: /// Whether everything a nested pattern refers to
 kind: pitfall invariant
 concepts: negative
-hash: 5449cc3fbd1d
+hash: 22dc0877203d
 up: 8146e535
 
 A `negative` may only run once every outer element it refers to has been found. `mentions` collects those: ends of edges, conditions, casts, arguments, and the same for patterns inside it.
 
-**It leaves out the `mentioned` list of the negative itself**, though it does look at the lists of negatives further in. So an outer element named alone, as in `negative { a; b:A; }`, is not waited for, and the engine panics: see [[crates/winter-graph/src/engine.rs#absence-panic]]. Whoever adds a new way to refer to an element must add it to `mentions` too.
+The outer elements in the `mentioned` list of the negative itself count as well. One named alone, as in `negative { a; b:A; }`, is in no edge and no condition, so `mentions` does not give it, but the engine has to lock it before the search inside ([[crates/winter-graph/src/engine.rs#absence-panic]]). Whoever adds a new way to refer to an element must add it to `mentions` too.

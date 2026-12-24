@@ -4,7 +4,7 @@ Demos: ways to see redraw's world and rules at work. Each is launched from a too
 kind: demo
 concepts: rule pattern all-bracket double-buffer
 about: [[rules/redraw.grg#file]]
-up: b180c9cb
+up: da1e31ca
 
 **The graph stepper.** The real world graph, built by [[src/world.rs#new]] and drawn as hexagons coloured by medium. You drive it with the real rules from [[rules/redraw.grg]]:
 - **click a plot** to `Cast` on it;
@@ -40,7 +40,7 @@ It runs [[red/demos/stepper.rs#file|a small program]] that links the game's own 
 kind: demo
 concepts: fixed-step media-laws
 about: [[src/game.rs#tests]]
-up: f830a14c
+up: 84914a48
 
 **Crossing the lake.** Plays a script of input through the real game, with no window, and shows the pictures it takes. You start outside the pixel region facing its star, cast twice (pixels → ASCII → pencil), and walk across water that is now only drawn.
 

@@ -5,7 +5,7 @@ at: file
 kind: overview usage
 concepts: season-by-place
 hash: 179064b38f89
-up: 3182b2cb
+up: dfe66419
 
 Read by [[src/game.rs#tuning]] and again whenever it's saved, so you can try values while you play. Everything here is about your *body*. How the island works is in [[rules/seasons.grg]], which needs a restart.
 

@@ -4,7 +4,7 @@ Notes on working in the background.
 at: file
 kind: overview
 concepts: background-job snapshot
-hash: ef97134e8947
+hash: b54ace28e0c4
 
 Runs a closure on a copy of the graph in another thread, and either hands over the copy or merges what it changed into the live graph. The public part is short: [[#background]], `is_finished`, `into_result` and [[#merge]].
 
@@ -48,7 +48,7 @@ Takes two snapshots: one to work on, one to compare with later. Cheap, but while
 
 An engine is not included. Make one inside the closure from a cloned `Arc<Program>`, or move one in, along with a whole copy of the world.
 
-The 64 MiB of stack are for recursive patterns ([[crates/winter-graph/src/engine.rs#stack]]). **So a rule can work in a job and overflow the stack on the main thread.**
+The 64 MiB of stack are for recursive patterns ([[crates/winter-graph/src/engine.rs#stack]]). **So a rule can work in a job and go too deep on the main thread**, which is an error there.
 
 A job cannot be stopped. Dropping it lets the thread run to its end, and nothing limits how many run at once. `into_result` and `merge_into` *wait* if it is not finished.
 
@@ -73,7 +73,7 @@ at: 138-169
 sym: /// Whether an element is the same one, unaltered
 kind: invariant pitfall
 concepts: changes-since subgraph
-hash: 0809f7169d22
+hash: ffc44150cb6d
 up: 0dfd3d06
 
 What "changed" means, for merging and for [[crates/winter-graph/src/graph.rs#changes]].
@@ -81,7 +81,8 @@ What "changed" means, for merging and for [[crates/winter-graph/src/graph.rs#cha
 - **A node's edges are not part of the node.** Both sides can add edges to one node with no conflict.
 - An edge's ends *are* part of it.
 - Values are compared as well as pointers, so writing a value and putting it back is no change.
-- **Inner graphs are compared by address only.** One that was entered has a new address, even if nothing in it changed. If the job and the game both ran `in x.inside { ... }` on the same graph, even with a `test`, the merge fails with `Conflict::Graph`. In an experiment it did, and it worked if only the job had entered it.
+- Inner graphs are compared by what is in them, if they are not the very same memory. Entering one gives it memory of its own, so `in x.inside { ... }` with a mere `test` in the job and in the game would look like two changes otherwise. **If both sides did change something in it, that is a conflict**, `Conflict::Graph`, even if they changed different nodes. Inner graphs are not merged.
+- Random numbers are not compared. After a merge the live graph goes on with its own.
 
 ## changes
 at: 123-136
@@ -93,7 +94,7 @@ hash: 3e95f317f5cd
 What a job did, as lists of places. A place can be in `deleted` *and* `created`: the old node there was deleted and a new one took its place.
 
 ## find
-at: 171-238
+at: 191-258
 sym: fn find(start: &Graph
 kind: runtime
 concepts: background-job
@@ -102,7 +103,7 @@ hash: 37185260282d
 Compares `start` with `done`, page by page. The generation tells "the same node, altered" from "another node in the same place". Something the job made and deleted again leaves no trace here, though an attribute may still name it. See [[#values]].
 
 ## check
-at: 240-288
+at: 260-308
 sym: fn check(&self, start
 kind: invariant subgoals
 concepts: background-job
@@ -118,7 +119,7 @@ Every reason to refuse, before anything is touched. This only reads, which is wh
 What the *game* changed and the job did not is no concern. It is simply kept.
 
 ## apply
-at: 290-368
+at: 310-388
 sym: fn apply(&self, start
 kind: runtime invariant
 concepts: background-job
@@ -137,7 +138,7 @@ Order of creation is by place, not by when the job made them, so searches may fi
 A test covers the case behind step 4: `a_job_can_move_an_edge_away_and_delete_the_node` in [[crates/winter-graph/tests/storage.rs#file]].
 
 ## values
-at: 371-435
+at: 391-455
 sym: impl Moved {
 kind: runtime
 concepts: background-job

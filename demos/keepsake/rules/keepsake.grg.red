@@ -4,7 +4,7 @@ Notes on the rules: everything that can happen in Keepsake.
 at: file
 kind: overview subgoals
 concepts: shelf across-worlds rule
-hash: 3b3904725e8a
+hash: fadab011c868
 up: 65b15fd9
 
 Twenty-seven rules, most of them two or three lines long. The headings in the file divide them by **which graph they run in**, and that is the thing to keep asking while you read:
@@ -50,7 +50,7 @@ sym: rule Lift(t:Thing)
 kind: purpose pitfall
 concepts: negative rule-parameters
 hash: 4dbd33cc6b63
-up: 1139c164
+up: 46ff1b70
 
 Lifting adds one edge and changes nothing else: the thing stays in the world, with the place it had. "You hold one thing at most" is the `negative`.
 
@@ -62,7 +62,7 @@ sym: rule Put(var x:double
 kind: runtime
 concepts: delete eval
 hash: 2cb6a4cd37b8
-up: c56883bf
+up: 901f9a88
 
 Deletes the `Holds` edge (`c`) and says where the thing is from now on. It takes no thing as a parameter, because there is only one you can be holding.
 
@@ -105,21 +105,21 @@ at: 47-58
 sym: rule Held : (Kind, int, int, double)
 kind: purpose rationale
 concepts: across-worlds
-hash: 9e00efe9f32f
+hash: 5f5ebb12cd86
 up: 71e3a571
 
 Two pairs that do the same job: one rule *reads* a thing and returns its attributes, the next *deletes* it. `Held` and `Drop` find it by your `Holds` edge, `Picked` and `Remove` by the mark.
 
 Splitting them looks deliberate (inferred): the values are returned by `return`, and a second rule keeps the deletion a step of its own in the sequence, so `Held && Drop` reads as what it does.
 
-**What is returned is all that survives the crossing**: kind, level, run and yaw. Position is given anew. `glass` isn't in the list, which is why a globe can't cross ([[rules/keepsake.gm#thing]]). If you ever give things another attribute, `Held`, `Picked`, `Make` and `Hand` all need it, and so do the three sequences that pass values along.
+**What is returned is all that survives the crossing**: kind, level, run and yaw. Position is given anew. `glass` isn't in the list, which is why a globe can't cross ([[rules/keepsake.gm#thing]]): `Held` and `Picked` don't match one, and the sequences that ask them then do nothing. `Enter` leaves a globe behind. If you ever give things another attribute, `Held`, `Picked`, `Make` and `Hand` all need it, and so do the three sequences that pass values along.
 
 ## make-and-hand
-at: 60-69
+at: 62-71
 sym: rule Make(var k:Kind
 kind: usage
 hash: d9601cef358b
-up: 1706333a
+up: 777d3db3
 
 The other half of a crossing: `Make` puts a thing on the ground, and `Hand` puts one straight into your hand. `t:Thing@(kind = k, …)` makes a node with those attributes. Those left out keep the default from the model, so `glass` is -1.
 
@@ -128,7 +128,7 @@ The other half of a crossing: `Make` puts a thing on the ground, and `Hand` puts
 The tests use `Make` to conjure a twin of any size ([[src/world.rs#tests]]).
 
 ## enter
-at: 73-82
+at: 75-84
 sym: You and what you hold go together
 kind: purpose subgoals invariant
 concepts: across-worlds shelf
@@ -145,7 +145,7 @@ So `You` is a different node after every trip. Checked by comparing node IDs. Ke
 The third step comes last because the first two still need `h.place` to be the old world. Going into a glass that shows the world you're in deletes you and makes you again in the same graph, and works without a special case.
 
 ## leave-and-arrive
-at: 84-87
+at: 86-89
 sym: rule Leave : (int)
 kind: invariant
 hash: 2a2d6b6b6abe
@@ -156,15 +156,15 @@ Your `run` is carried over by hand, so you keep your own colours in a print. Eve
 Together these two keep the promise that there's exactly one `You` on the whole shelf. [[#double]] keeps it from the other side.
 
 ## print
-at: 91-101
+at: 93-103
 sym: Only here do worlds part ways
-kind: purpose subgoals pitfall
+kind: purpose subgoals rationale
 concepts: print-parts-ways glass-number
 ask: activity:predict-print
-hash: 0b107b1f9622
+hash: 06be47443c1f
 
 Makes a new glass `p` with a **copy** of the world in `g`, then sees to the differences:
-1. `p.n` is the next number, and `copy(g.inside)` is a new graph with the same contents;
+1. `copy(g.inside)` is a new graph with the same contents, and `p.n` is the next number;
 2. count up for next time;
 3. in the copy: other inks ([[#recolor]]), and you become a thing ([[#double]]);
 4. where you are: a new globe with that number, in the tray.
@@ -173,10 +173,10 @@ The copy is a copy of *everything*, including the globe standing on the press. T
 
 `n:int ;> { n = p.n }` looks like a detour. It's needed: inside `in h.place { … }` an attribute of `p`, a node of the graph outside, can't be read, but a variable can.
 
-**Pitfall:** `::glasses` is read in the `eval` *before* `---`. Winter allows that; GrGen itself refuses global variables there, according to "Differences to know about" in [[winter:docs/graph-engine.md]]. That page and [[winter:docs/making-a-game.md]] ask for rules that GrGen accepts too, so this line breaks the house rule. (Read, not run: there was no GrGen at hand to try it with.)
+**Why there are two `eval`s:** `::glasses` is read *after* `---`, because GrGen refuses global variables before it ("Differences to know about" in [[winter:docs/graph-engine.md]]). It still runs before the `exec` that counts up, as every `eval` of a rule does.
 
 ## recolor
-at: 103-104
+at: 106-107
 sym: rule Recolor
 kind: runtime
 concepts: four-inks all-bracket
@@ -187,7 +187,7 @@ hash: 091ce336f4bf
 They're separate because the two numbers part later: carry a twin home and it keeps run 1 in a world of run 0.
 
 ## double
-at: 105-106
+at: 108-109
 sym: There is only one of you. In a copy
 kind: purpose runtime
 concepts: retype
@@ -199,7 +199,7 @@ hash: 358a85e64d53
 If the world being copied doesn't have you in it, there's no `You` to match and the print has no new twin. Stand inside a print, print the first world from there, and that copy is without one. Checked by running it.
 
 ## deliver
-at: 107-109
+at: 110-112
 sym: rule Deliver
 kind: usage
 hash: 1ca2f760ce11
@@ -210,7 +210,7 @@ Puts the globe for the new glass in the tray, in the world you're in. `y` comes 
 It's the only rule that sets `glass`, and with `World::new` ([[src/world.rs#new]]) the only place that makes globes.
 
 ## turn
-at: 113-114
+at: 116-117
 sym: rule Turn
 kind: runtime invariant
 concepts: all-bracket exec
@@ -224,7 +224,7 @@ A world gets exactly one step because each glass has a graph of its own. If two 
 The order inside matters: [[#rise]] lifts all plates, [[#tread]] presses those with feet on them, and only then does [[#open]] look. Swap the first two and no plate would ever be down when it counts.
 
 ## rise
-at: 116
+at: 119
 sym: rule Rise
 kind: rationale
 hash: 96ded7258f3e
@@ -235,7 +235,7 @@ Forget, then work out again. There's no rule for "someone stepped off", because 
 Between `Rise` and `Tread` a plate that is stood on is up for a moment. Nobody sees it: Rust reads the graph only after the whole `Turn` ([[src/world.rs#read]]).
 
 ## tread
-at: 118-127
+at: 121-130
 sym: Only feet count
 kind: purpose runtime
 concepts: alternative condition retype
@@ -251,7 +251,7 @@ You're always level 0, so the big plate can only ever be pressed by a twin that 
 Distances are flat, and to the middle: it's `x` and `z` inside `reach`, whatever the height.
 
 ## open
-at: 129-134
+at: 132-137
 sym: rule Open
 kind: purpose rationale
 concepts: negative
@@ -264,31 +264,31 @@ up: 4883562f
 **Nothing shuts a gate.** That looks like an omission and is a decision: the first gate needs you and your twin on two plates, so to walk through it you must step off yours. `open` belongs to one world, though, and a print made afterwards starts with it as it was.
 
 ## wander
-at: 136-141
+at: 139-144
 sym: rule Wander
-kind: runtime pitfall
+kind: runtime rationale
 concepts: random shown-and-true
-hash: 136ad544df52
-up: c750f290
+hash: 655e3b0a828c
+up: 9bf8d172
 
-With a chance of 4% a step, so about every 2.5 seconds, the sheep of a world that aren't held get new places, at most 1.2 from their homes each way.
+With a chance of 4% a step, so about every 2.5 seconds, a sheep that isn't held gets a new place, at most 1.2 from its home each way.
 
-**Pitfall:** `t.x` jumps there at once. The picture walks after it at 0.8 a second ([[src/game.rs#settle]]). Collisions use the graph, so for a second or two you bump into the place a sheep is *going to*, and can walk through the one you see.
+`t.x` jumps there at once. The picture walks after it at 0.8 a second ([[src/game.rs#settle]]), and it's the picture that you bump into and pick up ([[src/game.rs#seen]]).
 
-**Pitfall, and probably a bug:** all the sheep of a world set off *together*. `random() < 0.04` mentions no sheep, so it's asked once for the whole search and not once for each match ([[winter:crates/winter-graph/src/plan.rs#random-once]]). In 5,000 steps both sheep of the first world moved 203 times, always in the same step. Each world has its own draw, so those in a print move at other times. That each sheep was meant to have its own chance is inferred. `random() < 0.04 + 0.0 * t.x` would give it one.
+**Why the chance is written with `? :`:** each sheep needs luck of its own. `random() < 0.04` by itself mentions no sheep, so it would be asked once for the whole search ([[winter:crates/winter-graph/src/plan.rs#random-once]]), and all the sheep of a world would set off together.
 
 `random()` draws from the shelf's generator in every world, seeded with 11 ([[src/world.rs#new]]). Scripts play the same each time. An extra world takes numbers too, so making a print changes what the sheep at home do next.
 
 ## lift-yourself
-at: 145-151
+at: 149-155
 sym: You hold what you picked, and what you picked is you
-kind: purpose rationale pitfall
+kind: purpose rationale
 concepts: self-held-world picked-mark isomorphic
-hash: ca16e1b2895a
+hash: 12672a7cb70f
 up: d2c6a5fb
 
 The ending: an edge from you to you. The pattern has one `y` for both "the one who picks" and "the one who was picked", so it can only match in a world where they're the same. No rule compares two people.
 
 It's applied *in* the world, not on the shelf, and that's enough: Rust has already made sure that the glass you reach into shows the world you're in ([[src/world.rs#lift-yourself]]). [[src/world.rs#read]] turns the edge into `lifted`.
 
-**Pitfall:** the `negative` means "you hold nothing", but not "you don't hold yourself". Its `:Body` has to be another node than `y`, as different names in a pattern always do ([[winter:concept:isomorphic]]). Checked: applied twice, the rule matches twice and leaves two such edges. The game can't do that, as it leaves `Reach` the first time.
+**Why there are two `negative`s:** the first means "you hold nothing", but not "you don't hold yourself". Its `:Body` has to be another node than `y`, as different names in a pattern always do ([[winter:concept:isomorphic]]). So the second says that by itself.

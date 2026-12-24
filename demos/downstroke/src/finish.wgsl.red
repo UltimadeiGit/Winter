@@ -4,7 +4,7 @@ Notes on finish.wgsl: what the paper makes of the ink.
 at: file
 kind: overview subgoals
 concepts: finish-shader layers-of-ink
-hash: cacb26886efb
+hash: 4d850079d8a6
 
 The last step of each picture, in place of the engine's ink lines ([[winter:concept:finish-shader]]). By now all strokes lie on the picture as flat, soft-edged colour ([[src/brush.rs#file]]). For each pixel this shader:
 1. finds out where on the scroll it is, and on what: [[#where]], [[#kinds]];
@@ -26,18 +26,18 @@ There is one amount for each colour channel, which is how the red seal stays red
 ## where
 at: 14-22
 sym: fn finish
-kind: runtime invariant pitfall
-hash: 0100d2b6fe61
-up: ab1627e4
+kind: runtime invariant
+hash: 4d909b080f21
+up: bdf96da5
 
-`at` is the pixel's place in the world, so the grain of the paper stays with the paper as the view moves. It is worked out from `tune[0]`, which [[src/game.rs#view]] fills in: the middle of the view, and how much of the world one pixel is.
+`at` is the pixel's place in the world, so the grain of the paper stays with the paper as the view moves. It is worked out from `tune[0]`, which [[src/game.rs#view]] fills in: the middle of the view, and how much of the world is in it from top to bottom.
 
-**Pitfall:** the game works out the size of a pixel for a picture **900 high**, always. If the window has another size, or the display is scaled, `scale` is off by the same factor, and the grain slides against the ink while you walk. The size of the real picture is known here (`size`), so the shader could work it out itself. (From reading. Script pictures are always 1600 by 900 and look right.)
+`scale`, how much of the world one pixel is, is worked out here and not in the game. Only here the size of the real picture is known (`size`), and a window can have any size. If `scale` were off, the grain would slide against the ink while you walk.
 
 `plain` averages four samples, which fits the engine's usual `supersample` of 2.
 
 ## kinds
-at: 23-39
+at: 24-40
 sym: if kind != 1u
 kind: invariant
 hash: f232a5665d99
@@ -46,7 +46,7 @@ up: 4ae8443f
 `kind` is the `surface` number of what's here, written in [[src/game.rs#scroll]] as a bare number: 1 paper, 2 silk and its gold trim, 3 the rollers, 4 the table. Only paper goes on past this block. A wash doesn't change the number, so ink on paper is still "paper".
 
 ## paper
-at: 41-48
+at: 42-49
 sym: // The paper: long fibres
 kind: runtime
 hash: c53a3470e0ec
@@ -54,7 +54,7 @@ hash: c53a3470e0ec
 Fibres are noise stretched 14 times along x and bent by slower noise. `near` fades fibres, grain and specks when the view draws back, as at the end when the whole scroll is seen. Detail finer than a pixel would flicker.
 
 ## creep
-at: 50-55
+at: 51-56
 sym: // Ink creeps a little way out
 kind: runtime
 hash: 21d98866f44c
@@ -64,7 +64,7 @@ The pixel doesn't look at itself but at a place a little to the side, up to abou
 If that place isn't on paper any more the pixel is plain paper, so the silk doesn't bleed in.
 
 ## edges
-at: 56-68
+at: 57-69
 sym: var around = vec3f(0.0)
 kind: runtime
 hash: 79266623717f
@@ -74,7 +74,7 @@ Compares the ink here with the average of eight places round about, up to 0.085 
 `smoothstep(0.02, 0.25, here)` leaves the thinnest washes without a dark edge.
 
 ## pigment
-at: 69-74
+at: 70-75
 sym: // Pigment gathers
 kind: runtime
 hash: 347321f5adb4

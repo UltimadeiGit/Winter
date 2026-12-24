@@ -345,10 +345,25 @@ impl World {
         (at.y / ROW).round().max(0.0) as usize
     }
 
-    /// Where you stand, or stood last.
-    pub fn start(&self) -> Vec2 {
-        let plot = self.linked(self.you, "At");
-        plot.map_or(Vec2::ZERO, |p| self.cells[self.by_plot[&p]].at)
+    /// Where you stand, unless you are out.
+    pub fn start(&self) -> Option<Vec2> {
+        let plot = self.linked(self.you, "At")?;
+        Some(self.cells[self.by_plot[&plot]].at)
+    }
+
+    /// Whether every law that is not asleep has got to all of the picture.
+    pub fn has_spread(&self) -> bool {
+        let class = self.graph.node_class(self.blocks[0]);
+        let reach = self.program.model().nodes[class].slot("reach");
+        let reach = reach.expect("the rules define it");
+        (0..BLOCKS).all(|b| {
+            let Some(site) = self.site(b) else {
+                return true;
+            };
+            let far = |c: &Cell| f64::from(c.at.distance(self.cells[site].at));
+            let furthest = self.cells.iter().map(far).fold(0.0, f64::max);
+            matches!(self.graph.node_value(self.blocks[b], reach), Value::Double(r) if *r > furthest)
+        })
     }
 
     /// Opposite corners of the picture.

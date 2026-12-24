@@ -4,8 +4,8 @@ Notes on main.rs: starting bylaw, in a window or from a script.
 at: file
 kind: overview
 concepts: game-loop scripted-play
-hash: fea160e3de4a
-up: 285b9e81
+hash: bcddcb48fa6f
+up: fe94febf
 
 Reads the arguments, makes the game ([[src/game.rs#new]]) and hands it to Winter, which owns the loop from there ([[winter:concept:game-loop]]). There are two ways in, a window or a script: [[#modes]].
 
@@ -23,7 +23,7 @@ at: 43-81
 sym: fn run()
 kind: usage runtime
 concepts: scripted-play fixed-step
-hash: 0a1bbc5923c3
+hash: 8cd1c3df3417
 up: 923dc966
 
 - `bylaw` opens a window ([[winter:crates/winter-app/src/run.rs#run-window]]).

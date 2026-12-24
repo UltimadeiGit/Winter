@@ -192,6 +192,7 @@ fn begin(options: &Options, patient: bool) -> Result<Seasons, Failure> {
 /// Lets years pass with nobody there, and says what happened in them.
 fn report(years: f64, seconds: f64) -> Result<(), Failure> {
     let mut world = World::new(seconds)?;
+    world.leave();
     let names = world.names.clone();
     println!(
         "{} plots, {} seams",

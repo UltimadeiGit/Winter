@@ -4,8 +4,8 @@ Notes on flow.rs: the present and the future, each on a thread of its own.
 at: file
 kind: overview
 concepts: repeatable-future two-clocks snapshot
-hash: eb783008f00c
-up: f3682288
+hash: c2e2c059bdfd
+up: cd23f8b7
 
 The game's own thread never touches a world. It sends orders to one thread, which keeps the present, and that one feeds a second, which keeps half a year ahead. What comes back is a finished [[src/look.rs#look-struct|Look]], good for drawing and nothing else.
 
@@ -80,9 +80,9 @@ A new thread gets 2 MB of stack from Rust. 64 MB is asked for because the engine
 ## live
 at: 115-162
 sym: /// Both of these end when
-kind: runtime subgoals pitfall
+kind: runtime subgoals
 concepts: player-as-a-node repeatable-future
-hash: bc40979e74c9
+hash: b8d0356afa4b
 up: 6200248d
 
 For each order:
@@ -92,7 +92,7 @@ For each order:
 
 `Ahead::StartFrom` gets the world *after* the tick, so the copy is of the newest present.
 
-**A small fault:** `stood` begins as `None`, but the world handed over does have a `Stands` edge ([[src/main.rs#begin]]). As long as the game asks for `None`, the two seem equal, and nobody calls `leave`. If you begin over the sea (`--at 0,60,0` in winter), the plot at the island's middle is trodden on by somebody who isn't there, until you first stand on land. Checked by printing both: 20 ticks out of 20 asked for `None` with the edge still in place.
+`stood` begins as what the world says, since the one handed over has a `Stands` edge already ([[src/main.rs#begin]]). If you begin over the sea (`--at 0,60,0` in winter), the first tick asks for `None`, and `leave` takes that edge away.
 
 ## look-ahead
 at: 164-198
@@ -118,8 +118,10 @@ at: 200-223
 sym: #[cfg(test)]
 kind: usage invariant
 concepts: repeatable-future
-hash: 271cf8470e68
+hash: 425da20ce59a
 
 The central promise, tested exactly: the forecast's ground and every instance's place equal what comes 301 ticks later (one tick now, and 300 for half of a 60-second year). `==` on floats is meant. "Close" would hide a rule whose result depends on something that isn't in the graph.
 
 If you write a rule or engine change that breaks this, look for what the two worlds don't share.
+
+`whoever_stands_nowhere_treads_on_nothing` plays the thread's part itself: one tick for a player who stands nowhere, after which the world has no `Stands` edge.

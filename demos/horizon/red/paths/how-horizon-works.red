@@ -80,7 +80,7 @@ ask: activity:parsons-spread
 ## step-ahead
 kind: step
 visit: [[src/game.rs#go-on]]
-up: b0a158c2
+up: 380d38e2
 
 **9. From the world to the picture.** Read [[concept:world-ahead]], then follow one tick: ordered in `go_on`, worked out in [[src/world.rs#advance]], turned into a patch by a [[winter:concept:skin]], put in the picture by [[src/game.rs#show]]. Draw the two threads and the two channels between them.
 
@@ -103,6 +103,6 @@ visit: [[activity:modify-bend]]
 ## step-make
 kind: step
 visit: [[activity:make-level]]
-up: c2eeaa08
+up: 08abb49f
 
 **12. Make something.** A tool that levels ground, with a rule of your own. From here, [[src/walk.rs#walk]] is a good next read, on how you can walk over all this at all, and so is [[winter:crates/winter-mesh/src/skin.rs#update]], on how so little is redrawn.

@@ -9,7 +9,7 @@ struct Params {
     line_radius: i32,
     supersample: i32,
     view: u32,
-    // What the sky is drawn in, or 0 without media.
+    // What the sky is drawn in, and MEDIA, or 0 without media.
     sky: u32,
     time: f32,
     lines: u32,
@@ -105,7 +105,7 @@ fn color_at(p: vec2i) -> vec3f {
     return textureLoad(color_map, clamp(p, vec2i(0), limit), 0).rgb;
 }
 
-fn medium_of(id: u32) -> u32 { return select(id & 3u, params.sky, id == 0u); }
+fn medium_of(id: u32) -> u32 { return select(id, params.sky, id == 0u) & 3u; }
 
 fn lightness(c: vec3f) -> f32 { return sqrt(dot(c, vec3f(0.2126, 0.7152, 0.0722))); }
 
@@ -278,7 +278,14 @@ fn media(at: vec2i) -> vec3f {
     for (var y = 0; y < n; y++) {
         for (var x = 0; x < n; x++) {
             let p = at * n + vec2i(x, y);
-            if medium_of(id_at(p)) == 0u { sum += color_at(p); } else { sum += pencil(p); }
+            let own = id_at(p);
+            if medium_of(own) != 0u {
+                sum += pencil(p);
+            } else if own != 0u {
+                sum += color_at(p);
+            } else {
+                sum += params.background.rgb;
+            }
         }
     }
     return sum / f32(n * n);

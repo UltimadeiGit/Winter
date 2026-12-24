@@ -62,7 +62,7 @@ kind: runtime invariant pitfall
 concepts: reach joined pattern-number computation
 ask: activity:trace-reach
 hash: 79f7f0c6acd8
-up: c52e3d66
+up: 01dd884c
 
 Begins a cloth at the edge a stitch belongs to. The new row is empty: Rust knits into it straight afterwards ([[src/game.rs#knit-one]]).
 
@@ -141,7 +141,7 @@ sym: rule Bind
 kind: usage
 concepts: joined eval
 hash: 86c645ab5e93
-up: c52e3d66
+up: 01dd884c
 
 Marks a cloth as joined at its far end. No edge is made to the land there, so **the far side is not pinned**: you could unravel it if it were loose. What `bound` changes is where further knitting counts from ([[#cast-on]]), and that Rust stops adding to this cloth ([[src/game.rs#knit-one]]). Geometry decides when: [[src/game.rs#finish-row]].
 

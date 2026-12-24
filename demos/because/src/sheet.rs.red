@@ -15,7 +15,7 @@ at: 9-12
 sym: pub const WIDE: f32 = 1600.0;
 kind: invariant
 hash: bbab616ee398
-up: abe4a90d
+up: bdc56690
 
 `FAR` works only as long as nothing in a scene comes nearer to the camera than 16 cm. Blocks keep the player 22 cm away from things ([[src/game.rs#floor]]), but a thing without a block could cut through the page.
 

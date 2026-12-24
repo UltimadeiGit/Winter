@@ -94,7 +94,7 @@ After the end nearly everybody guesses 1, "it has arrived". But `s` may go on to
 ## predict-normals
 kind: activity predict
 about: [[crates/winter-mesh/src/skin.rs#update]]
-up: 4326c286
+up: 7f5c2c14
 
 A mesh is a regular grid of 101 × 101 points, each square cut into two triangles by the same diagonal. A rule lifts **one** point in the middle. When the `Skin` catches up,
 1. how many points does it read again?

@@ -4,7 +4,7 @@ Notes on world.rs: the graph that is the scroll, and the plain copy of it that i
 at: file
 kind: overview subgoals
 concepts: host-graph picture-copy
-hash: a501cc27c41a
+hash: 47691bc29be7
 up: 984146ca
 
 The bridge between the rules and the game. It holds the graph, the engine that applies rules to it, and `now`, a copy in plain Rust of all that can be seen or stood on.
@@ -66,7 +66,7 @@ sym: /// One thing on the scroll
 kind: purpose usage
 concepts: picture-copy blend
 hash: da15f3fd816f
-up: ab1627e4
+up: bdf96da5
 
 `Thing` is something to draw, `Place` something to stand on. A culm is both, so it's in both lists.
 
@@ -161,7 +161,7 @@ up: 984146ca
 **`apply` alone doesn't refresh `now`.** Between a call to it and the next read, the copy is out of date. `plant` and `wash` therefore read again themselves, while `Stand` doesn't need to (nothing in the copy shows it), and `Sip` is handled by hand in the game.
 
 ## look-ahead
-at: 569-581
+at: 572-584
 sym: /// Grows a stroke on a copy
 kind: purpose runtime
 concepts: foresight background-job snapshot
@@ -174,23 +174,23 @@ Plants the stroke on a copy of the whole world, on another thread, and lets it g
 - `seconds` is 2 more than the ticks passed, so that what was born last is drawn fully and not just beginning ([[src/draw.rs#shown]]).
 - A new `Engine` is needed as an engine can't be shared between threads. It is made from the same compiled `Program`.
 
-**It shows what *might* become of it, not what will.** Two things part them:
-- The world goes on using random numbers while you paint, so by the time you let go the copy's are old.
-- **Even planted at once, it can differ.** The copy has the same random numbers, but its `Engine` is new and makes its own plans for searching. With other plans, matches are found in another order, and the numbers fall to other culms ([[winter:concept:match-order]]).
+**It shows what *might* become of it, not what will.** The world goes on using random numbers while you paint, so by the time you let go the copy's are old.
 
-Run on 12 scrolls, planted at once: 6 times the tip ended exactly as foretold, twice within 0.005, and 4 times on the next piece of ground, about 1 away. That the engine is the cause was tried too: two worlds with the same seed stay the same, and part in those same cases if one is given a new engine. Nothing in the game depends on it but the faint picture.
+Planted at once, it comes true exactly. For that, `plant` gives the real world a new `Engine` too. An engine keeps the plans it has made for searching, and with other plans matches are found in another order and the random numbers fall to other culms ([[winter:concept:match-order]]). Two new engines that begin with the same graph make the same plans. The test `what_was_foreseen_comes_true_if_planted_at_once` compares every culm on twelve scrolls.
+
+Nothing in the game depends on the forecast but the faint picture.
 
 ## wash
-at: 583-588
+at: 586-591
 sym: /// Takes a stroke back
 kind: usage
 hash: 9ce3d1523275
-up: 6dfcc184
+up: 5578be28
 
 `false` means the rule refused because you stand on it ([[rules/downstroke.grg#wash]]).
 
 ## floor
-at: 598-612
+at: 601-615
 sym: /// The solid ground
 kind: runtime pitfall
 concepts: ways
@@ -204,7 +204,7 @@ It gives a node *and* a height. The node is the nearer of the two and is what ba
 **Pitfall:** only ground, brinks and ridges count as solid. You can't plant on a bridge, a stone or a lotus. And a ridge counts only once it has ways, 1.5 seconds after planting ([[rules/downstroke.grg#foot]]).
 
 ## stroke-near
-at: 622-650
+at: 625-653
 sym: /// The nearest stroke
 kind: runtime
 concepts: grown-of
@@ -215,7 +215,7 @@ What the washing brush would take. It looks at every *part* and answers with the
 `made` allows only the five kinds you can paint, and only those with no root of their own. The old pines and ranges are safe, and a spring or a pine on your mountain counts as the mountain. Left out as targets: birds, dew, mist, clouds and the echoes in the background, which reach far beyond what one means to point at.
 
 ## ranges
-at: 653-699
+at: 656-702
 sym: /// Faint ranges
 kind: purpose
 hash: 6f6a86a9df77
@@ -224,7 +224,7 @@ up: 5f7c506e
 Six ranges in the distance, a few points each. The rules roughen them ([[rules/downstroke.grg#echo]]), so every seed has slightly different mountains. They begin and end low and overlap the gaps, so there's something to see over each.
 
 ## along
-at: 701-707
+at: 704-710
 sym: fn along(points
 kind: runtime
 hash: 60ba41958608

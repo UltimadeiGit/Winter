@@ -4,7 +4,7 @@ Notes on the rules: how everything on the scroll grows, finds each other and car
 at: file
 kind: overview subgoals
 concepts: rule stroke-as-seed check-again one-coin
-hash: 2657a371bee6
+hash: 01c55bbeec1e
 
 All that happens in Downstroke's world, in about a hundred rules. Rust plants a stroke ([[#plant]]) and then applies one rule, `Tick`, ten times a second. The rest follows from that.
 
@@ -59,7 +59,7 @@ kind: purpose runtime invariant
 concepts: furthest-ahead ways
 ask: activity:explain-forget
 hash: cf38ba2f20f3
-up: 673ced5f
+up: e55a0fd6
 
 Works out `ahead`, the greatest x that can be reached from each place. A place takes over the number of the place its way leads to, if that is greater, and `[Look]*` repeats this until nothing changes.
 
@@ -126,7 +126,7 @@ at: 122-135
 sym: // Water takes a stroke
 kind: runtime invariant
 concepts: grown-of ink-economy negative exec
-hash: 621e1be71efa
+hash: 5c36a7154c2b
 up: c66a2283
 
 Takes back a stroke and everything that grew from it, and returns 80% of its ink.
@@ -139,24 +139,26 @@ Takes back a stroke and everything that grew from it, and returns 80% of its ink
 
 **So whatever a stroke makes must be `Of` it**, or it's left behind when the stroke goes.
 
-The `negative` refuses while you stand on a part of it. It looks one `Of` deep and only at the place you last came to. Rust checks the place you're walking to as well ([[src/game.rs#wash]]).
+The first `negative` refuses while you stand on a part of it, and the second while you stand on bamboo that is rooted in it. They look one `Of` deep and only at the place you last came to. Rust checks the place you're walking to as well ([[src/game.rs#wash]]).
 
-**Pitfall:** what other strokes took from this one stays. Bamboo keeps the length it drank, and since its `Drinks` edge is gone it will drink again from the next river. A river painted three times, and washed away in between, took one stand from 8 culms to 15, 22 and 29 (run). A held bridge is safe from it, as it no longer drinks.
+**Bamboo that grew on it goes too.** `Uproot` washes away each stand rooted in the stroke, which only a mountain can have, and gives its ink back as well. It comes before `Remove`: with the ridge gone, the `Roots` edge would be gone and nobody could tell where the bamboo stood.
+
+**What other strokes took from this one stays.** Bamboo keeps the length it drank. Its `Drinks` edge is gone, so it can drink again from the next river, but it grows no longer by that ([[#drink]]).
 
 ## stand-sip
-at: 137-141
+at: 143-147
 sym: rule Stand
 kind: usage
 concepts: delete ink-economy
 hash: 44378d035315
-up: a066e754
+up: cf5b5ae7
 
 `Stand` moves the one `Stands` edge. It's called each time the traveller comes to a place ([[src/game.rs#walk]]). `optional` is there for the very first call, when there is no edge to delete.
 
 `Sip` is a drop of dew: 14 ink, never above 100. Rust decides when you're near enough ([[src/game.rs#tick]]).
 
 ## refill
-at: 143-144
+at: 149-150
 sym: // Never so little ink
 kind: purpose rationale
 concepts: ink-economy
@@ -168,7 +170,7 @@ Below 45, ink comes back by itself at 3.5 a second. From empty that takes about 
 So you can never be stuck for good: 45 pays for any bamboo by the edge (a stroke of 5 costs 20), a moon (22) or a stone (9). It doesn't pay for the largest mountain, which costs 62 ([[src/gesture.rs#read]]). For more than 45 you have to find dew or wash something away.
 
 ## lengthen
-at: 146-161
+at: 152-167
 sym: rule Lengthen
 kind: runtime invariant
 concepts: eval match-order
@@ -184,7 +186,7 @@ Look at the two `eval` blocks. The first runs before `---` and sets what must be
 A culm has a fixed length of about 1.02 to 1.14, less 0.012 for each one below it. The first one is only the foot and has no length. So **a stand of ten is a little over nine long** (9.0 to 9.3 on 40 scrolls). The first gap is 5.5 wide and the second 10, and that is the whole puzzle ([[activity:predict-gap]]).
 
 ## lean
-at: 163-192
+at: 169-198
 sym: // Beside a drop
 kind: runtime subgoals
 concepts: eval
@@ -201,21 +203,21 @@ The aim in `Sway` grows with `c.n / b.want`, so the top bends much more than the
 `want` is in that formula, so bamboo that has just drunk straightens: the same culm is now a smaller part of the whole.
 
 ## land
-at: 194-213
+at: 200-219
 sym: // Where the tip comes to rest
-kind: runtime invariant pitfall
+kind: runtime invariant
 concepts: check-again ways
 ask: activity:predict-gap
-hash: 692f3491d1df
+hash: 5a8d8d88b046
 
 When the tip comes near a place, the stalk is held there and becomes a bridge. Near means closer than 1.55 (2.4 is that number squared). The place must be more than 3 away from the root on the side it leans to, and not a culm.
 
 **Why two rules?** `[Land]` finds all its matches before changing anything, and a tip is often near two or three places at once. `Hold` asks `!b.held` again, so only the first counts ([[concept:check-again]]). Without that, one bridge would lie on several places.
 
-**Pitfall: any `Place` will do, even one that leads nowhere.** A stone on the ground has a `Top` but no ways ([[#hop]]). With a stone at x = 20.5, bamboo from x = 13.4 came to rest on it and not on the ground around it, and the furthest that could be reached was 20.5, not 31 (run). You'd walk over the bridge onto the stone and be stuck there, until you wash the stone or the bamboo away.
+**Not every place will do.** A stone on the ground has a `Top` but no ways ([[#hop]]), and nor have flowers on a river. A bridge onto one of them would lead you to a place you can't leave. So the first `negative` asks that the place has a way, in either direction. A `Top` is let off, as a stone in water may be laid before the next one, and gets its ways when that comes. The second `negative` takes this back for stones on the ground.
 
 ## onward
-at: 214-225
+at: 223-234
 sym: rule Onward
 kind: runtime
 concepts: ways alternative
@@ -228,12 +230,12 @@ Here a plant becomes a way. `Way` edges always point onward, towards greater x, 
 Nothing about the bridge's *shape* is asked. It can be walked on because of these edges alone ([[concept:ways]]).
 
 ## mount
-at: 227-245
+at: 236-254
 sym: // It can be stepped on
 kind: purpose runtime
 concepts: check-again negative
 hash: 4fefb34d4ead
-up: 95c60d2f
+up: a5d0654a
 
 Bamboo is often painted a step back from the edge. Its bridge then begins at a piece of ground behind you, and someone standing at the very edge would have to walk back to find it. `Mount` also joins the edge to a culm that passes within 1.38.
 
@@ -242,7 +244,7 @@ The three negatives leave out brinks that are already its root or its rest, and 
 If you do pass a bridge by, the game says so: "there is a way on, and it begins a few steps back" ([[src/game.rs#missed]]).
 
 ## rest
-at: 247-258
+at: 256-267
 sym: // A bridge sinks into an arch
 kind: runtime
 concepts: eval
@@ -254,38 +256,38 @@ Until it lands, a culm's place follows from its angle ([[#lean]]). From then on 
 `Sway` stops at `held`, so the two never pull at the same culm. The edges exist from the first tick, so you can walk on it while it is still sinking. [[src/game.rs#feet]] follows the culms as they move.
 
 ## slip
-at: 259-267
+at: 268-276
 sym: // What it rested on has gone
-kind: runtime pitfall
+kind: runtime
 concepts: iterated ways furthest-ahead
-hash: 0e9e82f591cf
+hash: 092a445775ec
+up: 075f2035
 
 If the place it rested on is washed away, deleting that place deleted the `Reaches` edge too. `Slip` notices, takes the ways off the stalk, and lets it fall further. It may land again.
 
-**Pitfall: it leaves some ways behind.** `Untread` deletes the ways going *out* of each culm. The ones that lead from the ground *onto* the bamboo stay: from the root to the first culm, and from the brink to the culm `Mount` chose. Seen in two runs:
-- Bamboo resting on a mountain that hangs over the gap at 42, and the mountain washed away. The bamboo hangs in the air, not held, and the traveller can still walk from the brink onto its second culm, and stands there above the drop.
-- Bamboo that lands again gets a second edge from the root to the first culm. That does no harm.
+`Untread` takes the ways in *both* directions, `?-w:Way-?`. Those that lead from the ground onto the bamboo have to go too: from the root to the first culm, and from the brink to the culm `Mount` chose. Otherwise one could still walk out onto a stalk that hangs in the air.
 
-Bamboo that fell *back* has the same edges pointing the other way, out of the culms, so there it all goes (from reading, not run). An `Untread` for `:Place -w:Way-> c` as well would cure it.
+If you stand on it when that happens, [[src/game.rs#walk]] puts you down on the nearest place with a way.
 
 ## drink
-at: 269-278
+at: 278-287
 sym: rule Drink
 kind: runtime invariant
 concepts: check-again inheritance
 ask: activity:parsons-feed
-hash: 8067123c59f1
+hash: ef69a493c78b
 
 Bamboo within 4.5 along and 4 in height of water drinks once, and wants **7 more culms**. That's how you cross the second gap, and the rule knows nothing of gaps.
 
 A river has many `Water` nodes near one root, and `[Drink]` finds each pair. `Feed` looks for the `Drinks` edge again, so only the first counts. Without that, five pieces of water would give 35 more culms.
 
+- **Seven more, once in its life.** If its river is washed away, the `Drinks` edge goes with it. `Again` lets the bamboo drink from other water, so it gets dew and cranes as before, but `drunk` says that it has had its culms. `Again(b, w) || Feed(b, w)` tries `Feed` only if `Again` didn't match.
 - It also lets go of 60% of its bow, so it straightens and grows on before leaning again.
-- A held bridge no longer drinks. **Paint the water first, or soon after.**
+- A held bridge no longer drinks, not even if it drank before and its river was washed away. **Paint the water first, or soon after.**
 - `w:Water` is also a `Lake`, and also the spring of a mountain ([[#spring]]).
 
 ## leaf-sucker
-at: 280-306
+at: 296-322
 sym: rule Leaf
 kind: runtime
 concepts: one-coin grown-of
@@ -299,7 +301,7 @@ Suckers can't spread any further: they never drink, and only bamboo that drinks 
 Both ask `random()` once for all bamboo ([[concept:one-coin]]), so leaves come in bursts: in 12% of ticks every culm that may have one gets one.
 
 ## drip
-at: 308-314
+at: 324-330
 sym: // Water that has gone through
 kind: purpose runtime
 concepts: ink-economy
@@ -310,7 +312,7 @@ A drop of dew every 4 seconds from each full-grown bamboo that drinks, unless it
 `::tick % 40 == 0` makes them all drip in the same tick.
 
 ## ridge-line
-at: 316-345
+at: 332-361
 sym: rule Lift
 kind: runtime subgoals
 concepts: retype stroke-as-seed
@@ -327,7 +329,7 @@ Step 3 is *midpoint displacement*, a well-known way to make coastlines and mount
 A line of 3 points had 5 after two ticks, 9 after four, 16 after six, and stopped near 20.
 
 ## echo
-at: 347-395
+at: 363-411
 sym: // Behind it stand others
 kind: runtime invariant
 concepts: exec retype
@@ -343,7 +345,7 @@ Two larger, fainter copies of the ridge line behind it, 4 and 12 ticks after pla
 `Fade` and `Horizon` do the same for the ranges that were always there. They aren't in `Tick`; [[src/world.rs#new]] calls them once.
 
 ## foot
-at: 397-415
+at: 413-431
 sym: // Its feet, and any drop
 kind: runtime
 concepts: ways
@@ -357,7 +359,7 @@ up: 5157f4b8
 - `Place\(Ridge + Culm)` means any place except those two classes.
 
 ## meet
-at: 416-434
+at: 432-450
 sym: rule Meet
 kind: runtime pitfall
 concepts: check-again computation
@@ -368,7 +370,7 @@ A brink that the mountain passes within 1.14 joins it as well, even in the middl
 **Pitfall:** `near` gives the distance *squared*, though its name doesn't say so. `near(r, p) < 1.3` is a distance of 1.14, and `near(e, c) < 1.9` in [[#mount]] is 1.38. Compare with squares when you use it.
 
 ## folds
-at: 436-466
+at: 452-482
 sym: // Folds run down
 kind: runtime
 concepts: negative
@@ -381,7 +383,7 @@ The second `negative` in each leaves out folds that would run into the ground. I
 Both draw one lot for all points ([[concept:one-coin]]). In one run 12 folds came in the same tick.
 
 ## seedling
-at: 468-484
+at: 484-500
 sym: rule Seedling
 kind: runtime
 concepts: check-again one-coin
@@ -394,7 +396,7 @@ Pines on the flatter parts: four on a mountain at most, and never two within 1.9
 `r.ty` is where the ridge will be once it has risen, so the tree doesn't hang in the air later.
 
 ## spring
-at: 486-516
+at: 502-532
 sym: // High ground catches mist
 kind: purpose runtime
 concepts: check-again grown-of
@@ -407,7 +409,7 @@ It means **a tall mountain can feed bamboo with no river painted**. It also brin
 `Well` checks again that there is no spring yet, since a mountain may have several mists.
 
 ## pines
-at: 518-574
+at: 534-590
 sym: // ---- Pines
 kind: runtime
 concepts: stroke-as-seed alternative
@@ -421,7 +423,7 @@ up: 21f7ee98
 - The first bough is `0.75 * p.size` long. [[src/draw.rs#bough]] divides by 0.75 to find the size of the tree again, so change both or neither.
 
 ## river-start
-at: 576-582
+at: 592-598
 sym: rule Pour
 kind: runtime
 concepts: retype
@@ -431,7 +433,7 @@ up: 4575b777
 As for mountains ([[#ridge-line]]): points become `Water` and lines become `Flow`. A river that was painted onto the ground has only one point, since [[src/gesture.rs#read-wave]] cuts the line where it meets the ground and lets the rules do the rest.
 
 ## run
-at: 584-637
+at: 600-653
 sym: // Its end finds the way down
 kind: runtime subgoals invariant
 concepts: alternative check-again
@@ -451,16 +453,18 @@ Water may never enter ground that has water of the same river, or it would run t
 `r.left` ends it all after 16 steps.
 
 ## sedge
-at: 639-644
+at: 655-660
 sym: rule Sedge
 kind: runtime
-concepts: one-coin
-hash: d9350cc066d5
+concepts: one-coin check-again
+hash: f69d6c3b67a9
 
-Reeds along water that lies on ground. The `negative` asks for 0.8 between a reed and the water of the next, but it sees no reeds made in the same pass: `[Sedge]` finds all matches first ([[winter:concept:all-bracket]]). With one chance for all, a whole river gets its reeds in one pass, so in effect the rule means one reed for each piece of water. [[#seedling]] has the same problem and does check a second time.
+Reeds along water that lies on ground. No reed grows by a piece of water that has one within 0.8 already. With one chance for all ([[concept:one-coin]]), a whole river gets its reeds in one pass, and `[Sedge]` finds all its matches before the first reed stands. So `Tussock` asks again ([[concept:check-again]]).
+
+The 0.8 is from a reed to the *water* of the next, and a reed stands up to 0.5 to either side of its water. Two reeds can still be closer than 0.8 to each other.
 
 ## haze
-at: 646-662
+at: 667-683
 sym: rule Haze
 kind: runtime
 concepts: eval
@@ -469,7 +473,7 @@ hash: 49fe99129724
 Nine clouds, one every second tick. `m.clouds * 2.4` turns each about 137 degrees on from the last, the angle at which seeds sit in a sunflower. It spreads any number of things evenly round a middle without knowing how many will come.
 
 ## open
-at: 664-692
+at: 685-713
 sym: // Water that the moon shines on
 kind: runtime invariant
 concepts: one-coin ways
@@ -485,7 +489,7 @@ With one toss for all ([[concept:one-coin]]) the ten open together, in the first
 The leaves are `On` the lake but `Of` nothing, so they outlive the moon ([[#one-moon]]).
 
 ## bloom
-at: 693-703
+at: 714-724
 sym: rule Bloom
 kind: runtime
 concepts: grown-of
@@ -494,7 +498,7 @@ hash: 7fbbe5fe2a0c
 The same on running water, only for show: small, always in flower, and `Of` the river. `ahead = -99` says that it leads nowhere. ([[#look]]'s `Forget` overwrites that at the first washing. It has no ways, so nothing comes of it.)
 
 ## hop
-at: 705-716
+at: 726-737
 sym: // Stones in water
 kind: runtime
 concepts: ways check-again
@@ -505,10 +509,10 @@ A stone's top is joined to places within 3.3 along and 1.6 in height, if they're
 
 It's a second way across the lake, without a moon: four stones did it in a test. Each costs 9, so four of them are dearer than the moon's 22.
 
-A stone `On` the ground is left out, so its top has no ways at all. `Set` makes that edge, called from [[src/world.rs#plant]]. For what can go wrong with such a stone, see [[#land]].
+A stone `On` the ground is left out, so its top has no ways at all. `Set` makes that edge, called from [[src/world.rs#plant]]. Bamboo doesn't rest on such a stone either ([[#land]]).
 
 ## cranes
-at: 718-732
+at: 739-753
 sym: // ---- Birds come to what suits them
 kind: runtime invariant
 concepts: seven-birds negative
@@ -521,7 +525,7 @@ One crane comes to each full-grown bamboo that drinks, and 2.5 seconds later its
 **Pitfall:** `Mate` makes the bird itself and doesn't ask again ([[concept:check-again]]). Two stands that drink from one river and are full-grown at the same time get their cranes in the same tick, since the chance is one toss for all ([[concept:one-coin]]). Then `[Mate]` matches both at once, and two mates come to one river. Run on 16 scrolls each: planted together there were two mates every time, 2 seconds apart on 7 scrolls, 6 seconds apart on 4, and 10 seconds or more apart never.
 
 ## other-birds
-at: 733-764
+at: 754-785
 sym: rule Magpie
 kind: runtime invariant
 concepts: seven-birds check-again negative
@@ -541,7 +545,7 @@ The old pines get no magpies. They aren't `Of` a mountain.
 `Fly` starts the flight, 9 to 15 behind and at a height of 7.5, for 28 ticks. `Count` runs last ([[#tick]]).
 
 ## gather
-at: 766-788
+at: 787-809
 sym: rule Gather
 kind: runtime invariant
 concepts: seven-birds ways
@@ -557,7 +561,7 @@ When you stand at the edge of the gulf and seven birds have come, seven places a
 You have to *stand* on `Last`. Seven birds do nothing while you are elsewhere.
 
 ## alight
-at: 789-800
+at: 810-821
 sym: rule Alight
 kind: runtime
 concepts: match-order negative
@@ -570,7 +574,7 @@ There are no brackets round it in [[#tick]]. With `[Alight]` every free bird wou
 Which bird goes is whichever the engine finds first ([[winter:concept:match-order]]). It keeps its `Likes` edge, so nobody comes to take its place where it was.
 
 ## link-spans
-at: 801-818
+at: 822-839
 sym: rule LinkSpan
 kind: runtime invariant
 concepts: ways

@@ -53,11 +53,11 @@ at: 38-47
 sym: /// Something printed on one side
 kind: usage invariant
 hash: 9099b1529fc3
-up: ae656e73
+up: e04e7b7e
 
 A shape to print. It must be **convex** and **counter-clockwise seen through the front**, even if it's on the back. [[#clip]] gives nonsense for others, with no error.
 
-`over` orders shapes that lie on each other: each step is half of `INK` higher. On a page at rest or folding, that works. In the big crane it's lost ([[src/crane.rs#ink-height]]).
+`over` orders shapes that lie on each other: each step is half of `INK` higher. The big crane keeps the order ([[src/crane.rs#ink-height]]).
 
 ## corners
 at: 49-59

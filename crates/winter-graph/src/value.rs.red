@@ -16,7 +16,7 @@ sym: impl From<&str> for Value
 kind: pitfall
 concepts: attribute
 hash: 436790d3de7a
-up: bc899c6f
+up: 5277f4c5
 
 **Only `i32` and `f64` convert.** An `f32`, `u32` or `usize` does not compile, which is a help. This does compile and is wrong: `1.into()` for a `double` attribute gives `Int(1)`. Nothing complains until a rule uses it in a sum ([[crates/winter-graph/src/graph.rs#values]]). Write `1.0`.
 

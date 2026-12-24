@@ -6,7 +6,7 @@ kind: overview
 concepts: graph-is-truth media-cycle
 hash: ca89fefa5dd0
 
-redraw is the smallest complete Winter game, and a good first one to study. Its whole behaviour is 51 lines of rules ([[rules/redraw.grg]]) plus about 1,000 lines of Rust for building, walking and drawing.
+redraw is the smallest complete Winter game, and a good first one to study. Its whole behaviour is 52 lines of rules ([[rules/redraw.grg]]) plus about 1,000 lines of Rust for building, walking and drawing.
 
 **To learn it, follow the path [[path:how-redraw-works]].** It takes you from playing, through the graph and the rules, to changing the game yourself, in about twelve short steps.
 

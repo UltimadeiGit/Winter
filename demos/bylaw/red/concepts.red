@@ -103,7 +103,7 @@ Trades need two blocks within 6.5 of each other, or one of them in your hands ([
 ## proof
 kind: concept rationale
 needs: concept:snapshot concept:laws-in-the-graph
-up: 7410d443
+up: 92453203
 
 **A proof shows what a law would do by doing it, to a copy.** As a printer pulls a proof before the whole run, the game copies the world, changes the law in the copy, and runs *the real rules* on it ([[src/game.rs#proof-loop]]). There's no separate code to foretell anything, so nothing to get out of step with the truth.
 
@@ -114,7 +114,7 @@ It is redraw's lens again, but looped, and with two copies instead of one: the d
 ## kept-twice
 kind: concept
 needs: concept:law-as-rule
-up: 01938408
+up: 01490f4e
 
 **Some facts are written in two places that can't see each other.** Rust, rules and shader each have their own copy, joined only by a number or a name. When something is wrong for no reason, look here first:
 

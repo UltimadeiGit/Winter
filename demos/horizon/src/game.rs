@@ -185,7 +185,7 @@ impl Horizon {
                 frame.work.points,
                 self.points.len(),
                 frame.work.normals,
-                frame.skinning * 1e6
+                frame.seconds * 1e6
             );
         }
     }

@@ -4,7 +4,7 @@ Notes on the syntax tree.
 at: file
 kind: overview
 concepts: rule pattern
-hash: eaa836409cf7
+hash: 4ec7261853a8
 
 Rule files as written, with nothing looked up. A node called `Plot` is still just that word. The parser makes it, and there are three readers: the checker, the linter's advice and the linter's names ([[crates/winter-lint/src/names.rs#file]]). **A new kind of item has to be added to all three**. The compiler reminds you only where a `match` has no catch-all.
 

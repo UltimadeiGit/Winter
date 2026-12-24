@@ -5,7 +5,7 @@ at: file
 kind: overview usage pitfall
 concepts: scripted-play
 hash: 242f15f455fa
-up: ccfe3d24
+up: 12fc8393
 
 Keepsake from the first step to the last, as input: 8,582 ticks, or 71.5 seconds at 120 a second. The test `it_can_be_played_to_the_end` plays it and then checks that you are out and are held by yourself ([[src/game.rs#tests]]). It is the best evidence that a change hasn't broken a puzzle.
 

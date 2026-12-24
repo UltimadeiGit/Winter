@@ -130,7 +130,7 @@ up: 010323f5
 Different names in a pattern must be different stitches, unless `hom` says otherwise ([[winter:concept:hom]]). Then ask what `outer` is when the stitch you want lies right under the outermost.
 
 ### answer
-1. **All 11 pass.** In the script's run the stitch wanted is never the second from the outside (I counted: 0 times).
+1. **All 12 pass.** In the script's run the stitch wanted is never the second from the outside (I counted: 0 times).
 2. It's needed for the second stitch. Its outer neighbour is the top itself. Without `hom` there's no match, `splice` gets `None`, and its `assert!` panics with "what you have is on one thread", which is misleading, as it is.
 3. For example, in the `tests` of `src/world.rs`:
 
@@ -207,7 +207,7 @@ Is 16 good for the game? Those rows span 4.5 m, and no gap is between 3.4 and 4.
 kind: activity modify investigate
 about: [[src/game.rs#finish-row]]
 sandbox: yes
-up: c52e3d66
+up: 01dd884c
 
 **There's a real bug here, and you're to mend it.** Knit a bridge over the first gap. Pull part of it back, let go, and knit on. More often than not it stops in mid-air, and holding the button does nothing more.
 
@@ -286,6 +286,6 @@ One way that works, with garter as number 4 and `whole` as 5:
 - `src/land.rs`: `(Pattern::Garter, vec3(86.0, HIGH, -0.8))` at the end of `SWATCHES`.
 - `src/game.rs`: an arm in `find` with something to say.
 
-The compiler insists only on `row`, and on the lengths of the two arrays. **I left out the swatch's colour at first: all 11 tests passed, and the game panicked at the first picture** ([[src/look.rs#swatch]]). Leave out `reach`, and garter goes on for a million rows.
+The compiler insists only on `row`, and on the lengths of the two arrays. **I left out the swatch's colour at first: all 12 tests passed, and the game panicked at the first picture** ([[src/look.rs#swatch]]). Leave out `reach`, and garter goes on for a million rows.
 
 `whole` changing from 4 to 5 is harmless, as `reach` has it as "anything else". And all of this for one pattern shows what the design costs. How would you make it a single table?

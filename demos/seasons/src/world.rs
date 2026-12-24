@@ -126,7 +126,7 @@ pub struct World {
 }
 
 impl World {
-    /// The island as it was made, at a point in the year.
+    /// The island as it was made, early in spring, with a year that lasts this long.
     pub fn new(seconds: f64) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let program = Arc::new(Program::new(&syntax::load(RULES)?)?);
         let names = Arc::new(Names::new(program.clone()));
@@ -198,7 +198,7 @@ impl World {
         }
     }
 
-    /// The part of the year at a place that keeps up with it, from 0 to 1.
+    /// The time in years, at a place that keeps up with it. It goes on past 1.
     pub fn year(&self) -> f64 {
         self.global("year")
     }
@@ -301,6 +301,8 @@ pub fn noise(x: f64, y: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::*;
 
     fn until(world: &mut World, year: f64) {
@@ -374,5 +376,58 @@ mod tests {
         let before = all(&world);
         until(&mut world, 1.0);
         assert!((all(&world) - before).abs() < 1e-6);
+    }
+
+    #[test]
+    fn plants_keep_their_distance() {
+        let mut world = World::new(240.0).unwrap();
+        world.leave();
+        let names = world.names.clone();
+        while world.year() < 0.6 {
+            world.tick().unwrap();
+            let graph = &world.graph;
+            let plants = graph.nodes_of(names.plant);
+            let held: HashSet<_> = plants.map(|p| plot_of(&world, p)).collect();
+            for seam in [names.joined, names.rift] {
+                for edge in graph.edges_of(seam) {
+                    let ends = [graph.source(edge), graph.target(edge)];
+                    let both = ends.iter().all(|plot| held.contains(plot));
+                    assert!(!both, "neighbours in year {}", world.year());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn two_plants_that_wither_together_leave_no_two_seeds_on_a_plot() {
+        let mut world = World::new(240.0).unwrap();
+        world.leave();
+        let names = world.names.clone();
+        let graph = &mut world.graph;
+        let seeds: Vec<_> = graph.nodes_of(names.seed).collect();
+        seeds.into_iter().for_each(|seed| graph.delete_node(seed));
+        // Two plants without sap, and one empty plot between them. All others have a seed.
+        let plots: Vec<_> = graph.nodes_of(names.plot).collect();
+        let empty = plots[plots.len() / 2];
+        let seams: Vec<_> = graph.incident(empty).collect();
+        let near = seams.iter().map(|&e| {
+            let (a, b) = (graph.source(e), graph.target(e));
+            if a == empty { b } else { a }
+        });
+        let dying: Vec<_> = near.take(2).collect();
+        for &plot in &dying {
+            let plant = graph.add_node(names.plant);
+            *graph.node_value_mut(plant, names.slot(names.plant, "sap")) = (-1.0).into();
+            graph.add_edge(names.rooted, plant, plot);
+        }
+        for &plot in &plots {
+            if plot != empty && !dying.contains(&plot) {
+                let seed = graph.add_node(names.seed);
+                graph.add_edge(names.on, seed, plot);
+            }
+        }
+        world.tick().unwrap();
+        assert_eq!(world.graph.nodes_of(names.plant).count(), 0);
+        assert_eq!(world.graph.nodes_of(names.seed).count(), plots.len());
     }
 }

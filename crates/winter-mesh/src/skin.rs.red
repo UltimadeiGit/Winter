@@ -4,7 +4,7 @@ Notes on turning a graph of points and faces into triangles, and keeping up.
 at: file
 kind: overview subgoals
 concepts: skin mesh-as-graph changes-since
-hash: 7705e801be83
+hash: d0163a47f1dd
 
 A `Skin` is the bridge from graph to GPU. Make one, and it works out the whole mesh; after that call [[#update]] whenever the graph may have changed, and it gives back a `Patch` with only what became different.
 
@@ -56,7 +56,7 @@ sym: /// Catches up with the graph
 kind: runtime subgoals invariant
 concepts: skin changes-since
 ask: activity:predict-normals
-hash: 8532e532b7c9
+hash: 63027c20ecd0
 up: 4bbc4ca9
 
 1. **Ask what differs** from last time: places of nodes and edges, by comparing pages ([[concept:changes-since]]).
@@ -76,7 +76,7 @@ A moving point has two normals, one for each end of its path, and the GPU blends
 A `Patch` is worth nothing unless it's applied, and in order. Each describes the step from the update before ([[crates/winter-render/src/scene.rs#patch-mesh]]).
 
 ## read
-at: 258-296
+at: 255-293
 sym: /// Copies a point
 kind: runtime pitfall
 hash: 47212a061a95
@@ -89,28 +89,27 @@ An attribute of an unexpected type is read as 0 instead of panicking.
 **Pitfall:** `across` and `along` are never filled in ([[crates/winter-render/src/mesh.rs#motion]]). A game that brings its own `Settings::surface` gets `s.mark` = 0 everywhere on a skin.
 
 ## still-neighbours
-at: 298-317
+at: 301-320
 sym: fn faces_at
-kind: runtime pitfall
-hash: f7eeac14bb2e
-up: 44fd38f6
+kind: runtime
+hash: 0e531ae3ec80
 
 From a point to its faces and on to their corners, the point itself among them, and each neighbour once for every face they share. Sorting and removing doubles comes later (`tidy`).
 
-Both functions compare an edge's class with `Corner` exactly, while [[#update]] allows subclasses. A class that extends `Corner` is therefore noticed and then not found ([[crates/winter-mesh/src/mesh.gm#face-and-corner]]).
+`is_corner` allows classes that extend `Corner`, here, in [[#update]] and in [[#corners]] alike. All of them have to agree, or a corner is noticed in one place and not found in another.
 
 ## corners
-at: 319-336
+at: 322-339
 sym: /// The vertices of a face
 kind: rationale
-hash: b077dcab3153
+hash: 1996dc23fe57
 
 A face in the middle of being built or torn may have two corners. It becomes vertex 0 three times: a triangle of no size, which the GPU skips and which adds nothing to any normal. So a rule may leave a mesh unfinished between ticks, and a game doesn't have to know.
 
 The same three zeros fill a triangle's place after its face is deleted ([[#places]]).
 
 ## normal
-at: 338-354
+at: 341-357
 sym: fn normal(&self
 kind: rationale
 concepts: path-in-time
@@ -122,7 +121,7 @@ The sum of the cross products of the faces round the point. They aren't made to 
 `time` is there because neighbours move: to know how a point is lit when its path *ends*, its neighbours are followed to that moment too ([[crates/winter-render/src/mesh.rs#motion-at]]). A point with no faces gets straight up.
 
 ## runs
-at: 356-372
+at: 359-375
 sym: fn tidy(places
 kind: rationale
 hash: d468f1141672

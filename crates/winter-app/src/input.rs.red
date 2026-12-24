@@ -4,8 +4,8 @@ Notes on input: actions, axes and motions, by name.
 at: file
 kind: overview
 concepts: scripted-play
-hash: 48008e729bd3
-up: fe74362b
+hash: b43bd6a63dbc
+up: 21cf4bcb
 
 Games never ask "is the E key down?". They ask "is `cast` pressed?" ([[#bindings]]). This file maps physical buttons, sticks and mice to those names each tick, and supports keyboard, mouse and gamepads (including PlayStation controllers, in [[crates/winter-app/src/sony.rs]]).
 
@@ -101,21 +101,19 @@ What has happened on real devices since the last tick. It keeps two sets because
 ## poll-pads
 at: 247-287
 sym: pub fn poll_pads
-kind: runtime pitfall
-hash: d1efd6718045
+kind: runtime
+hash: e719d582a5fe
 
 Gamepads don't send events to the window, so they're asked once a frame. First the changes that [[crates/winter-app/src/sony.rs]] has sent from its thread, then gilrs, which covers Xbox and other pads.
 
 gilrs may *also* list a Sony controller, and then every press would count twice, on two devices. So anything there with Sony's vendor number is ignored (`twice`). **The price:** if the HID side can't open a Sony pad, it doesn't work through gilrs either.
 
-gilrs's pads are given a number here as soon as they're connected, even if nobody has touched them, so `Tick::each` has a place for them from the first frame.
-
-**Pitfall: a Sony pad gets its number only with the first button pressed on it**, since only buttons send changes. Until then nobody asks for its sticks ([[#stick]] goes through `known`), so a player who begins by pushing the stick doesn't move. (By reading; not tried with a real pad.)
+Pads of both kinds are given a number here as soon as they're connected, even if nobody has touched them, so `Tick::each` has a place for them from the next tick. Sticks need that: they send no changes, and [[#stick]] asks only pads that have a number.
 
 A pad that is unplugged has all its buttons taken out of `down`, or they would be held for ever.
 
 ## read
-at: 289-305
+at: 293-309
 sym: /// Fills in `input` for the next tick
 kind: runtime
 concepts: fixed-step
@@ -124,11 +122,11 @@ hash: 8e5627f1a895
 Called once per tick, not per frame. It fills in the `Input` for all devices together, then one for each alone, and only then forgets taps and mouse movement. So if a frame has two ticks, the first gets all the mouse movement and the second none. If a frame has no ticks, taps and movement wait for the next that has.
 
 ## fill
-at: 307-352
+at: 311-356
 sym: /// What one device does, or all of them together.
 kind: runtime
 hash: d5d40d2ecf7e
-up: fe74362b
+up: 21cf4bcb
 
 The same code answers for one device and for all: `only` is a device number or `None`, and `devices` is the range it stands for. Sources of a name are combined according to what they are:
 - **actions**: any source will do;
@@ -137,10 +135,10 @@ The same code answers for one device and for all: `only` is a device number or `
 
 The mouse's y is turned round because screens measure downwards, while up is positive everywhere else in Winter.
 
-Scripts don't come this way, and combine devices more simply ([[crates/winter-app/src/script.rs#play]]).
+Scripts don't come this way, but combine devices by the same rules ([[crates/winter-app/src/script.rs#play]]).
 
 ## stick
-at: 354-377
+at: 358-381
 sym: /// The most tilted stick of one gamepad
 kind: rationale
 hash: 473d2609bf60
@@ -153,9 +151,9 @@ A stick at rest is never exactly at 0, so the first 15% count as nothing. What's
 Sticks of Sony pads arrive as they are, from [[crates/winter-app/src/sony.rs#read]], and get their dead zone here too.
 
 ## tests
-at: 380-491
+at: 384-495
 sym: #[cfg(test)]
 kind: usage
-hash: ba9394a6f112
+hash: 6ca483bfc6ec
 
-These build a `Devices` by hand with `pads: None, sony: None`, so they need no hardware. Each name is a promise other code relies on. `devices_can_be_told_apart` is the one to read for how numbers are given out: Sony pads 7 and 3 become devices 1 and 2, by order of arrival ([[#desk]]).
+These build a `Devices` by hand with `pads: None, sony: None`, or a `Sony` whose sticks are made up, so they need no hardware. Each name is a promise other code relies on. `devices_can_be_told_apart` is the one to read for how numbers are given out: Sony pads 7 and 3 become devices 1 and 2, by order of arrival ([[#desk]]).

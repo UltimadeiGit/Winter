@@ -54,15 +54,23 @@ rule Advance {
 
 // Something torn loose gets a shape of its own, whose points fall one by one.
 rule Uproot {
-    x:Prop;
+    x:Prop; w:Land;
     if { !x.free && x.root in ::slipped; }
     modify {
         eval { x.free = true; x.shape = copy(x.shape); }
         ---
-        exec(px:double ;> py:double ;> pz:double ;> yaw:double ;> size:double
+        exec(under:Face ;> px:double ;> py:double ;> pz:double ;> yaw:double ;> size:double
             ;> { px = x.px; } ;> { py = x.py; } ;> { pz = x.pz; } ;> { yaw = x.yaw; } ;> { size = x.size; }
+            ;> { under = x.face; } ;> in w.shape { (py) = Height(under) }
             ;> in x.shape { [Plant(px, py, pz, yaw, size)] });
     }
+}
+
+// How high the middle of a face is in the flat world. It may have been raised or
+// dug since anything was put there.
+rule Height(f:Face) : (double) {
+    f -:Corner-> a:Ground; f -:Corner-> b:Ground; f -:Corner-> c:Ground;
+    modify { return ((a.ry + b.ry + c.ry) / 3.0); }
 }
 
 rule Plant(var x:double, var y:double, var z:double, var yaw:double, var size:double) {

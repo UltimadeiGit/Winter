@@ -31,7 +31,7 @@ at: 38-68
 sym: impl Collider {
 kind: rationale runtime
 hash: 412a718f7275
-up: 8edf9101
+up: 58c51646
 
 A ray counts only the **outsides** of things, so one that starts inside passes out unhindered. Two cases:
 - **Boxes and balls** have no holes. If the ray starts inside there's nothing more to meet, so the answer is none.

@@ -4,7 +4,7 @@ Notes on the parser.
 at: file
 kind: overview
 concepts: rule
-hash: bd3dd52f289f
+hash: 518769c14fb8
 
 Reads by hand-written methods that call each other, one for each part of the language ("recursive descent"). There is no generated code and no grammar file. The names of the methods are the grammar.
 
@@ -64,13 +64,12 @@ at: 307-409
 sym: fn rule_item(
 kind: runtime pitfall
 concepts: rule subpattern
-hash: f69ac7a5dc86
-up: 03a780d2
+hash: 519a9fc2174f
 
-One declaration in a rule file. "A test cannot change the graph" is enforced here, by looking at its own `modify`, which may have nothing but `return`. **It does not look into nested patterns**, so an `iterated` with a `modify` in a `test` gets through, and does change the graph ([[crates/winter-graph/src/code.rs#rule]]).
+One declaration in a rule file. "A test cannot change the graph" is enforced here, by `only_looks`: its `modify` may have nothing but `return`, and the same goes for every pattern nested in it, since their rewrites run as well. `replace` is refused even if it is empty, because it deletes what it does not name. Subpatterns need no look: their changes only happen when a `modify` calls them.
 
 ## parameter
-at: 428-459
+at: 420-451
 sym: fn parameter(
 kind: runtime
 concepts: rule-parameters
@@ -79,7 +78,7 @@ hash: 14b2924cc0c9
 Three kinds: `x:Node`, `-e:Edge->`, and `var n:int`. **Without `var`, `n:int` is read as a node of class `int`**, and it is the type that settles it later. An edge is drawn like an edge, but nothing says which nodes it joins. A class with exceptions or a cast is refused here.
 
 ## pattern-item
-at: 537-604
+at: 529-596
 sym: fn pattern_item(
 kind: runtime
 concepts: pattern subpattern
@@ -88,7 +87,7 @@ hash: 2855188c63ed
 One item of a pattern. The close call is at the end: `x:Door(y);` uses a subpattern and `x:Door;` finds a node. The bracket right after the name decides. Everything not recognised is taken for a path, so a misspelt `negativ { ... }` gives "expected ';', found '{'".
 
 ## path
-at: 606-670
+at: 598-662
 sym: fn path(
 kind: runtime
 concepts: edge-class redirect
@@ -100,7 +99,7 @@ Nodes and edges in turn, as long as something that can begin an edge follows. A 
 An edge is read piece by piece: `!` (moves this end), `<` or `?`, a dash, perhaps an element, a dash, `>`, `?`, `!`. See [[crates/winter-graph/src/syntax/lexer.rs#symbols]] for why it is not one token.
 
 ## element-class
-at: 692-725
+at: 684-717
 sym: fn element_class(
 kind: runtime
 concepts: retype inheritance
@@ -109,7 +108,7 @@ hash: c6890b74666b
 `T`, `T\A`, `T\(A + B)`, `T<x>`, `typeof(x)`, `clone<x>`. In `x:T<-:E- y` the `<` begins an edge and not a cast. The parser tells by the dash after it.
 
 ## rewrite-item
-at: 747-836
+at: 739-828
 sym: fn rewrite(&mut self)
 kind: runtime
 concepts: rule
@@ -121,18 +120,18 @@ What can stand in `modify`. It keeps what comes before and after `---` apart, bu
 A name followed by a bracket is a call of a subpattern's rewrite, so a misspelt `delet(x)` becomes "no pattern was matched under this name".
 
 ## statement
-at: 849-934
+at: 841-926
 sym: /// In a sequence's
 kind: runtime
 concepts: eval
-hash: 514c019c738b
+hash: 621e71840cda
 
 One statement of an `eval`, function or procedure. An assignment and a call both begin with an expression, so that is read first, and then the next token decides.
 
 In `exec({ x = 1 })` the last semicolon may be missing. In `eval` it may not.
 
 ## expressions
-at: 973-1086
+at: 965-1078
 sym: // Expressions
 kind: runtime pitfall
 concepts: computation
@@ -144,7 +143,7 @@ hash: dde16e1feefe
 - only `string`, `int`, `double` and `boolean` can be cast to with `(int)x`.
 
 ## sequences
-at: 1177-1249
+at: 1169-1241
 sym: fn sequence(&mut self) -> Parsed
 kind: runtime pitfall
 concepts: sequence
@@ -155,7 +154,7 @@ From loosest to tightest: `;>` and `<;`, `||`, `&&`, `|`, `^`, `&`, `!`, then `*
 `=> x` stores success. It comes after `*`, `+` and `[2:5]`, so `A* => ok` stores the result of the whole repetition, but it binds tighter than all the others: `!A => ok` stores whether `A` itself succeeded. `A && B => ok` stores only the success of `B`. Use brackets, as [[keepsake:rules/keepsake.grg#file]] does.
 
 ## single-sequence
-at: 1262-1392
+at: 1254-1384
 sym: fn single_sequence(
 kind: runtime pitfall
 concepts: sequence subgraph

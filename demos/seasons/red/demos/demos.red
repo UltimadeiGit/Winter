@@ -13,8 +13,8 @@ What to look for:
 2. *Summer*: one plant still hangs over the hill, with a corner of another at the right edge. Most of the others have withered in the air, new ones stand on the ground, and two ways through are open by the lamps.
 3. *Autumn begins*: a crack, right under your feet. The rest of the ground in the picture is whole. It was the first on the whole island. By now there are others in the far south-west, where autumn comes early. That's [[rules/seasons.grg#tire]]: standing strains it.
 4. The same moment as a **graph**. Seams that strain turn from blue to orange. The red ones have broken, and the white ones broke just now ([[src/web.rs#file]]).
-5. *Coming apart*: chasms everywhere, and seeds where plants withered.
-6. *The mirror rises* out of the chasms. Look closely at what it reflects.
+5. *Coming apart*: a chasm has opened round the plot you stand on, and there are seeds where plants withered. Soon that plot sinks, and you go down with it.
+6. *The mirror rises* out of the chasms, which are everywhere by now. You are waist-deep in it. Look closely at what it reflects.
 
 Try `tap lamp` near a lamp early on, or walk away from the spot before autumn: does it still crack first there?
 
@@ -36,7 +36,7 @@ Try `tap lamp` near a lamp early on, or walk away from the spot before autumn: d
 1301 tap graph
 1330 shot 4-seams-straining.png
 1331 tap graph
-1800 shot 5-coming-apart.png
+1450 shot 5-coming-apart.png
 2000 shot 6-the-mirror-rises.png
 2001 end
 ```
@@ -80,7 +80,7 @@ What to look for:
 kind: demo
 concepts: mirror repeatable-future
 about: [[src/game.rs#sinking]]
-up: 2c4206af
+up: 35be0423
 
 **Standing still on the future.** Winter, year 0.95, on the frozen-looking sea south of the island. You do nothing at all.
 

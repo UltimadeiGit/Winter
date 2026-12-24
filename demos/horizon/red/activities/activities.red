@@ -79,7 +79,7 @@ It does no harm, only work: these points find that nothing has happened yet, and
 ## explain-middle
 kind: activity explain
 about: [[rules/horizon.grg#middle]]
-up: 2bbe6968
+up: 5d6f1211
 
 `Bend` compares its cubic with the truth at **one** time, the middle of the path. In your own words: why is that enough? And what kind of mistake in the code would it *not* notice? Ask the tutor to check your explanation.
 

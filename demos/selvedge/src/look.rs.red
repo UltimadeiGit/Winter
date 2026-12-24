@@ -154,7 +154,7 @@ sym: /// A row of a pattern: for each
 kind: invariant usage
 concepts: pattern-number yarn-conserved
 hash: a921e1d4f37f
-up: 03d8d1ea
+up: 7cab97d9
 
 The definition of a pattern's look **and of its price**. `cost` is just the length of this list. So plain and rib take 7 stitches a row, lace 4 larger ones, and cable 11: a ground of 7 purls and 4 strands lying over it, that cross with the row number `n`.
 
@@ -168,7 +168,7 @@ sym: /// Where a stitch of a row goes
 kind: invariant
 concepts: there-and-back
 hash: ac8f94a989a2
-up: 14d2806f
+up: b5f8813a
 
 `k` counts stitches in the order they are *worked*. In odd rows that runs from right to left, so `k` is turned round before looking up the place. This line is what makes your knitting go to and fro. [[src/game.rs#knit-one]] counts on it when it works out which stitch lies underneath.
 

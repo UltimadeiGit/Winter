@@ -4,7 +4,7 @@ Notes on look.rs: from a graph to everything there is to see.
 at: file
 kind: overview subgoals
 concepts: look-not-graph
-hash: e5e7b713372a
+hash: f6c127725808
 
 `Look::new` reads a world once and gives back all the game needs to know about it: a mesh, a list of instances, the things in reach, the folds, the sea. After that, nobody asks the graph ([[concept:look-not-graph]]).
 
@@ -17,7 +17,7 @@ at: 17-24
 sym: /// Objects with a number of their own
 kind: invariant pitfall
 hash: 67dc3bb6c700
-up: 65c9e37b
+up: 9d6ace68
 
 Ink lines are drawn where the object number changes ([[winter:crates/winter-render/src/scene.rs#instance]]). Equal numbers melt together, so all web dots and motes share one number, and each plant has its own.
 
@@ -68,14 +68,14 @@ at: 199-221
 sym: pub struct Look {
 kind: purpose
 concepts: look-not-graph
-hash: cea9b6f19bc4
-up: 9e9818f7
+hash: 55953dc5c904
+up: af396e41
 
 One moment of the world, in the terms of a player: *what can I pick up, stand on, go through?* The `NodeId`s in it are the link back. They aren't read here, only handed to a rule later ([[src/game.rs#act]]).
 
 `floating` has for each plant the range of `instances` that belongs to it, so the game can move a whole plant up and down between two ticks without knowing its parts.
 
-`planted` holds plots, not plants, in spite of its comment. Only its length is used: for numbering outlines, and in [[src/game.rs#describe]].
+`ripe` holds bulbs, each at the place of its plant. `planted` holds plots, not plants. Only its length is used: for numbering outlines, and in [[src/game.rs#describe]].
 
 ## new
 at: 223-306
@@ -120,14 +120,14 @@ at: 381-500
 sym: fn plant(&mut self
 kind: runtime subgoals
 concepts: body-of-nodes
-hash: 08e0c106f9e4
-up: 3df51e13
+hash: f33ba1df561e
+up: 8022fcbd
 
 1. **Which plot holds it, and how?** The edge says whether it floats, and then `height` lifts everything.
 2. **If it floats**, add its clod and the thin line it's still tied by.
 3. **Find the root**: the part that no other part `Bears`.
 4. **Walk up the tree** from there ([[#tree]]).
-5. **Is a bulb ripe?** Above 0.5, the plant is offered for picking. [[rules/seasons.grg#pick]] has the same number.
+5. **Is a bulb ripe?** If the ripest is above 0.5, it is offered for picking. [[rules/seasons.grg#pick]] has the same number.
 
 `expect("every plant is held by a plot")` relies on the rules: Sprout makes the edge, LiftOff and Land only change its class, and Wither deletes the plant.
 
@@ -136,7 +136,7 @@ at: 421-489
 sym: let parts: Vec<NodeId>
 kind: runtime
 concepts: body-of-nodes
-hash: c50e4d95f656
+hash: 847f2dfdebc5
 up: 2374af66
 
 A walk over a tree with a list of what is left to do, instead of a function that calls itself. Each entry is a part and the *frame* it grows from. A part turns the frame by its `turn` and `lean`, draws itself in it, and passes on the frame at its end to whatever it bears. This is how a skeleton of bones is done, and it's why the graph can do without positions.
@@ -144,7 +144,7 @@ A walk over a tree with a list of what is left to do, instead of a function that
 Each step also notes where the part is, in `places`, for the graph view ([[src/web.rs#web-new]]).
 
 ## risen
-at: 502-513
+at: 504-515
 sym: /// How far each floating plant
 kind: runtime
 concepts: two-clocks

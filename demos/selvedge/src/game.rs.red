@@ -4,7 +4,7 @@ Notes on game.rs: a sheep walking, pulling and knitting, and the drawing of it a
 at: file
 kind: overview subgoals
 concepts: game-loop fixed-step yarn-conserved
-hash: 0e7393e2c7b7
+hash: d0e0e4874994
 up: 633a5fb6
 
 The game as the engine sees it: `Selvedge` implements [[winter:crates/winter-app/src/run.rs#game-trait|Game]]. It decides *where* and *when*. The rules decide *whether* ([[rules/selvedge.grg]]), and [[src/world.rs]] carries it out.
@@ -37,7 +37,7 @@ at: 31-42
 sym: /// Something you have knitted
 kind: purpose invariant pitfall
 concepts: two-copies
-hash: 0f1d02464605
+hash: 3ea87f83bca4
 up: 75d66004
 
 What the game remembers of a bridge so that it can go on with it. The stitches are in the cloth ([[src/world.rs#cloth-struct]]). This holds the *plan*: which way it goes, what it was cast on to, and the middle of each row.
@@ -47,7 +47,7 @@ What the game remembers of a bridge so that it can go on with it. The stitches a
 `works` only ever grows. A bridge wholly pulled back stays in the list with an empty cloth, so whoever goes through it checks for that first.
 
 ## stages
-at: 44-59
+at: 43-58
 sym: enum Errand
 kind: purpose
 hash: 1334c8c80f81
@@ -55,7 +55,7 @@ hash: 1334c8c80f81
 Two small state machines. `Errand` is the moth's: away, eating, full, fleeing ([[#fly]]). `Stage` is the story's: play on the land, the last pull, the last knitting, done. It only goes forwards. Much of this file is a `match` on `Stage`, as camera, light, hints and controls all differ by it.
 
 ## selvedge-struct
-at: 61-106
+at: 60-105
 sym: pub struct Selvedge
 kind: purpose
 concepts: blend
@@ -72,7 +72,7 @@ Some that aren't clear from their names:
 - `news` is what was said last, and when. `shown` is what's on the screen, so that a label is only knitted again when its words change.
 
 ## new
-at: 109-171
+at: 108-170
 sym: pub fn new(along
 kind: runtime usage
 hash: 0e481619427c
@@ -83,7 +83,7 @@ Builds the world and puts the sheep in it. With `along` it also gives you what y
 The last picture is designed here, before a stitch is moved ([[src/land.rs#blanket]]). It can be, since no yarn will be made or lost from now on ([[concept:yarn-conserved]]).
 
 ## walk
-at: 189-271
+at: 188-270
 sym: fn walk(&mut self
 kind: subgoals runtime
 concepts: stitch-everything
@@ -102,7 +102,7 @@ Two different drops are asked for (0.35 near, 1.3 further on) so that you can wa
 The way you push is by the compass and not by the camera, which always looks towards the hills and is only turned a little aside.
 
 ## loose-end
-at: 282-305
+at: 281-304
 sym: fn end_of
 kind: runtime rationale
 concepts: loose-end
@@ -113,7 +113,7 @@ What `pull` takes hold of. It's the nearest loose end within 3.7 m. For a tree o
 If there's none, it's whatever you knitted last that still has stitches, **however far away**: "you still hold the other end of it". That is a kindness with a purpose. You cross a bridge, and then need its yarn on this side. A test sees to it (`a_bridge_can_be_taken_back_from_anywhere`). It also means that pull is almost never without effect once you've built something.
 
 ## pull
-at: 307-337
+at: 306-336
 sym: fn pull(&mut self
 kind: runtime
 concepts: owed-stitches loose-end
@@ -125,7 +125,7 @@ Press beside the last loose end and the end begins, at once and for good. Otherw
 When [[src/world.rs#pull]] gives `None` there are two possible reasons. If the cloth still has stitches, something hangs from its end, and the player is told.
 
 ## edge
-at: 341-378
+at: 340-377
 sym: /// Looks ahead for an edge
 kind: runtime
 hash: 483d0fafc520
@@ -141,7 +141,7 @@ East-west is favoured a little (the 0.8), as the way lies east.
 Then it takes the nearest *stitch* within 0.6 of that point. That's the one everything hangs from, and whose row decides how far you may go ([[rules/selvedge.grg#cast-on]]).
 
 ## lands
-at: 380-388
+at: 379-387
 sym: /// Whether there is land
 kind: invariant
 concepts: joined
@@ -152,19 +152,19 @@ The height of the highest stitch at a place that belongs neither to this bridge 
 Another of your own bridges does count as land.
 
 ## row-after
-at: 390-412
+at: 389-411
 sym: /// Where the next row
-kind: runtime pitfall
-hash: 3ca0765a18f0
+kind: runtime
+hash: 9817715ecade
 
 Where the next row goes. For all but rib it's one row on. **Plain droops** more with each row, by about 34 cm in all at its full 12 rows. That is for the eye, and it's the reason a sagging bridge can end too low to join. The limit itself is in the rules.
 
 Rib looks for a wall:
 - wall ahead whose top is higher: go straight up;
-- been up a wall, and now level: go on over the top;
+- been up a wall, and now level with its top: go on over it;
 - no wall yet: lean, like a ladder.
 
-**Pitfall:** `climbed` is never set back. Pull a rib back to below where it met the wall and knit again, and it goes on level instead of leaning. I tried it, with a rib begun 2 m from the cliff and cut back to 3 rows: three level rows, then straight up. It still got up.
+Whether it has been up a wall is read from the rows themselves: is there one, after the first, that faces straight up? The first doesn't count, as every rib begins facing up. So nothing has to be set back when a rib is pulled back to below where it met the wall. [[#knit-one]] has cut `rows` by then, and the rib leans again.
 
 ## knit
 at: 414-431
@@ -180,7 +180,7 @@ at: 433-515
 sym: fn knit_one(&mut self)
 kind: subgoals invariant
 concepts: there-and-back reach pattern-number
-hash: dd6263ad0577
+hash: ced6c4b3c084
 up: 601cc2c3
 
 Knits one stitch, wherever it should go:
@@ -195,7 +195,7 @@ All of the first row hangs from the *one* stitch of the edge that was found. Tha
 What you knit with is not chosen here or anywhere: it's the end of your ball ([[concept:winding]]).
 
 ## too-far
-at: 517-528
+at: 515-526
 sym: fn too_far
 kind: usage
 concepts: reach
@@ -204,7 +204,7 @@ hash: d316ab0636bd
 What the player hears when a rule doesn't match. The rules know only that a row is too far out. This turns it into a reason, pattern by pattern.
 
 ## finish-row
-at: 530-555
+at: 528-553
 sym: /// What a whole row can lead to
 kind: runtime pitfall
 concepts: joined reach
@@ -219,7 +219,7 @@ After each whole row, two questions about the world around it: is there a flower
 If the pull happens to end exactly between two rows, `rows` is cut in time and all is well. In a run of the first gap, of 59 lengths of pull 34 went wrong. `w.rows[n]`, with the number of the row just finished, is what is meant. See it for yourself, and mend it, in [[activity:modify-rejoin]].
 
 ## fly
-at: 559-633
+at: 557-631
 sym: fn fly(&mut self
 kind: runtime
 concepts: yarn-conserved
@@ -235,7 +235,7 @@ The moth's round:
 It never eats the land, whatever the hint says. And `tick.number % 20` is one of the few places that count ticks and not seconds, so it depends on there being 120 a second.
 
 ## find
-at: 635-667
+at: 633-665
 sym: fn find(&mut self)
 kind: runtime invariant pitfall
 concepts: pattern-number
@@ -246,7 +246,7 @@ Buttons, patterns to learn, and the growing of flowers.
 Only the **next** swatch is ever looked for: `SWATCHES[known - 1]`. Then `known` goes up by one, and `chosen` becomes `pattern as usize`. That is right only as long as `SWATCHES`, `PATTERNS` and the enum are in one order. The last arm of the `match` says "YOU LEARNT CABLE" for anything new.
 
 ## begin-the-end
-at: 671-689
+at: 669-687
 sym: pub fn begin_the_end
 kind: runtime invariant
 concepts: loose-end
@@ -259,7 +259,7 @@ The order isn't only for show. Something with a bridge hanging from it can't be 
 If the order were wrong, [[#end]] would drop a cloth at the first stitch it can't pull, and the last blanket would be too small. The test of the whole game would notice.
 
 ## end
-at: 691-772
+at: 689-770
 sym: fn end(&mut self, tick
 kind: runtime
 concepts: owed-stitches
@@ -273,7 +273,7 @@ Takes the place of walking, pulling and the rest once the last pull has begun. T
 The sheep falls to the sill as soon as its island has gone from under it, by the same gravity.
 
 ## knit-whole
-at: 774-818
+at: 772-816
 sym: /// Knits one stitch of the picture
 kind: runtime
 concepts: winding there-and-back yarn-conserved
@@ -288,7 +288,7 @@ For each stitch of the picture:
 It never asks for a stitch's old place or number. A bit of sky may end up in a heart.
 
 ## view-from
-at: 822-868
+at: 820-866
 sym: /// Where the view should be
 kind: runtime
 hash: 75f7acfa882d
@@ -299,7 +299,7 @@ The camera for each stage. On the land it's behind and above, further off the bi
 It gives a goal. [[#tick]] moves the eye towards it, a part of the way each tick.
 
 ## hint
-at: 870-920
+at: 868-918
 sym: /// What to say, unless
 kind: usage pitfall
 hash: 4ac7829fe74e
@@ -310,7 +310,7 @@ The tutorial: a list of cases, the first that fits wins. Most go by `x`, with nu
 `YOU WILL NEED 500` is rounded up: the last gap takes about 470 stitches of cable. It can be done for less by starting with plain ([[activity:trace-reach]]).
 
 ## draw-cloth
-at: 922-996
+at: 920-994
 sym: fn draw_cloth
 kind: runtime
 concepts: stitch-everything
@@ -321,7 +321,7 @@ Goes through every stitch of every cloth, each frame, and draws those in view th
 Movement is only put on here and changes nothing: waves in the sea, wool giving way under a foot, trees swaying, a new stitch dropping into place, and the last 26 stitches of a thread shaking as they're about to go. What you *walk* on stays still. So the sheep is drawn 7 cm lower, to stand in the dent it makes ([[#view]]).
 
 ## draw-things
-at: 1028-1163
+at: 1026-1161
 sym: fn draw_things
 kind: runtime
 hash: 072ff0bf483e
@@ -331,7 +331,7 @@ All that isn't cloth: needles, tails on loose ends, swatches, buttons, flowers, 
 The waving yellow tail marks what [[#loose-end]] can take. Trees and knolls always have one, but of your own pieces only the newest.
 
 ## describe
-at: 1165-1185
+at: 1163-1183
 sym: pub fn describe
 kind: usage pitfall
 hash: 9fb59c28c189
@@ -341,7 +341,7 @@ One line about the state of play, printed after a script and shown by tests that
 **Pitfall:** the number in `made` is `rows.len()`, the length of the plan and not of the bridge ([[#work]]). A bridge pulled in altogether is still listed with its 9 rows. To find how long a bridge is, use `yarn`.
 
 ## tick
-at: 1198-1255
+at: 1196-1253
 sym: fn tick(&mut self, tick
 kind: runtime subgoals
 concepts: game-loop fixed-step
@@ -356,7 +356,7 @@ There is **no rule tick**, unlike in redraw. Rules run when something is done, o
 Starting again replaces the whole game and always goes back to the start, whatever `--at` said.
 
 ## view
-at: 1257-1350
+at: 1255-1348
 sym: fn view(&mut self
 kind: runtime subgoals
 concepts: blend finish-shader
@@ -374,7 +374,7 @@ Fills the scene for one frame:
 `timed` is for `--frames`, and is the only use of a real clock.
 
 ## bindings
-at: 1369-1420
+at: 1367-1418
 sym: pub fn bindings
 kind: usage
 hash: d6688926712d
@@ -383,15 +383,17 @@ up: 107f9b00
 Names for what the player can do. Scripts use the same names ([[play.script]]), and a test checks that a gamepad can do everything. How bindings work: [[winter:crates/winter-app/src/input.rs#bindings]].
 
 ## tests
-at: 1422-1519
+at: 1420-1517
 sym: #[cfg(test)]
 kind: usage
 concepts: scripted-play yarn-conserved
-hash: 4555e12c0515
+hash: b3695734f1ae
 up: 91a5ce8e
 
 Each plays a script from some x and looks at where it ends. `play` checks each time that no yarn was made or lost.
 
 Most come in pairs that prove a puzzle *needs* its pattern: lace gets over the flowers and plain doesn't, ribs climb the cliff and plain doesn't.
 
-What isn't tested is pulling part of a bridge back and knitting on, which is where the bug in [[#finish-row]] is. Nor is anything drawn. A panic in `view` gets past all of these ([[src/look.rs#swatch]]).
+`a_rib_pulled_back_leans_again` plays only the beginning. Then it plans a rib row by row, cuts it back to three rows, and asks for the fourth again ([[#row-after]]).
+
+What isn't tested is pulling part of a bridge back by hand and knitting on, which is where the bug in [[#finish-row]] is. Nor is anything drawn. A panic in `view` gets past all of these ([[src/look.rs#swatch]]).

@@ -54,8 +54,7 @@ pub struct Frame {
     pub tick: i32,
     pub changes: Vec<Change>,
     pub work: Work,
-    /// Of that, the time spent on finding out what to redraw.
-    pub skinning: f32,
+    /// How long all of it took: the rules, and finding out what to redraw.
     pub seconds: f32,
 }
 
@@ -92,7 +91,7 @@ impl World {
         let land = land();
         let ground = node("Ground");
         let mut inside = wound(&program);
-        let (points, _) = add_mesh(&mut inside, &land, ground);
+        let (points, faces) = add_mesh(&mut inside, &land, ground);
         for &point in &points {
             for (from, to) in [("x", "rx"), ("y", "ry"), ("z", "rz")] {
                 let value = inside.node_value(point, slot(ground, from)).clone();
@@ -125,9 +124,10 @@ impl World {
                 far(a).total_cmp(&far(b))
             });
             let root = points[*near.expect("there are three") as usize];
-            let values: [(&str, Value); 7] = [
+            let values: [(&str, Value); 8] = [
                 ("shape", shared[p.shape].into()),
                 ("root", root.into()),
+                ("face", faces[p.face].into()),
                 ("px", f64::from(p.at.x).into()),
                 ("py", f64::from(p.at.y).into()),
                 ("pz", f64::from(p.at.z).into()),
@@ -186,7 +186,6 @@ impl World {
         self.apply("Advance", &[]);
         self.now.tick += 1;
         let (tick, time) = (self.now.tick, self.now.tick as f32 / TICKS);
-        let skinning = Instant::now();
         let mut changes = Vec::new();
         let mut work = Work::default();
         let State {
@@ -228,7 +227,6 @@ impl World {
             tick,
             changes,
             work,
-            skinning: skinning.elapsed().as_secs_f32(),
             seconds: start.elapsed().as_secs_f32(),
         }
     }
@@ -523,7 +521,10 @@ fn house() -> Mesh {
 
 #[cfg(test)]
 mod tests {
+    use glam::Mat3;
+
     use super::*;
+    use crate::walk::{Ground, Place};
 
     /// The whole story, checked against starting over at a few points of it.
     #[test]
@@ -558,11 +559,10 @@ mod tests {
             if tick % 120 == 0 {
                 let left = world.land_graph().node_count();
                 println!(
-                    "{:4.1} s: {left} nodes, {:?}, {:.2} ms, of which skin {:.2}",
+                    "{:4.1} s: {left} nodes, {:?}, {:.2} ms",
                     tick as f32 / 30.0,
                     frame.work,
-                    frame.seconds * 1e3,
-                    frame.skinning * 1e3
+                    frame.seconds * 1e3
                 );
             }
         }
@@ -575,6 +575,54 @@ mod tests {
         );
         world.go_back();
         assert_eq!(world.land_skin().mesh().indices, start.land.indices);
+    }
+
+    /// A thing stays where it was drawn when it is torn loose, though the ground
+    /// under it has been raised or dug.
+    #[test]
+    fn what_is_torn_loose_does_not_jump() {
+        let (mut world, start) = World::new().unwrap();
+        let middle = |mesh: &Mesh| {
+            let sum: Vec3 = mesh.vertices.iter().map(|v| Vec3::from(v.position)).sum();
+            sum / mesh.vertices.len() as f32
+        };
+        // Rocks, as they are too low for it to matter much how the ground tilts.
+        let rocks = start.placed.iter().zip(0..).filter(|(p, _)| p.shape == 1);
+        let rocks: Vec<usize> = rocks.map(|(_, i)| i).step_by(25).collect();
+        for (&i, by) in rocks.iter().zip([2.0, -2.0].into_iter().cycle()) {
+            let corner = start.land.indices[start.placed[i].face * 3] as usize;
+            world.apply_to_land("Heave", &[start.points[corner].into(), by.into()]);
+        }
+        for _ in 0..20 {
+            world.advance();
+        }
+        let ground = Ground::new(start.land.clone());
+        world.wake();
+        let mut torn = 0;
+        while torn < rocks.len() {
+            let frame = world.advance();
+            assert!(frame.tick < 60 * 30, "only {torn} came loose");
+            let time = frame.tick as f32 / TICKS;
+            let land = world.land_skin().mesh();
+            for change in &frame.changes {
+                let Change::Torn(i, mesh) = change else {
+                    continue;
+                };
+                if !rocks.contains(i) {
+                    continue;
+                }
+                torn += 1;
+                // As Horizon::view draws it until then.
+                let p = &start.placed[*i];
+                let near = Vec3::splat(1.0 / 3.0);
+                let at = ground.at(land, Place { face: p.face, near }, time);
+                let bent = ground.bent(land, p.face, time);
+                let turn = bent.turn * Mat3::from_rotation_y(p.yaw) * (bent.grown * p.size);
+                let was = at + turn * middle(&start.shapes[p.shape]);
+                let far = middle(mesh).distance(was);
+                assert!(far < 0.3, "thing {i} jumps by {far}");
+            }
+        }
     }
 
     /// With the map known exactly, the paths can be checked against it.

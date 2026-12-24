@@ -30,7 +30,7 @@ pub enum SideKind {
     Drip(i32),
 }
 
-/// The classes and attributes that Rust reads.
+/// The classes that Rust reads.
 #[derive(Clone)]
 pub struct Names {
     pub side: TypeId,
@@ -48,32 +48,13 @@ pub struct Names {
     sides: [TypeId; 5],
     panes: [TypeId; 7],
     shape: TypeId,
-    slots: HashMap<&'static str, usize>,
 }
-
-const SLOTS: [(&str, &[&str]); 9] = [
-    ("Spot", &["x", "y"]),
-    ("Hot", &["heat"]),
-    ("Bar", &["opens"]),
-    ("Drip", &["left"]),
-    ("Chip", &["sx", "sy", "n", "size"]),
-    ("Pane", &["hue", "tint", "jewel"]),
-    ("Tier", &["done", "n", "open"]),
-    ("Shape", &["number"]),
-    ("Spark", &["since"]),
-];
 
 impl Names {
     fn new(program: &Program) -> Self {
         let model = program.model();
         let node = |name: &str| model.nodes.find(name).expect("the rules define it");
         let edge = |name: &str| model.edges.find(name).expect("the rules define it");
-        let slots = SLOTS.iter().flat_map(|(class, names)| {
-            let class = &model.nodes[node(class)];
-            names
-                .iter()
-                .map(|name| (*name, class.slot(name).expect("it has it")))
-        });
         Self {
             side: node("Side"),
             chip: node("Chip"),
@@ -90,12 +71,6 @@ impl Names {
             sides: ["Weld", "Lead", "Hot", "Bar", "Drip"].map(node),
             panes: ["Shut", "Loose", "Gap", "Dark", "Murk", "Lit", "Crowned"].map(node),
             shape: node("Shape"),
-            slots: slots
-                .chain([(
-                    "shape_hue",
-                    model.nodes[node("Shape")].slot("hue").expect("it has one"),
-                )])
-                .collect(),
         }
     }
 }
@@ -108,22 +83,29 @@ pub struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
+    /// An attribute, by its name in the class of this very node.
+    fn value(self, node: NodeId, name: &str) -> &'a Value {
+        let class = &self.graph.model().nodes[self.graph.node_class(node)];
+        let slot = class.slot(name).expect("the rules define it");
+        self.graph.node_value(node, slot)
+    }
+
     fn int(self, node: NodeId, name: &str) -> i32 {
-        match self.graph.node_value(node, self.names.slots[name]) {
+        match self.value(node, name) {
             Value::Int(n) => *n,
             _ => 0,
         }
     }
 
     fn number(self, node: NodeId, name: &str) -> f32 {
-        match self.graph.node_value(node, self.names.slots[name]) {
+        match self.value(node, name) {
             Value::Double(n) => *n as f32,
             _ => 0.0,
         }
     }
 
     fn truth(self, node: NodeId, name: &str) -> bool {
-        *self.graph.node_value(node, self.names.slots[name]) == Value::Boolean(true)
+        *self.value(node, name) == Value::Boolean(true)
     }
 
     pub fn is(self, node: NodeId, class: TypeId) -> bool {
@@ -446,7 +428,7 @@ impl World {
             let other = self.graph.target(e);
             Some(self.graph.edge_class(e)) == beside
                 && read.truth(other, "done")
-                && read.int(other, "shape_hue") == hue
+                && read.int(other, "hue") == hue
         })
     }
 

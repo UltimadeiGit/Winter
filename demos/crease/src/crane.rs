@@ -71,6 +71,8 @@ struct Point {
     weights: [f32; 3],
     /// How the weights change along a and b, for what is printed.
     slope: Option<[[f32; 3]; 2]>,
+    /// Above the paper, for what is printed.
+    lift: f32,
     color: [u8; 4],
     mark: Vec2,
 }
@@ -254,7 +256,7 @@ impl Pose {
             let weights = std::array::from_fn(|i| point.weights[i] + slope[k][i] * 0.001);
             self.place(point, weights) - at
         };
-        at + near(0).cross(near(1)).normalize_or_zero() * 0.02
+        at + near(0).cross(near(1)).normalize_or_zero() * (0.014 + point.lift)
     }
 
     /// Where the middle of the paper is, which ends up on the crane's back.
@@ -326,6 +328,7 @@ impl Cut {
                         page,
                         weights: weights(region, p * signs),
                         slope,
+                        lift: from[0].lift,
                         color,
                         mark: mark[0] * part[0] + mark[1] * part[1] + mark[2] * part[2],
                     });
@@ -489,6 +492,7 @@ pub fn small(color: [u8; 4]) -> [Mesh; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sheet::Ink;
 
     /// The sides of every triangle stay as long as they are on the paper.
     #[test]
@@ -524,6 +528,33 @@ mod tests {
             let at = Vec3::from(vertex.position);
             let flat = vec3(motion.across - 8.0, 0.0, 8.0 - motion.along);
             assert!(at.distance(flat) < 1e-3, "{at} and not {flat}");
+        }
+    }
+
+    #[test]
+    fn what_is_printed_later_lies_higher() {
+        let page = &crate::pages::PAGES[1];
+        let mut sheet = Sheet::default();
+        for over in 0..6 {
+            sheet.print(
+                page,
+                &Ink {
+                    front: true,
+                    outline: vec![vec2(2.2, 2.2), vec2(2.8, 2.2), vec2(2.5, 2.8)],
+                    color: [over; 3],
+                    over,
+                },
+            );
+        }
+        let mut cut = Cut::default();
+        cut.add(&sheet, vec2(1.0, 0.0));
+        let mesh = cut.mesh(|_| Stage::default(), [0.0, 0.0]);
+        for over in 1..6 {
+            let height = |over: u8| {
+                let mut of = mesh.vertices.iter().filter(|v| v.color[0] == over);
+                of.next().expect("it is printed").position[1]
+            };
+            assert!(height(over) > height(over - 1) + 1e-3, "{over}");
         }
     }
 }

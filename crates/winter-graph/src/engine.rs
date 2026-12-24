@@ -7,6 +7,7 @@ use crate::{
     code::{Kind, Later, Op, Part, Pattern, Rule, Slot},
     graph::NONE,
     plan::{Bind, Plan, Step},
+    stack,
 };
 
 /// Something a rule tried to do that makes no sense, such as reading an
@@ -97,6 +98,14 @@ pub(crate) struct Matches {
 pub struct Match {
     names: Arc<HashMap<Arc<str>, Slot>>,
     values: Vec<Value>,
+}
+
+impl Matches {
+    /// The variables of each match, of which there may be none at all.
+    pub fn frames(&self) -> impl Iterator<Item = &[Value]> {
+        let frame = self.values.len().checked_div(self.count).unwrap_or(0);
+        (0..self.count).map(move |i| &self.values[i * frame..(i + 1) * frame])
+    }
 }
 
 impl Match {
@@ -215,8 +224,8 @@ impl Engine {
             let rule = &program.rules[number];
             let found = engine.matches(program, graph, number, arguments, usize::MAX);
             let names = Arc::new(rule.names.clone());
-            let frames = found.values.chunks(rule.frame.max(1));
-            frames
+            found
+                .frames()
                 .map(|values| Match {
                     names: names.clone(),
                     values: values.to_vec(),
@@ -254,6 +263,15 @@ impl Engine {
         if self.error.is_none() {
             self.error = Some(problem.into());
         }
+    }
+
+    /// Whether there is room on the stack to go deeper. If not, that is an error.
+    pub(crate) fn can_go_deeper(&mut self) -> bool {
+        let can = !stack::is_low();
+        if !can {
+            self.fail("this goes too deep, and may be calling itself without end");
+        }
+        can
     }
 
     // Frames
@@ -711,6 +729,10 @@ impl Engine {
                 subpattern,
                 arguments,
             } => {
+                if !self.can_go_deeper() {
+                    // No other way of matching is worth trying.
+                    return true;
+                }
                 let rule = &program.subpatterns[*subpattern];
                 let arguments: Vec<Value> = arguments
                     .iter()
@@ -791,6 +813,9 @@ impl Engine {
         matches: &mut Matches,
         which: impl Iterator<Item = usize>,
     ) -> Applied {
+        if !self.can_go_deeper() {
+            return Applied::default();
+        }
         let rule = &program.rules[number];
         if rule.rewrite.only_evaluates && rule.changes && self.history.is_none() {
             // Works right where the matches are, which saves copying each one.

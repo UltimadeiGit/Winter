@@ -4,7 +4,7 @@ Notes on world.rs: the shelf as a graph, and plain Rust copies of every world on
 at: file
 kind: overview subgoals
 concepts: shelf self-held-world host-graph
-hash: 546681378ca2
+hash: 1c78755a378c
 
 `World` is badly named for a newcomer: it's the **shelf**, with all the worlds on it. One world is a `GraphId` in the graph and a [[#place|Place]] in Rust.
 
@@ -90,7 +90,7 @@ kind: purpose invariant
 concepts: power-of-nine
 ask: activity:trace-levels
 hash: 149debdca911
-up: fc29baa8
+up: db93aa29
 
 The whole law of lifting: anything small, and of what has its usual size only pencils, sheep, twins and globes. Never something large.
 
@@ -104,7 +104,7 @@ sym: One world, as it is now
 kind: purpose
 concepts: shelf
 hash: c6e265e29f6b
-up: 910690b1
+up: 6bf42a5f
 
 One world, in the form in which walking and drawing want it. `you` is `None` in all worlds but one.
 
@@ -141,7 +141,7 @@ sym: How deep something round is inside
 kind: purpose rationale usage
 concepts: shown-and-true
 hash: 65b988a2e882
-up: ae972c0f
+up: fa266a10
 
 The whole collision system. It returns a **depth**, not yes or no. A step is allowed if it doesn't make the depth larger ([[src/game.rs#walk]]), so if a giant pencil or a closing gap leaves you inside something, you can always walk out. A plain "is it free?" would lock you in for good.
 
@@ -159,7 +159,7 @@ sym: pub fn floor
 kind: runtime
 concepts: drawn-again
 hash: 70ea0515d177
-up: ae972c0f
+up: fa266a10
 
 There are three heights: the ground, the bridge (0.75) and the steps at the exit. The bridge's 3.2 is about half the length of a pencil times nine (0.7 × 9 / 2 = 3.15), and its top is near 0.81, so your feet sink in by a few hundredths.
 
@@ -230,7 +230,7 @@ at: 367-372
 sym: As a rule about a glass and a point
 kind: usage
 hash: 676e4da1a29a
-up: a0ad7f49
+up: 0caa7455
 
 For the three rules that start with `(h:Here, g:Glass, x, y, z)`: [[rules/keepsake.grg#put-in]], [[rules/keepsake.grg#enter]] and [[rules/keepsake.grg#print]]. Arguments go by position and are checked only when it runs. The point is in the coordinates of the world *in* the glass for the first two. For `Print` it's in the world you're in.
 
@@ -251,7 +251,7 @@ sym: pub fn lift_yourself
 kind: purpose invariant
 concepts: self-held-world picked-mark
 hash: 98933804e46a
-up: 2ae4a601
+up: c04ec408
 
 Here the result *is* meaningful, because the conditions are in the pattern of [[rules/keepsake.grg#lift-yourself]].
 
@@ -262,7 +262,7 @@ at: 398-400
 sym: pub fn can_print
 kind: rationale
 hash: 6883855d4189
-up: 92c80d55
+up: f880f838
 
 At most five worlds with the first, so four prints. Each world costs a step of all rules ten times a second, a read after every rule, and up to a few thousand things to draw. The limit seems to be there for the last of these (inferred). To the player the press "has run out of ink" ([[src/game.rs#print]]).
 
@@ -303,7 +303,7 @@ at: 495-612
 sym: mod tests
 kind: usage
 concepts: print-parts-ways
-hash: 4c7946d865a0
+hash: 77ed9fe6f2d4
 
 Four short stories, and the best place to see the API in use:
 - take the rock out, and there's only the one ([[concept:self-held-world]]);

@@ -56,7 +56,7 @@ sym: pub fn is_whole(&self
 kind: invariant
 concepts: coming-apart
 hash: 26213e5034ec
-up: 6bfeb581
+up: 4e2a8dd8
 
 - **Whole**: the face still has the vertices it began with. When [[rules/horizon.grg#break]] gives it corners of its own, they have other numbers.
 - **Gone**: two corners are the same vertex. The skin writes 0, 0, 0 for a deleted face ([[winter:crates/winter-mesh/src/skin.rs#update]]).

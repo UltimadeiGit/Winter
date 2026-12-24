@@ -4,7 +4,7 @@ Notes on world.rs: the graph that holds the world and its laws, and the engine t
 at: file
 kind: overview subgoals
 concepts: laws-in-the-graph law-as-rule host-graph
-hash: 72b3ea9acd6c
+hash: 4ada09254f42
 
 `World` is the only file that touches the graph. In the order it does things:
 1. **Compile** the player's rules and the laws' rules into one program: [[#compile]].
@@ -37,7 +37,7 @@ sym: /// The picture, seen from above
 kind: purpose invariant
 concepts: kept-twice protected-ground
 hash: aa6235963bb9
-up: 908a40b7
+up: 74255b75
 
 The level, as text. The digits are the five blocks and `@` is you, all on `Nothing`, since a letter that [[#new]] doesn't know is empty ground. North is up, and you begin near the bottom.
 
@@ -104,7 +104,7 @@ sym: impl World {
 kind: subgoals runtime
 concepts: attribute either-direction laws-in-the-graph kept-twice
 hash: 69faca403104
-up: fff48dec
+up: 9ff184ca
 
 1. **Compile** the starting laws ([[#laws]]) and look classes up by name.
 2. **Add you, the blocks, then a plot for each letter** of the [[#map]], setting `x` and `z` through slots found by name.
@@ -208,16 +208,16 @@ Which plot is under a point. It guesses the row, tries that and the rows on eith
 ## questions
 at: 317-352
 sym: /// Where a block stands
-kind: usage pitfall
-hash: 9b6b85c36266
-up: f615977f
+kind: usage
+hash: 4f5e6ea98d63
+up: e81d77c5
 
-What the game asks the graph: where a block stands (`None` while it's carried), which one you carry, whether you are out, which row a point is in, where you stand.
+What the game asks the graph: where a block stands (`None` while it's carried), which one you carry, whether you are out, which row a point is in, where you stand (`None` once you are out), and whether every law has got to all of the picture. Carried blocks don't count for that, as they're asleep. [[src/game.rs#proof-loop]] needs the last.
 
-**Pitfall:** `start` promises "where you stand, or stood last", but once you have left there is no `At` edge and it gives (0, 0), the north-west corner. It's only called on new worlds, so nothing goes wrong today. Your real position is [[src/game.rs#bylaw-struct|feet]].
+`start` gives the middle of your plot. Your real position is [[src/game.rs#bylaw-struct|feet]].
 
 ## chance
-at: 367-370
+at: 382-385
 sym: /// A number from 0 to 1
 kind: usage
 hash: b475857d2089
@@ -226,7 +226,7 @@ up: ed3f229f
 Not random: a hash of a place, the same on every run and in every frame. [[src/draw.rs#plots]] uses it so that each tree keeps its shape and lean without anything being stored. The shader has a `chance` of its own, which is a different function ([[src/print.wgsl#noise]]).
 
 ## flood-test
-at: 417-455
+at: 432-470
 sym: fn no_law_can_flood_or_hang
 kind: usage invariant
 concepts: one-change-a-step

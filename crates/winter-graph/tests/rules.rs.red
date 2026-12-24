@@ -2,7 +2,7 @@
 at: file
 kind: overview
 concepts: rule
-hash: fe353372da9f
+hash: 63ef8161e0d5
 
 What rules mean, tested by running them. Two of the tests compare the engine's output with text that GrGen 8.6 printed for the same rules. **Those texts decide what is right.** If one of them fails after your change, change the engine and not the text.
 

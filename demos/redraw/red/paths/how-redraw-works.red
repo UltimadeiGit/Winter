@@ -40,7 +40,7 @@ visit: [[winter:concept:host-graph]]
 kind: step
 visit: [[src/world.rs#new]]
 ask: activity:trace-new
-up: b180c9cb
+up: da1e31ca
 
 **4. Building the world.** Read how `World::new` lays out the hex grid and fills in the graph, then trace the edges for two cells. Look for the six subgoals in the note. Most games built on Winter have the same six.
 
@@ -102,6 +102,6 @@ visit: [[activity:modify-reach]]
 ## step-make
 kind: step
 visit: [[activity:make-erase]]
-up: b7a4f295
+up: 4dd76f43
 
 **12. Make something.** Add a law of your own, deciding what belongs in a rule and what in Rust. Then ask the tutor to review it. From here, [[winter:crates/winter-render/src/ink.wgsl#media]] is a good next place: how the three media are actually drawn.

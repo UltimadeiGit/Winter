@@ -108,6 +108,66 @@ fn walls_keep_light_from_what_is_behind_them() {
 }
 
 #[test]
+fn walls_that_are_not_on_the_screen_keep_light_out_too() {
+    let gpu = Gpu::headless().unwrap();
+    let mut flat = flat();
+    flat.ambient = Vec3::ZERO;
+    let white = flat.add_picture(Picture::white());
+    let whole = [0, 0, 1, 1];
+    flat.sprites = vec![
+        Sprite::new(white, whole, Vec2::ZERO, Vec2::splat(400.0), 0.0),
+        Sprite::new(white, whole, Vec2::ZERO, Vec2::new(6.0, 60.0), 0.0),
+    ];
+    flat.sprites[1].shadow = true;
+    flat.sprites[1].alpha = 0.0;
+    // The screen ends at 40, and then come the wall and the lamp.
+    for (wall, lamp, seen) in [
+        (Vec2::new(46.0, 0.0), Vec2::new(70.0, 0.0), 36.5),
+        (Vec2::new(-46.0, 0.0), Vec2::new(-70.0, 0.0), -36.5),
+    ] {
+        flat.sprites[1].corners =
+            Sprite::new(white, whole, wall, Vec2::new(6.0, 60.0), 0.0).corners;
+        flat.lamps = vec![FlatLamp {
+            at: lamp,
+            color: Vec3::ONE,
+            range: 90.0,
+            strength: 1.0,
+            radius: None,
+        }];
+        let through = at(&draw(&gpu, flat.clone()), seen, 0.0);
+        flat.lamps[0].radius = Some(1.0);
+        let lit = at(&draw(&gpu, flat.clone()), seen, 0.0);
+        assert!(through > 60 && lit < through / 5 * 4, "{lit} of {through}");
+    }
+}
+
+#[test]
+fn pictures_without_normals_are_level() {
+    let gpu = Gpu::headless().unwrap();
+    let mut flat = flat();
+    flat.ambient = Vec3::ZERO;
+    let grey = |normals: &[u8]| Picture {
+        colors: vec![90, 90, 90, 255],
+        normals: normals.to_vec(),
+        ..Picture::white()
+    };
+    let picture = flat.add_picture(grey(&[128, 128, 255, 255]));
+    let mut sprite = Sprite::new(picture, [0, 0, 1, 1], Vec2::ZERO, Vec2::splat(200.0), 0.0);
+    sprite.bumps = true;
+    flat.sprites = vec![sprite];
+    flat.lamps = vec![FlatLamp {
+        at: Vec2::new(-10.0, -10.0),
+        color: Vec3::ONE,
+        range: 60.0,
+        strength: 1.0,
+        radius: None,
+    }];
+    let level = draw(&gpu, flat.clone());
+    flat.set_picture(picture, grey(&[]));
+    assert!(draw(&gpu, flat).pixels == level.pixels);
+}
+
+#[test]
 fn still_things_stay_sharp_as_the_view_moves() {
     let gpu = Gpu::headless().unwrap();
     let mut flat = flat();

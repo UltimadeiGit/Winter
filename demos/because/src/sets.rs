@@ -29,7 +29,7 @@ pub struct Light {
 
 /// Something solid, as its least and greatest X and Z, and what must have happened or
 /// not for it to be there.
-pub struct Block(pub [f32; 4], pub Option<(Key, bool)>);
+pub struct Block(pub [f32; 4], pub &'static [(Key, bool)]);
 
 pub fn hash(n: u32) -> f32 {
     let n = n.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);
@@ -239,7 +239,7 @@ pub fn floors(case: usize, at: Vec3) -> Vec<f32> {
 
 pub fn blocks(case: usize) -> &'static [Block] {
     const fn solid(x0: f32, z0: f32, x1: f32, z1: f32) -> Block {
-        Block([x0, z0, x1, z1], None)
+        Block([x0, z0, x1, z1], &[])
     }
     match case {
         0 => {
@@ -254,12 +254,18 @@ pub fn blocks(case: usize) -> &'static [Block] {
             &ALL
         }
         1 => {
-            static ALL: [Block; 5] = [
+            static ALL: [Block; 9] = [
+                // The taxi, wherever it has come to a stop.
+                Block([-5.6, -3.0, -2.0, -0.6], &[(("Struck", "hydrant"), true)]),
+                Block([-1.2, -4.4, 2.4, -2.6], &[(("Mounted", "vance"), true)]),
                 Block(
-                    [-5.6, -3.0, -2.0, -0.6],
-                    Some((("Struck", "hydrant"), true)),
+                    [1.35, -0.35, 4.85, 1.15],
+                    &[(("RunDown", "vance"), true), (("Hit", "dog"), false)],
                 ),
-                Block([1.1, -4.6, 2.7, -3.5], Some((("Crushed", "vance"), true))),
+                Block([-2.75, -0.05, 0.75, 1.45], &[(("Hit", "dog"), true)]),
+                // What fell from above.
+                Block([1.1, -4.6, 2.7, -3.5], &[(("Dropped", "piano"), true)]),
+                Block([0.5, -4.2, 3.7, -4.0], &[(("Dropped", "sign"), true)]),
                 solid(-1.5, -3.1, -1.1, -2.7),
                 solid(-2.8, -5.5, -1.3, -4.6),
                 solid(4.1, 1.5, 5.1, 2.5),
@@ -281,7 +287,7 @@ pub fn blocks(case: usize) -> &'static [Block] {
             static ALL: [Block; 3] = [
                 solid(-1.95, -1.1, -1.05, 1.1),
                 solid(-3.1, -0.4, -2.2, 0.4),
-                Block([2.9, -0.4, 3.7, 0.4], Some((("Came", "stranger"), true))),
+                Block([2.9, -0.4, 3.7, 0.4], &[(("Came", "stranger"), true)]),
             ];
             &ALL
         }

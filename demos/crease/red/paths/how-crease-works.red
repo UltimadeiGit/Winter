@@ -90,7 +90,7 @@ up: e24c7425
 kind: step
 visit: [[src/sheet.rs#swing]]
 ask: activity:explain-lies
-up: 81d1eb03
+up: 99ec778e
 
 **10. A fold takes time.** [[concept:three-positions]] and [[concept:fold-in-time]] first. Then follow one fold through [[src/game.rs#fold]], [[src/sheet.rs#swing-place]] and [[src/game.rs#land]], and explain why folding and unfolding change the world at opposite ends. If you like graphics, go on to [[concept:moving-paper]] and [[src/surface.wgsl#surface]].
 

@@ -122,11 +122,17 @@ rule Join(a:Mark, b:Mark) { modify { a -:Then-> b; } }
 // Water takes a stroke off the paper again, and most of its ink back.
 rule Wash(y:You, s:Stroke) {
     negative { y -:Stands-> :Place -:Of-> s; }
+    negative { y -:Stands-> :Culm -:Of-> :Bamboo -:Roots-> :Place -:Of-> s; }
     modify {
         ---
         eval { y.ink = Math::min(100.0, y.ink + s.cost * 0.8); }
-        exec(Remove(s) ;> [Forget]);
+        exec([Uproot(y, s)] ;> Remove(s) ;> [Forget]);
     }
+}
+// Bamboo does not outlast the rock it grew on.
+rule Uproot(y:You, s:Stroke) {
+    b:Bamboo -:Roots-> :Place -:Of-> s;
+    modify { --- exec(Wash(y, b)); }
 }
 rule Remove(s:Stroke) { modify { --- exec([RemoveChild(s)] ;> [RemovePart(s)] ;> [Shoo(s)] ;> RemoveLast(s)); } }
 rule RemoveChild(s:Stroke) { t:Stroke -:Of-> s; modify { --- exec(Remove(t)); } }
@@ -198,6 +204,9 @@ rule Land {
     if { !b.held && b.toward != 0.0 && b.bow > 0.12 && c.n == b.has - 1; }
     if { (p.x - b.x) * b.toward > 3.0; }
     if { (c.x - p.x) * (c.x - p.x) + (c.y - p.y) * (c.y - p.y) < 2.4; }
+    // Not on what leads nowhere, unless it is a stone in water, which others may join.
+    negative { if { typeof(p) != Top; } negative { p ?-:Way-? :Place; } }
+    negative { p -:Of-> :Stone -:On-> :Ground; negative { p ?-:Way-? :Place; } }
     modify { --- exec(Hold(b, p)); }
 }
 // Checked again, as it may have touched several places at once.
@@ -264,17 +273,24 @@ rule Slip {
     iterated { c:Culm -:Of-> b; modify { --- exec([Untread(c)]); } }
     modify { eval { b.held = false; } --- exec([Forget]); }
 }
-rule Untread(c:Culm) { c -w:Way-> :Place; modify { delete(w); } }
+rule Untread(c:Culm) { c ?-w:Way-? :Place; modify { delete(w); } }
 
 rule Drink {
     b:Bamboo; w:Water;
     if { !b.held && !b.young && Math::abs(b.x - w.x) < 4.5 && Math::abs(b.y - w.y) < 4.0; }
     negative { b -:Drinks-> :Water; }
-    modify { --- exec(Feed(b, w)); }
+    modify { --- exec(Again(b, w) || Feed(b, w)); }
 }
 rule Feed(b:Bamboo, w:Water) {
     negative { b -:Drinks-> :Water; }
-    modify { b -:Drinks-> w; eval { b.want = b.want + 7; b.bow = b.bow * 0.4; } }
+    modify { b -:Drinks-> w; eval { b.want = b.want + 7; b.bow = b.bow * 0.4; b.drunk = true; } }
+}
+// If its water was washed away before it was held, it drinks from other water, but
+// grows no longer by it.
+rule Again(b:Bamboo, w:Water) {
+    if { b.drunk; }
+    negative { b -:Drinks-> :Water; }
+    modify { b -:Drinks-> w; }
 }
 
 rule Leaf {
@@ -639,6 +655,11 @@ rule Pool(w:Water) { modify { eval { w.still = true; } } }
 rule Sedge {
     w:Water -:On-> g:Ground; w -:Of-> r:River;
     if { ::tick - w.born > 12 && random() < 0.01; }
+    negative { e:Reed; if { Math::abs(e.x - w.x) < 0.8; } }
+    modify { --- exec(Tussock(w, g, r)); }
+}
+// Checked again, as one may just have grown beside it.
+rule Tussock(w:Water, g:Ground, r:River) {
     negative { e:Reed; if { Math::abs(e.x - w.x) < 0.8; } }
     modify { e:Reed -:Of-> r; --- eval { e.x = g.x + random() - 0.5; e.y = g.y - 0.2; e.a = random(); e.born = ::tick; } }
 }

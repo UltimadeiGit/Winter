@@ -4,7 +4,7 @@ Notes on game.rs: walking, painting and putting the picture together.
 at: file
 kind: overview subgoals
 concepts: game-loop picture-copy ways
-hash: be2c8769cdae
+hash: 93924861db6c
 up: 633a5fb6
 
 The game as Winter sees it: a value with `tick` and `view` ([[winter:crates/winter-app/src/run.rs#game-trait]]). It knows nothing of how things grow. It turns input into strokes, moves the traveller along ways, and shows the copy of the world that [[src/world.rs]] keeps.
@@ -108,9 +108,10 @@ at: 218-283
 sym: fn walk(&mut self
 kind: runtime subgoals
 concepts: ways furthest-ahead
-hash: 895884abc507
+hash: 99b676c34a85
+up: f3a8586a
 
-1. **If the place underfoot is gone**, stand on the nearest one there is. Washing can do that, though not to the stroke you stand on.
+1. **If the place underfoot is gone**, stand on the nearest one that has a way. Washing can do that, though not to the stroke you stand on. A culm without ways counts as gone: its bamboo has lost what it rested on ([[rules/downstroke.grg#slip]]).
 2. **At a place, choose a way.** Walking on: the one that leads furthest (`ahead`), and among equals the flattest. With the stick up or down, the steepest that way. Walking back, `ahead` says nothing and only slope counts.
 3. **Move along it**, at 3.3 a second on the level and slower the steeper it is, down to about half.
 4. **On arrival**, tell the graph with `Stand`.
@@ -118,7 +119,7 @@ hash: 895884abc507
 There is no collision and no gravity here. If there's no way on, you stop. That is why nobody can fall in this game, and why a bridge has to be made of edges ([[concept:ways]]).
 
 ## feet
-at: 285-298
+at: 291-304
 sym: fn feet(&self
 kind: runtime
 concepts: blend
@@ -127,7 +128,7 @@ hash: bd7343fb8c1d
 Where the feet are, from the places' own positions, blended between ticks. So the traveller goes up and down with a bridge that is still sinking.
 
 ## paint
-at: 300-350
+at: 306-356
 sym: fn paint(&mut self
 kind: runtime subgoals
 concepts: ink-economy stroke-as-seed
@@ -143,16 +144,16 @@ A line that couldn't be planted still soaks in for a moment, 0.7 seconds shorter
 `self.world.plant` is given the price that `read` worked out. The rules take it off without asking ([[rules/downstroke.grg#plant]]), so this is the only check.
 
 ## wash
-at: 352-364
+at: 358-370
 sym: fn wash(&mut self
 kind: runtime
 hash: 92e6fe51ab89
-up: 6dfcc184
+up: 5578be28
 
 Refuses in two ways: here if either end of the way you're on is part of the stroke, and in the rule if the place you last came to is ([[rules/downstroke.grg#wash]]). The first is needed as the graph doesn't know that you have set out for the next culm.
 
 ## foresee
-at: 366-380
+at: 372-386
 sym: /// Grows the stroke on a copy
 kind: runtime rationale
 concepts: foresight scripted-play
@@ -163,7 +164,7 @@ At most one job runs at a time. When it's done its picture is taken, and if the 
 With `patient` set, it takes the job at the next tick whether it's finished or not, and so waits for it. Otherwise a script's pictures would depend on how fast the computer is. The game itself wouldn't: nothing but drawing reads `seen`.
 
 ## advice
-at: 382-461
+at: 388-467
 sym: /// What to write on the paper
 kind: runtime invariant
 concepts: furthest-ahead
@@ -177,15 +178,15 @@ The hints are chosen by `ahead` of where you stand, meaning how far you *could* 
 The number of birds still needed is here as well ([[rules/downstroke.grg#gather]]).
 
 ## missed
-at: 463-473
+at: 469-479
 sym: /// Whether a way further on
 kind: runtime
-hash: 05885e4ed2e6
+hash: 200129ff79ab
 
-Looks back over up to 14 places. If one of them could have led more than 1.5 further than where you are now, you've walked past the start of a bridge. It follows only the first way back at each place.
+Looks back over up to 14 places. If one of them could have led more than 1.5 further than where you are now, you've walked past the start of a bridge. Where several ways lead here, it looks back along all of them, one step at a time.
 
 ## set-seal
-at: 475-500
+at: 483-508
 sym: fn set_seal
 kind: runtime
 concepts: grown-of
@@ -194,7 +195,7 @@ hash: 3a3573482ccb
 Counts what you painted and makes a sentence of it. Only things without a root count, so young bamboo and springs are left out. Birds are counted here and never again, so the sentence stays true to that moment.
 
 ## ending
-at: 502-521
+at: 510-529
 sym: /// Sets the view for the end
 kind: runtime
 hash: 317a7934ad21
@@ -202,7 +203,7 @@ hash: 317a7934ad21
 The whole ending is a function of one number, the seconds since the seal. Nothing is stored and nothing can get out of step: at 2.6 it rolls shut, at 6.6 it opens again while the view follows, and from 27 to 33 the view draws back to show all of it. That's how pressing the button again can jump straight to 27 ([[#tick]]).
 
 ## describe
-at: 523-535
+at: 531-543
 sym: pub fn describe
 kind: usage
 hash: 2999a61a1bf2
@@ -210,7 +211,7 @@ hash: 2999a61a1bf2
 One line about the state of things. `downstroke run` prints it, and the tests print it when they fail.
 
 ## set
-at: 539-576
+at: 547-584
 sym: fn set(&mut self, key
 kind: runtime
 hash: c102a5b5c31d
@@ -220,11 +221,11 @@ Puts a mesh under a name: into the same place if there's one already, into a spa
 Text is made once for each sentence and kept.
 
 ## groups
-at: 578-654
+at: 586-662
 sym: /// Paints every group
-kind: runtime subgoals pitfall
+kind: runtime subgoals
 concepts: layers-of-ink grown-of
-hash: d6112448b088
+hash: 04c8ee4c3598
 up: 0cb5aeac
 
 One mesh for each layer of each stroke, painted again only if it has to be:
@@ -235,21 +236,21 @@ One mesh for each layer of each stroke, painted again only if it has to be:
 5. make a `stamp` of all positions. If it differs from last time, the group counts as changing for another 4.5 seconds, enough for the slowest thing to come out on the paper (4 seconds, for mist);
 6. paint it again if it's changing or belongs to a layer that never rests.
 
-**Pitfall:** the `Farthest` layer counts as one that rests, and the moon's clouds are in it. Their drifting ([[src/draw.rs#group]]) stops 4.5 seconds after the last of them has come. (From reading.)
+The `Farthest` layer rests, except where it has the moon's clouds in it, which drift ([[src/draw.rs#group]]). The far echoes of a mountain are in the same layer.
 
 ## tied-groups
-at: 608
+at: 616
 sym: order.sort_by
-kind: pitfall
+kind: rationale
 concepts: layers-of-ink
-hash: 67235536cf93
+hash: 76834d511de9
 
-**Groups of the same layer and the same age have no fixed order.** `order` comes out of a `HashMap`, which Rust shuffles anew each time, and the sort leaves ties as it finds them. The ten lotus leaves are such a tie: each is a root of its own, as it is `Of` nothing, and all open in the same tick. Where two overlap, either can be on top.
+**Three things to sort by: the layer, the age, and then the node's id.** The last decides between groups of the same layer and age. `order` comes out of a `HashMap`, which Rust shuffles anew each time, and a sort leaves ties as it finds them.
 
-So two runs of [[demo:moonlit-lake]] give pictures 4 and 5 that differ in some pixels (seen in every one of 5 runs). With the node's id as a third thing to sort by, three runs gave the same pictures (tried in a copy). In a window the leaves could change places from frame to frame (from reading, not seen).
+The ten lotus leaves are such a tie: each is a root of its own, as it is `Of` nothing, and all open in the same tick. Without the id, overlapping leaves would change places from one picture to the next. See [[demo:moonlit-lake]].
 
 ## land
-at: 656-666
+at: 667-677
 sym: fn land(&mut self
 kind: runtime
 hash: 32d20ad4d32f
@@ -257,7 +258,7 @@ hash: 32d20ad4d32f
 The ground, and the lake if it's in sight. It's put in the middle of the list, between mountains and rivers. It paints the lake anew each frame, since its ripples move.
 
 ## scroll
-at: 668-749
+at: 679-760
 sym: /// The table, the scroll
 kind: runtime invariant
 hash: 8df57acafc70
@@ -268,7 +269,7 @@ Everything solid: table, paper, silk, gold trim and rollers, as flat sheets a fe
 The scroll is never really rolled up. A piece of table is laid over the part that isn't to be seen yet, and a roller drawn at its edge. Ink there would be hidden too, as washes behind something solid aren't drawn.
 
 ## placed
-at: 752-771
+at: 763-782
 sym: /// Something painted on the scroll
 kind: runtime
 concepts: mirrored wash
@@ -280,7 +281,7 @@ up: d9210446
 `number` gives numbers as words, up to twelve, because the alphabet has almost no digits ([[src/letters.rs#letter]]).
 
 ## tick
-at: 778-844
+at: 789-855
 sym: fn tick(&mut self
 kind: runtime subgoals
 concepts: fixed-step ink-economy
@@ -297,12 +298,12 @@ up: 8cc0e6fa
 7. Move the view, and fade advice out before the next fades in.
 
 ## view
-at: 846-912
+at: 857-923
 sym: fn view(&mut self
 kind: runtime subgoals
 concepts: blend layers-of-ink
-hash: 03fab580ea8d
-up: 3d866ad7
+hash: 3ea2a4eaaa2e
+up: 11991be0
 
 `blend` from the engine says how far it is from one *game* tick to the next. The world ticks twelve times more slowly, so the first line works out how far it is between two of *its* ticks. `now` is the time to draw at.
 
@@ -310,12 +311,12 @@ Then the list, from back to front: scroll, groups, traveller, seal, hand, writin
 
 - The first 2.4 seconds are the scroll being unrolled. **A script that takes a picture before about tick 300 gets a picture of the table.**
 - The camera stands straight before the paper, just so far away that `half` fits its 50 degrees.
-- `tune[0]` tells the finish where it is. `scale` takes the picture to be 900 high: see the pitfall in [[src/finish.wgsl#where]].
+- `tune[0]` tells the finish where it is and how high the view is ([[src/finish.wgsl#where]]).
 
 `self.world.now` is taken out and put back only to please the borrow checker: `groups` changes `self` while it reads the picture.
 
 ## draw-hand
-at: 915-993
+at: 925-1003
 sym: /// The brush, what it paints
 kind: runtime
 concepts: foresight layers-of-ink
@@ -329,7 +330,7 @@ The forecast is drawn by the same code as the real thing, `draw::group`, from a 
 The pool shows what you have in grey and, over it in black, what would be left. Its *area* goes with the ink, hence the square root.
 
 ## write
-at: 995-1053
+at: 1005-1063
 sym: fn write(&mut self
 kind: runtime
 hash: 019cd7bb10f3
@@ -340,7 +341,7 @@ The title, the advice, the news, and the name of what you're painting beside the
 `0.066` is the size that [[#set]]'s text was written with, used here to find how wide a line is ([[src/letters.rs#write]]).
 
 ## bindings
-at: 1056-1095
+at: 1066-1105
 sym: pub fn bindings
 kind: usage
 hash: 875d1a059a6c
@@ -351,14 +352,16 @@ up: 107f9b00
 The screen's left is onward, so [[#tick]] turns the walking axis round.
 
 ## tests
-at: 1097-1174
+at: 1107-1184
 sym: #[cfg(test)]
 kind: usage
 concepts: scripted-play
-hash: 9d3033ed1005
+hash: a30ee408f4a0
 
 Whole games without a window, `cargo test -p downstroke`. `play` leaves out the `shot` lines, since pictures need a graphics card.
 
 The most telling pair is `dry_bamboo_crosses_the_first_gap_but_not_the_wide_one` and `nobody_crosses_the_gulf_alone`: they check that the obstacles *are* obstacles. A change that makes the game too easy fails here, and [[play.script]] fails if it gets too hard.
+
+Eight more are about one law each: what was foreseen comes true, bamboo grows from drinking only once, it doesn't rest on what leads nowhere, nobody walks on bamboo that hangs in the air, bamboo goes with the mountain it grew on, reeds keep their distance, a way passed by is found on any way back, and leaves lie in the same order in every picture. They plant shapes directly and count ticks, which is shorter than a script.
 
 `bamboo(ground)` writes a script that paints the longest bamboo at the edge. Use it as a pattern for tests of your own.

@@ -3,7 +3,7 @@ Notes on the winter command.
 ## file
 at: file
 kind: overview usage
-hash: be51d9bfbb24
+hash: 4e6bc7182493
 
 A tool for whoever works on the engine or writes rules, and not a way to run games, each of which is a program of its own. Two of its commands are about rules and four about a test room:
 - `winter check FILE` and `winter graph FILE RULE...`: read rules, and try them out ([[#check]], [[#graph]]);
@@ -17,12 +17,12 @@ It names the engine's crates one by one rather than going through that library. 
 at: 12-34
 sym: const HELP
 kind: invariant
-hash: c6aa57a74f24
+hash: b503bedf7a93
 
-Written by hand, defaults and all. The numbers in square brackets are repeated from [[#parse]], and nothing checks that they agree. One option is missing from it: `--seeds N`, which only [[#graph]] takes.
+Written by hand, defaults and all. The numbers in square brackets are repeated from [[#parse]], and nothing checks that they agree. `--seeds` is for [[#graph]] alone, which reads its own options.
 
 ## allocator
-at: 36-39
+at: 37-40
 sym: /// Rules make many small
 kind: rationale
 hash: 90027955f23a
@@ -32,7 +32,7 @@ Rules make and drop many small lists, and Windows' own heap is slow at that. `mi
 Which rules are heavy is a matter of how many matches they find and copy: see [[crates/winter-graph/src/engine.rs]].
 
 ## run
-at: 60-83
+at: 61-84
 sym: fn run(mut args
 kind: runtime pitfall
 hash: d2e998be8720
@@ -44,7 +44,7 @@ An unknown command is only noticed after its options have been read, so a mistak
 [[#run-script]] and [[#graph]] have the details.
 
 ## parse
-at: 85-139
+at: 86-140
 sym: fn parse(mut args
 kind: usage
 hash: 1bf4bfcbd0b4
@@ -54,7 +54,7 @@ Every option takes a value, and every command accepts all of them, also those th
 The defaults are written out again in [[#help]].
 
 ## check
-at: 141-156
+at: 142-157
 sym: fn check(path
 kind: usage
 concepts: rule graph-model
@@ -68,7 +68,7 @@ It looks for *errors*. For rules that are allowed but probably wrong there is th
 The counts in its answer are of the whole program, with everything `#using` and `#include` brought in.
 
 ## graph
-at: 158-207
+at: 159-208
 sym: /// Applies rules one after another
 kind: usage pitfall
 concepts: rule random
@@ -93,7 +93,7 @@ seed 1: TossEach applied in 0.18 ms, 1000 nodes, 0 edges
 The first application of a rule includes making its plan, so don't judge its speed by that ([[concept:search-plan]]). One engine serves all seeds.
 
 ## run-script
-at: 218-234
+at: 219-235
 sym: fn run_script(options
 kind: usage
 concepts: scripted-play
@@ -103,7 +103,7 @@ up: 05f8c9fc
 How any game's `run` command looks: read the text, make the game, parse the script *with that game's bindings*, make the folder, play, and print one line about how it ended ([[crates/winter-app/src/run.rs#run-script]]). The last line matters more than it seems: an agent or a test reads that, and never has to look at a picture.
 
 ## shot
-at: 236-246
+at: 237-247
 sym: fn shot(options
 kind: usage
 concepts: window media-rendering
@@ -115,7 +115,7 @@ The renderer without a game or a window, in four calls: `Gpu::headless`, `Render
 `--show objects` and `--show normals` save what the ink lines are found from ([[crates/winter-render/src/renderer.rs#view]]). When a line is missing or there's one too many, look there first.
 
 ## bench
-at: 248-275
+at: 249-276
 sym: fn bench(options
 kind: usage
 hash: 4c7da4d6c5b9

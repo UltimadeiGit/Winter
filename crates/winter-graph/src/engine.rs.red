@@ -4,7 +4,7 @@ Notes on the engine: finding matches and applying rules.
 at: file
 kind: overview
 concepts: rule pattern match-order
-hash: dfc716950117
+hash: d7ca7a397c41
 
 The engine finds where a rule's pattern occurs in a graph and applies the rule's changes there. The public surface is small: [[#apply]], [[#find]] and [[#history]]. Everything below `fn outside` is how matching works, which you don't need in order to use it.
 
@@ -34,7 +34,7 @@ An `Engine` holds *working state* for running one program: variables, which elem
 `output` collects what rules `emit`, and `history` is the record kept when [[#history]] is switched on.
 
 ## history
-at: 165-176
+at: 174-185
 sym: /// Starts or stops keeping a record
 kind: usage
 concepts: rule
@@ -50,7 +50,7 @@ Three things to know when reading the list ([[concept:recorded-causes]]):
 Elements in the list may have been deleted since. Look with `has_node` before reading them. redraw's stepper uses it to show which rules a `Tick` really ran ([[redraw:red/demos/stepper.rs#file]]).
 
 ## apply
-at: 178-205
+at: 187-214
 sym: /// Applies a rule to the first match found
 kind: usage runtime
 concepts: rule-parameters all-bracket
@@ -71,20 +71,19 @@ A node that has been deleted, is null, or has the wrong class for its parameter 
 Example: [[redraw:src/world.rs#apply]].
 
 ## find
-at: 207-226
+at: 216-235
 sym: /// Finds every match of a rule without applying it.
 kind: usage
-hash: 63ccd5b85b76
-up: 32a6ef57
+hash: 158b99bc4634
 
 Every match of a rule, applying none of them. Each `Match` gives its elements by the names used in the rule: `m.get("a")` for `a:Plot`. `get` panics on a name that isn't in the rule.
 
-**Pitfall: a rule with an empty pattern gives no matches here**, though `apply` applies it and `apply_all` counts one. `find` cuts the values of all matches into frames, and a rule with no elements, parameters or variables has nothing to cut. `for {m:match<R> in [?R]; ...}` in a sequence has the same fault ([[crates/winter-graph/src/rewrite.rs#match-loops]]). Both were tried.
+A rule with an empty pattern has one match, with nothing in it. That is why `frames` counts matches and does not just cut up the list of values: there may be none to cut.
 
 Good for questions ("what could happen?") and for tools. [[redraw:demo:stepper]] draws Spread's matches from this.
 
 ## firing
-at: 25-32
+at: 26-33
 sym: pub struct Firing
 kind: purpose
 concepts: recorded-causes
@@ -93,7 +92,7 @@ hash: 6058db57c59a
 One use of a rule, as kept by [[#history]]. `matched` and `made` are lists without names. To know which element is which, look at its class, as [[because:src/story.rs#file]] does.
 
 ## found
-at: 65-93
+at: 66-94
 sym: pub(crate) type Parts
 kind: purpose
 concepts: iterated subpattern
@@ -105,18 +104,18 @@ How a match with nested patterns is kept. The outer pattern's values sit in `Mat
 An `alternative` has no site. Its values are in the outer frame, and a slot says which case it was.
 
 ## match-names
-at: 95-112
+at: 96-113
 sym: pub struct Match {
 kind: pitfall
 concepts: pattern
-hash: 342298ec2d7a
+hash: 1e1fe5644864
 
 What [[#find]] gives. It holds a copy of the values, so it stays valid while the graph changes, but the elements in it may not: check with `has_node` after changing anything.
 
 Only names of the rule's own pattern can be asked for. Names inside a `negative`, `iterated` or `alternative` make `get` panic.
 
 ## planned
-at: 114-137
+at: 123-146
 sym: struct Planned {
 kind: rationale runtime pitfall
 concepts: search-plan match-order
@@ -127,7 +126,7 @@ The plan for one rule, kept between uses. Comparing a plan with the graph takes 
 **What this can do to you:** in an experiment, a rule was used once on a graph of 6 nodes. Three nodes were then added. That engine found one match first, a new engine found another. Both matches were right. Code that needs the *same* first match on two engines should make both at the same moment, or make the match unique.
 
 ## outside
-at: 228-257
+at: 237-266
 sym: fn outside<T>
 kind: runtime invariant
 concepts: rule-parameters
@@ -138,7 +137,7 @@ The one way in from Rust. It looks the rule up by name (a hash of a string on ev
 **Errors are state, not return values.** Deep inside, a problem calls `fail`, which keeps the *first* one and returns a harmless value such as null. Everything that loops or recurses looks at `self.error` and stops. If you add a loop to the engine, it must do so too, or a broken rule may run for ever. Taking the error at the end is also what makes the engine fit for use again.
 
 ## frames
-at: 259-295
+at: 277-313
 sym: // Frames
 kind: runtime invariant
 concepts: rule
@@ -151,18 +150,19 @@ All variables of everything in progress are in one long `Vec<Value>`. Each rule,
 `index` gives `u32::MAX` for a slot with no element in it. That is the number you will see in a panic if a step runs before what it needs has been found.
 
 ## accepts
-at: 299-315
+at: 317-333
 sym: fn accepts(
 kind: pitfall
 concepts: rule-parameters
 hash: 3bce1832f9e8
+up: 8c80dcaa
 
 Whether the arguments suit the parameters. If not, there is no match and no error. That is a deliberate convenience: a rule can be applied to a node that may have died. It also hides mistakes: passing the wrong node, or null, looks exactly like "the rule did not apply".
 
-A value for a `var` parameter is not checked at all. The comment says the checker has made sure of it, which is true for calls between rules. **From Rust nothing has**: `Value::Int` for a `double` parameter gets in, and fails later as "cannot do arithmetic with null", if it does.
+A value for a `var` parameter is not checked at all. The comment says the checker has made sure of it, which is true for calls between rules. **From Rust nothing has**: `Value::Int` for a `double` parameter gets in, and is found out later, if a rule does arithmetic with it ([[crates/winter-graph/src/rewrite.rs#arithmetic]]).
 
 ## matches
-at: 317-378
+at: 335-396
 sym: pub(crate) fn matches(
 kind: runtime subgoals
 concepts: pattern isomorphic
@@ -180,7 +180,7 @@ One search, start to end:
 Only a search that stops because it has *enough* sets `resume`, and only then is the place remembered ([[crates/winter-graph/src/graph.rs#resume]]). So `apply` moves the starting place. `apply_all` and `find`, which have no limit, do not. That is why the methods take `&mut Graph` even for a `test`.
 
 ## lock
-at: 380-409
+at: 398-427
 sym: fn enter_scope
 kind: rationale invariant
 concepts: isomorphic hom
@@ -194,7 +194,7 @@ How two parts of a pattern are kept from matching the same thing, without cleari
 A `negative` begins a scope of its own, in which only what it mentions is locked. **So an unmentioned outer element is free, and a `negative` can match it:** `a:A; negative { b:A; }` never matches, as `b` can always be `a` ([[activity:investigate-lonely]]).
 
 ## run
-at: 431-564
+at: 449-582
 sym: /// Goes through every way
 kind: runtime rationale
 concepts: search-plan pattern
@@ -215,25 +215,27 @@ The steps, in the words of [[crates/winter-graph/src/plan.rs#steps]]:
 Values are not cleared on the way back, only overwritten. Slots can hold leftovers from choices that were given up, which is why [[#intact]] has to be careful.
 
 ## stack
-at: 566-577
+at: 584-595
 sym: /// The less common steps
 kind: rationale pitfall
 concepts: subpattern
 hash: 625cfc494d0c
-up: 8e400b76
+up: 088d251d
 
 One step of a plan is one level of recursion, so the size of `run`'s stack frame matters. That is all this split is for: `#[inline(never)]` keeps the large local variables of rare steps out of the common ones.
 
-**Deep patterns can still end the program.** A subpattern that calls itself along a chain was fine with 300 nodes on Windows' main thread (1 MiB of stack) and overflowed with 1,000, in a release build. A debug build has less room. In a job it was fine with 10,000, as jobs get 64 MiB ([[crates/winter-graph/src/job.rs#background]]). A stack overflow cannot be caught: no error, no panic.
+**How deep a pattern can go depends on the thread.** On Windows' main thread (1 MiB of stack), in a release build, a subpattern that calls itself along a chain was fine with 400 nodes, and with 500 it was an error: "this goes too deep, and may be calling itself without end". A debug build has less room. A job has 64 times as much ([[crates/winter-graph/src/job.rs#background]]).
+
+The error is there because a stack overflow cannot be caught and ends the program. `can_go_deeper` is asked wherever rules can call themselves: here for subpatterns, in [[#apply-matches]] and in [[crates/winter-graph/src/rewrite.rs#calls]]. How it knows is in [[crates/winter-graph/src/stack.rs#file]].
 
 Long *sequences* had the same trouble until the checker began to flatten them ([[crates/winter-graph/src/check.rs#sequences]]).
 
 ## nested
-at: 578-762
+at: 596-780
 sym: match step {
 kind: runtime subgoals pitfall
 concepts: alternative iterated subpattern negative
-hash: 00b5e09f65f8
+hash: ee494e663ee7
 up: b1ca20ad
 
 The steps for nested patterns. They differ in who decides what comes next:
@@ -246,42 +248,42 @@ The steps for nested patterns. They differ in who decides what comes next:
 Elements of nested patterns are looked for after everything in the outer pattern, wherever they are written ([[crates/winter-graph/src/plan.rs#plan]]).
 
 ## absence-panic
-at: 634-653
+at: 652-671
 sym: Step::Absence {
-kind: pitfall
+kind: runtime invariant
 concepts: negative
 hash: d91e5196ef9f
-up: 66e0328c
+up: 08dde5ef
 
-**Naming an outer element by itself in a `negative` or `independent` can panic:**
+Before the search inside begins, the outer elements that the `negative` or `independent` names are locked, so that nothing inside can be the same one:
 
 ```
-rule R { a:A; negative { a; b:A; } }
+rule R { a:A; negative { a; b:A; } }      // there is no other A
 ```
 
-"index out of bounds: the len is 2 but the index is 4294967295". The planner puts the `negative` as early as it can, and does not see that a bare `a;` needs `a` ([[crates/winter-graph/src/plan.rs#absence-ready]]). So it runs before `a` is found, and this loop uses `u32::MAX` as an index.
+This is all that naming `a` by itself does. In a condition it would not be locked ([[crates/winter-graph/src/check.rs#patterns]]).
 
-It is safe when `a` is a parameter, since those are known from the start. It is also safe within a nested pattern, such as an `alternative`, since what the outer pattern finds is known by then. Otherwise mention `a` in a condition too: `negative { a; b:A; if { b != a; } }` is then put after it. No rule file in the repository has the dangerous form.
+**Each must have been found by now.** The loop does not check: an empty slot would give `u32::MAX` as an index, and a panic. The planner sees to it ([[crates/winter-graph/src/plan.rs#absence-ready]]).
 
 ## yields
-at: 756-759
+at: 778-781
 sym: Step::Yield(body)
 kind: runtime
 concepts: yield-def
 hash: cb290ff0b8da
-up: 0bcafcaa
+up: ab1c10df
 
 A `yield { }` block in a pattern runs as the last step of its own pattern, while the search is still going on. It can run many times for matches that are then thrown away.
 
-**Pitfall:** set only variables in it. The checker does not stop you from doing more: `yield { a.v = 3; }` and `yield { rem(a); }` both work, on the graph, while it is being searched. A `find` of such a rule changes the graph. A `yield` in a nested `modify` runs once per match, much later ([[crates/winter-graph/src/rewrite.rs#phases]]).
+So it may set variables and `emit`, and nothing else. The checker refuses `yield { a.v = 3; }`, `yield { rem(a); }`, global variables, procedures and `exec`: a search must leave the graph as it was. A function called from it could still change something, which the linter warns of. A `yield` in a nested `modify` runs once per match, much later ([[crates/winter-graph/src/rewrite.rs#phases]]).
 
 ## apply-matches
-at: 786-865
+at: 808-887
 sym: pub(crate) fn apply_matches(
 kind: runtime invariant subgoals
 concepts: all-bracket exec
-hash: e771d0c97805
-up: 0bcafcaa
+hash: 1bbda0aa8a03
+up: ab1c10df
 
 From matches to changes, one match after another:
 1. If anything has been deleted since the matches were found, see whether this one is still whole ([[#intact]]), and pass over it if not. The test is one comparison of `graph.deletions` in the usual case.
@@ -293,22 +295,22 @@ So with `[R]`, the `exec` of the first match runs before the rewrite of the seco
 
 **Only existence is checked again, not conditions.** If the first match sets `x.done = true`, a second match of the same `x` found under `if { !x.done; }` is applied all the same ([[concept:all-bracket]]).
 
-A class can change too, by retyping. The checks do not see that. Two overlapping matches that both use values of `x` after the first has retyped it can read a slot the new class does not have, and panic.
+A class can change too, by retyping, and the match is applied all the same. If it then uses an attribute that the new class does not have, that is an error, unless the new class has another attribute in the same slot: then it gets that one.
 
 ## evaluate-matches
-at: 867-900
+at: 892-925
 sym: /// For rules that change no structure.
 kind: rationale
 concepts: eval
 hash: aca0b71863a1
-up: 9baf4cc2
+up: 947292b2
 
 A fast way for the most common kind of rule, those that only have an `eval`: work directly in the packed list of matches instead of copying each into a frame. `only_evaluates` is worked out by the checker, and must be false if the rewrite has anything else ([[crates/winter-graph/src/check.rs#patterns]]). If you add a kind of rewrite, add it to that list, or it will be left out in silence.
 
 It is not used while recording, since `Firing`s need the rest.
 
 ## intact
-at: 919-950
+at: 944-975
 sym: /// Whether everything a pattern matched
 kind: invariant
 concepts: all-bracket

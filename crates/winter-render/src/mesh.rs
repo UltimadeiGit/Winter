@@ -272,9 +272,18 @@ impl Mesh {
         }
     }
 
+    /// Adds another mesh to this one. If either moves, the other gets motion that stays
+    /// put, and if either can be seen from behind, all of it can.
     pub fn append(&mut self, other: Self) {
         let base = self.vertices.len() as u32;
+        if !self.motion.is_empty() || !other.motion.is_empty() {
+            let all = self.vertices.len() + other.vertices.len();
+            self.motion.resize(self.vertices.len(), Motion::default());
+            self.motion.extend(other.motion);
+            self.motion.resize(all, Motion::default());
+        }
         self.vertices.extend(other.vertices);
+        self.two_sided |= other.two_sided;
         self.indices
             .extend(other.indices.into_iter().map(|i| base + i));
     }
@@ -335,6 +344,31 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn joined_meshes_keep_how_they_move() {
+        let goes = Motion {
+            duration: 1.0,
+            ..Motion::default()
+        };
+        let still = Mesh::cube();
+        let mut moves = Mesh::cube();
+        moves.motion = vec![goes; 24];
+        moves.two_sided = true;
+        let durations = |mesh: &Mesh| -> Vec<f32> {
+            assert!(mesh.two_sided && mesh.motion.len() == mesh.vertices.len());
+            mesh.motion.iter().map(|m| m.duration).step_by(24).collect()
+        };
+        let mut first = still.clone();
+        first.append(moves.clone());
+        assert_eq!(durations(&first), [0.0, 1.0]);
+        let mut last = moves.clone();
+        last.append(still.clone());
+        assert_eq!(durations(&last), [1.0, 0.0]);
+        let mut neither = still.clone();
+        neither.append(still);
+        assert!(neither.motion.is_empty() && !neither.two_sided);
     }
 
     #[test]

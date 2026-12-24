@@ -5,7 +5,7 @@ at: file
 kind: overview runtime pitfall
 concepts: scripted-play fixed-step
 hash: c40264e5e3f1
-up: 4481d132
+up: ff47167f
 
 Input for one complete play-through, 7,862 ticks or 65 seconds of game time. The test `it_can_be_played_from_start_to_finish` plays it on every run ([[src/game.rs#tests]]), and [[demo:whole-game]] shows it with pictures.
 

@@ -338,7 +338,9 @@ rule Rot {
 }
 rule Sprout(s:Seed, p:Plot) {
     if { s.wait <= 0.0; }
+    // Checked again, as another seed may just have sprouted beside it.
     negative { :Plant -:Holds-> p; }
+    negative { p <-:Seam-> q:Plot; :Plant -:Holds-> q; }
     modify {
         delete(s);
         n:Plant -:Rooted-> p;
@@ -467,25 +469,28 @@ rule Mend {
     modify { eval { r.gap = r.gap - 0.02; } }
 }
 
-// A plant without sap falls apart, and leaves seeds if it ever bloomed.
+// A plant without sap falls apart, and leaves up to two seeds.
 rule Wither {
     n:Plant -h:Holds-> p:Plot;
     if { n.sap <= 0.0; }
     iterated { b:Part -:Of-> n; modify { delete(b); } }
-    optional {
-        p <-:Seam-> q:Plot;
-        negative { :Seed -:On-> q; }
-        negative { :Plant -:Holds-> q; }
-        modify { :Seed -:On-> q; }
-    }
-    optional {
-        negative { :Seed -:On-> p; }
-        modify { :Seed -:On-> p; }
-    }
     modify {
         delete(n);
         eval { p.roots = p.roots - (typeof(h) == Rooted ? 1 : 0); }
+        ---
+        exec(SeedNear(p) ;> SeedHere(p));
     }
+}
+// Rules of their own, as another plant may just have left a seed at the same place.
+rule SeedNear(p:Plot) {
+    p <-:Seam-> q:Plot;
+    negative { :Seed -:On-> q; }
+    negative { :Plant -:Holds-> q; }
+    modify { :Seed -:On-> q; }
+}
+rule SeedHere(p:Plot) {
+    negative { :Seed -:On-> p; }
+    modify { :Seed -:On-> p; }
 }
 
 /////////////// The player
@@ -514,9 +519,10 @@ rule PlantSeed(w:Walker, p:Plot) {
     negative { :Plant -:Holds-> p; }
     modify { delete(c); s -:On-> p; eval { s.wait = 1.0; } }
 }
-// Picks a bulb's worth of seed from a plant in reach.
-rule Pick(w:Walker, n:Plant) {
-    b:Bulb -:Of-> n;
+// Picks a bulb's worth of seed from a plant in reach. It is told which bulb, so that
+// asking twice does not take two.
+rule Pick(w:Walker, b:Bulb) {
+    b -:Of-> n:Plant;
     if { b.swell > 0.5; }
     modify {
         delete(b); w -:Carries-> :Seed;

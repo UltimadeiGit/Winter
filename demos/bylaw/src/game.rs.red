@@ -4,7 +4,7 @@ Notes on game.rs: walking about, editing laws, proofs and undoing.
 at: file
 kind: overview subgoals
 concepts: game-loop fixed-step proof
-hash: 39aa815f2974
+hash: b152c474956e
 up: 633a5fb6
 
 `Bylaw` is the game as Winter sees it ([[winter:crates/winter-app/src/run.rs#game-trait]]). A tick is spent in one of two ways ([[#tick]]):
@@ -32,13 +32,13 @@ hash: d217d673056d
 at: 28-33
 sym: /// What undoing goes back to
 kind: purpose
-hash: 4342829d8b54
+hash: acad63d01104
 up: 3f603ffb
 
-One entry of `history`: the world with its laws, where you stood, and how often the law had been changed. It's cheap because the graph is a snapshot ([[src/world.rs#split]]), which is how "undo, as often as you like" can have no limit.
+One entry of `history`: the world with its laws, where you stood, how often the law had been changed, and when you got out, if you had (`freed`). It's cheap because the graph is a snapshot ([[src/world.rs#split]]), which is how "undo, as often as you like" can have no limit.
 
 ## panel
-at: 35-50
+at: 36-51
 sym: /// A law being changed
 kind: purpose invariant
 concepts: proof laws-in-the-graph
@@ -54,7 +54,7 @@ Keep the draft still. It is what becomes the world when you cut, so it must be t
 `at` and `held` count pictures through all the open blocks: 0 to 3 on the first, 4 to 7 on the second. `past` holds earlier drafts, for undoing inside the panel.
 
 ## bylaw-struct
-at: 52-76
+at: 53-77
 sym: pub struct Bylaw {
 kind: purpose
 concepts: blend
@@ -65,26 +65,26 @@ What isn't in the graph: your exact position (`feet`, last tick's and this one's
 The times (`obeyed`, `turned`, `freed`, `next`) are moments on the game's own clock, `seconds`, which adds up ticks. The two arrays start at −9, "long ago", so that nothing jumps when the game begins.
 
 ## new
-at: 78-105
+at: 80-107
 sym: pub fn new() -> Result
 kind: runtime
-hash: e6000bbf59ae
+hash: 4be4b062f260
 up: 91b73605
 
 `World::new` has already let the laws act for 80 steps ([[src/world.rs#new]]), so `Shown::new` records a settled world and the first picture has nothing springing up in it.
 
 ## undo
-at: 111-132
+at: 112-133
 sym: fn remember(&mut self)
 kind: runtime pitfall
-hash: 298d9d0cc1a3
+hash: 0c76cf3236c1
 
 `remember` must be called *before* a change. If the change then fails, the caller has to take the moment off again, as [[#act]] does when a block can't be set down. Walking isn't remembered; you go back to where you stood when you last changed something.
 
-**Pitfall (a fault, tried out):** `undo` always sets `freed` to `None`. If you leave the picture, start again (R) and then undo, the world that comes back is one in which you are already out: `world.is_free()` is true but `freed` is `None`. You're outside with no ending on the screen and the wrong captions. As [[#walk]] stops early for someone who is free, the ending can't come again. A second undo gets you out of it, back to before the law that freed you (tried). Keeping `freed` in [[#moment]] would cure it.
+`freed` comes back with the rest. If you leave the picture, start again (R) and then undo, you're back in a world in which you are already out, and the ending with it. As [[#walk]] stops early for someone who is free, nothing else would bring it back.
 
 ## blocks-near
-at: 134-158
+at: 136-160
 sym: fn blocks_near
 kind: runtime subgoals
 concepts: pictures-kept
@@ -100,7 +100,7 @@ So a carried law comes before a neighbouring one, and with a law in your hands y
 The result is empty once you are free.
 
 ## may-stand
-at: 160-168
+at: 162-170
 sym: fn may_stand
 kind: runtime invariant
 concepts: protected-ground
@@ -111,7 +111,7 @@ You may be on empty ground without a block, on the plot you are already on, or o
 "The plot you are already on" is a safety net that shouldn't be needed. The laws can't change that plot, so nothing can grow over you ([[concept:protected-ground]]).
 
 ## walk
-at: 170-210
+at: 172-212
 sym: fn walk(&mut self
 kind: runtime subgoals
 hash: 08fad5578eda
@@ -125,7 +125,7 @@ up: ce0102c4
 The rules never move you. They are told.
 
 ## act
-at: 212-251
+at: 214-253
 sym: fn act(&mut self
 kind: runtime
 hash: 0a28253ee8c0
@@ -137,7 +137,7 @@ The panel's proof starts half a second later, to let you see the present first. 
 Lifting and setting down change the world at once, with no proof, and are remembered for undoing. They don't count as changes of the law.
 
 ## put
-at: 253-267
+at: 255-269
 sym: /// In front of you if there is room
 kind: runtime
 hash: d66724b97b16
@@ -146,7 +146,7 @@ up: 0ae7c191
 All empty plots within 3 are tried, the one nearest to a point 2 in front of you first. `any` stops at the first that the rule accepts ([[rules/bylaw.grg#put]]). Your own plot is in the list and is refused by the rule.
 
 ## edit
-at: 269-335
+at: 271-337
 sym: /// Changes the draft
 kind: runtime subgoals
 concepts: proof pictures-kept
@@ -165,19 +165,20 @@ Each change compiles all the laws again, inside the tick. That is about a millis
 A trade of two equal pictures leaves the laws the same, so cutting it does nothing and doesn't count.
 
 ## proof-loop
-at: 336-355
+at: 338-357
 sym: if changed || self.seconds >= panel.next
 kind: runtime pitfall
 concepts: proof reach
 ask: activity:predict-proof
-hash: 1eaf9414dc45
+hash: 7fdd815196ab
+up: d067109f
 
-Runs the proof, one step each tenth of a second, over and over: it begins again after 15 steps in which nothing changed, or after 71 in all. Every change to the draft starts it afresh.
+Runs the proof, one step each tenth of a second, over and over: it begins again when nothing has changed for 15 steps and every law has got everywhere, or after 71 steps in all. Every change to the draft starts it afresh.
 
-**Pitfall (a fault, tried out):** a changed law starts with a reach of 0 and grows by 2.6 a step, so in 15 steps it gets 39 away. If the first thing it could change is further off, the proof gives up before it gets there, and shows for ever that nothing happens. With the wall's law standing in row 37 and turned round (stone, nothing → you, you), the proof never got past step 15, while in the world the wall gives way at step 18. In ordinary play you're rarely so far from what a law is about.
+**Why it asks how far the laws have got** ([[src/world.rs#questions|has_spread]]): a changed law starts with a reach of 0 and grows by 2.6 a step, so in 15 steps it gets 39 away. What it could change may be further off. Take the wall's law down to row 37 and turn it round (stone, nothing → you, you), and nothing happens until step 18, when the wall gives way.
 
 ## step
-at: 359-384
+at: 363-388
 sym: fn step(&mut self) {
 kind: runtime
 concepts: recorded-causes
@@ -189,19 +190,19 @@ One step of the real world, and what is seen of it: blocks whose law was obeyed 
 `shown.update` finds the changes by comparing. The rules send no message, so it works for any law.
 
 ## story
-at: 386-417
+at: 390-421
 sym: /// What there is to say
 kind: runtime pitfall
 concepts: kept-twice
-hash: e677adf80a98
+hash: c2420ee6dd71
 up: 802f9665
 
 The hint at the bottom, chosen by how far north you are and whether that row's obstacle is still there. "Still there" is a count: more than 25 plots of water in rows 26 to 30, more than 20 of fire in rows 17 to 21, more than 34 of stone or likenesses in rows 8 to 10. The numbers of the rows come from [[src/world.rs#map]] and must follow it.
 
-The first case doesn't look at the wood but only at its law. After a fire that burned everything it still says that the wood has grown over everything but you, as the last picture of [[demo:wrong-order]] shows.
+The first case looks at the wood's law *and* at the wood: more than 60 trees in rows 30 to 40. The law alone would speak of a wood after a fire has burned it all, as in the last picture of [[demo:wrong-order]].
 
 ## text
-at: 419-458
+at: 423-462
 sym: fn text(&self)
 kind: runtime
 hash: 3405efedea28
@@ -212,15 +213,15 @@ Two lines: what's going on, and what the buttons do. News from [[#act]] or [[#ed
 Only characters that [[src/shapes.rs#letters]] has can be shown, and all of them are capitals.
 
 ## describe
-at: 460-471
+at: 464-475
 sym: pub fn describe
 kind: usage
 hash: 10ad4d640016
 
-What `bylaw run` prints at the end, and what failing tests show. `free` here is `freed`, not the graph's own answer. The two differ only after the fault described in [[#undo]].
+What `bylaw run` prints at the end, and what failing tests show. `free` here is `freed`, not the graph's own answer. The two should always agree.
 
 ## camera
-at: 473-497
+at: 477-501
 sym: fn camera(&self
 kind: runtime
 hash: 6f0de4eeef35
@@ -230,14 +231,14 @@ Follows from 13 behind you, and glides to 26 and a steeper angle when a law is o
 At the end it rises 47 above the picture and turns `up` to −X, so the long print lies on its side with north to the right. That starts 1.6 s after you leave. The clearing of the ground outside is timed separately in [[#view]].
 
 ## tick
-at: 505-541
+at: 509-545
 sym: fn tick(&mut self
 kind: runtime subgoals
 concepts: fixed-step game-loop
-hash: bc6af8e3878e
+hash: 0e7a62831bb4
 
 First of all, looking round, which always works. Then exactly one of these:
-1. **again**: remember the present, then build a new world. It can be undone, with the trouble described in [[#undo]];
+1. **again**: remember the present, then build a new world. It can be undone, even from outside the picture ([[#undo]]);
 2. **undo**, if no law is open;
 3. **edit**, if one is. Neither you nor the world moves;
 4. **walk, act, and perhaps step**.
@@ -247,7 +248,7 @@ At the end `press` fades, and `proof` moves towards its goal.
 The order of 2 and 3 is what gives undo two meanings: with a panel open it's passed on to [[#edit]].
 
 ## view
-at: 543-591
+at: 547-595
 sym: fn view(&mut self
 kind: runtime
 concepts: proof blend
@@ -261,7 +262,7 @@ There are two values called `proof`: the field, which eases, for the camera, and
 Everything here is worked out from the state and nothing changes it, as should be: a script calls `view` only for its pictures ([[winter:concept:scripted-play]]).
 
 ## settings
-at: 594-600
+at: 598-604
 sym: /// Printed, rather than drawn
 kind: usage
 concepts: finish-shader
@@ -270,18 +271,18 @@ hash: 07c2b3ed5cdb
 This is all it takes to swap the engine's ink for a woodcut: the text of [[src/print.wgsl]] as the `finish`.
 
 ## bindings
-at: 602-648
+at: 606-652
 sym: pub fn bindings() -> Bindings
 kind: usage
 hash: cd5e9a5154a6
-up: a4b1f73e
+up: 05ab5f54
 
 Names for inputs ([[winter:crates/winter-app/src/input.rs#bindings]]). It is a plain function as well as a method of the game, so that [[src/main.rs#modes]] can check a script before there is a game. A test asserts that everything can be done with a gamepad.
 
 `left` and `right` exist mainly for scripts and for people without a stick to hand: `tap right` moves the choice by exactly one.
 
 ## player
-at: 665-745
+at: 669-749
 sym: /// Plays by the real controls
 kind: purpose runtime
 concepts: scripted-play
@@ -292,13 +293,13 @@ A small robot. It presses a button by playing a script of one line, and writes t
 As it goes through the real bindings and the real `tick`, what it writes down can be played back by anyone, and that is [[whole.script]].
 
 ## tests
-at: 795-903
+at: 799-907
 sym: #[test]
 kind: usage
-hash: 5201f9a58f64
+hash: 674ef3e903e4
 up: 31b88dba
 
-`cargo test --release -p bylaw` runs nine and leaves out two:
+`cargo test --release -p bylaw` runs eleven and leaves out two:
 - `write_it_down` writes [[whole.script]] again, by [[#player]];
 - `how_long_a_frame_takes` needs the GPU to itself.
 

@@ -121,7 +121,7 @@ fn live(
     shapes: Shapes,
 ) {
     let mut with_web = false;
-    let mut stood = None;
+    let mut stood = world.standing();
     let mut since = REFRESH;
     for order in orders {
         match order {
@@ -219,5 +219,22 @@ mod tests {
         for (a, b) in forecast.instances.iter().zip(&real.instances) {
             assert_eq!(a.transform, b.transform);
         }
+    }
+
+    #[test]
+    fn whoever_stands_nowhere_treads_on_nothing() {
+        let world = World::new(60.0).unwrap();
+        assert!(world.standing().is_some());
+        let shapes = Shapes::new(&mut winter::render::Scene::default());
+        let (orders, ordered) = mpsc::channel();
+        let (to_player, _present) = mpsc::channel();
+        let (to_ahead, ahead) = mpsc::channel();
+        orders.send(Order::Tick(None)).unwrap();
+        drop(orders);
+        live(world, &ordered, &to_player, &to_ahead, shapes);
+        let Ok(Ahead::StartFrom(copy)) = ahead.recv() else {
+            panic!("the forecast begins with the first tick");
+        };
+        assert_eq!(copy.standing(), None);
     }
 }

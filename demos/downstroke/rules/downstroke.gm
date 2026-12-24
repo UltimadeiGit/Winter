@@ -30,6 +30,7 @@ node class Bamboo extends Stroke {
     toward:double;              // the side it bows to, 0 if it stands
     bow:double;                 // how far it has bowed, from 0 to 1
     held:boolean;               // its tip has come to rest, and it can be walked on
+    drunk:boolean;              // it has had the culms that water gives
     young:boolean;              // sent up by another
 }
 edge class Roots;

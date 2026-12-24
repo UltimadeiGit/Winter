@@ -23,7 +23,7 @@ sym: /// What lies behind what
 kind: invariant
 concepts: layers-of-ink grown-of
 hash: fa6fccb98a81
-up: a3490072
+up: 715ded42
 
 From back to front, **in the order of the enum**: `PartialOrd` is derived, and [[src/game.rs#groups]] sorts by it. Putting a new layer in the wrong line puts it in the wrong depth.
 
@@ -109,7 +109,7 @@ at: 290-316
 sym: fn needles(ink
 kind: runtime
 hash: 575877d1155e
-up: 38ff6893
+up: 953693a4
 
 A soft cloud with five fans of eight needles over it. They sway, so pines are painted anew each frame ([[src/game.rs#groups]]).
 
@@ -123,7 +123,7 @@ up: 0dd6af57
 Drawn from the joint below to its own place. The first culm has none below and draws nothing; it's only the foot.
 
 - The sway grows with the square of the number, so the top moves most. It's only for show. The graph's places stay still.
-- **Young bamboo is told by its length: under 0.75.** The rules give young culms at most 0.72 and others at least 1.02 less 0.012 for each number ([[rules/downstroke.grg#lengthen]]). From about the 23rd culm on, an old one can be shorter than 0.75 and is painted thin.
+- **Young bamboo is told by its length: under 0.75.** The rules give young culms at most 0.72 and others at least 1.02 less 0.012 for each number ([[rules/downstroke.grg#lengthen]]). The longest stand has 17 culms, and the last of those is at least 0.82.
 
 ## spray
 at: 352-375
@@ -257,7 +257,7 @@ at: 1123-1212
 sym: pub struct Pose
 kind: runtime
 hash: 186829dfaa69
-up: 732f5432
+up: 075f2035
 
 All of the walking comes from two numbers: `stride` (how far through a step) and `pace` (how much of one, 0 when standing), both from [[src/game.rs#walk]]. With `pace` at 0 every swing is 0, so there's no standing pose to blend with. `sits` takes the legs away and lowers the rest.
 

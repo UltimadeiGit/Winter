@@ -4,7 +4,7 @@ Notes on the model: what horizon's world is made of.
 at: file
 kind: overview
 concepts: graph-model subgraph mesh-as-graph
-hash: b23361406c85
+hash: 84d28d59b8db
 up: 9a02a056
 
 Two levels of graph. The outer one holds 369 nodes, one `Land` and 368 `Prop`s, and no edges at all. Each has a `shape`, and that is a graph of its own with the points and faces in it ([[#things]]).
@@ -20,17 +20,18 @@ at: 4-10
 sym: abstract node class Thing
 kind: purpose invariant
 concepts: shared-shape inheritance attribute
-hash: 462eb9e04651
-up: 9775d61d
+hash: 031439a2242d
+up: ebebf3d8
 
 `Land` and `Prop` share one attribute, `shape`, so that Rust can treat them alike ([[src/world.rs#advance]]).
 
 - `root` names a node **in another graph**: the `Ground` point of the land nearest to the thing. A pattern can't follow it, as patterns never cross from one graph to another. All it's used for is the question "has that point let go?" ([[rules/horizon.grg#uproot]]).
-- `px, py, pz, yaw, size` say where the thing stands **in the flat world**, and never change. That has a consequence if the ground is raised: see the pitfall in [[rules/horizon.grg#plant]].
+- `face` is a node of the land's graph as well: the face that the thing stands on, in the middle. It is asked how high it lies when the thing is torn loose ([[rules/horizon.grg#uproot]]).
+- `px, py, pz, yaw, size` say where the thing was put **in the flat world**, and never change. The ground may since have been raised or dug, so `py` isn't always its height now.
 - `free` is false for as long as the thing shares its shape. Rust watches it to know when to make a mesh for it.
 
 ## ground
-at: 12-17
+at: 13-18
 sym: node class Ground extends Mover
 kind: purpose invariant
 concepts: rest-and-now path-in-time
@@ -47,7 +48,7 @@ A point of a mesh, with three sets of places:
 `loose` says that the point has let go and falls. It is never set back to false. `falls` counts the stretches it has fallen, and three rules read it: [[rules/horizon.grg#spread]] wants exactly 1, [[rules/horizon.grg#crack]] more than 1, [[rules/horizon.grg#break]] more than 0.
 
 ## clock
-at: 19-24
+at: 20-25
 sym: // Every mesh has a clock
 kind: purpose rationale invariant
 concepts: due-clock

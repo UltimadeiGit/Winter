@@ -78,7 +78,7 @@ Each thing's mesh is usually a graph of its own, held in an attribute ([[concept
 ## skin
 kind: concept
 needs: concept:mesh-as-graph concept:changes-since
-up: c1bceb91
+up: d7a81fb4
 
 **A `Skin` keeps a triangle mesh in step with a graph of points and faces.** It remembers the graph as it last saw it, asks what is different now ([[concept:changes-since]]), and works out only that ([[crates/winter-mesh/src/skin.rs#update]]).
 

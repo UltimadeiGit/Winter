@@ -114,7 +114,10 @@ impl World {
                 });
             }
         }
-        for (&(r, c), &i) in &places {
+        // Always in the same order, so that the war at the end goes the same way.
+        let mut sites: Vec<_> = places.iter().map(|(at, i)| (*i, *at)).collect();
+        sites.sort_unstable();
+        for (i, (r, c)) in sites {
             // The others are seen from there.
             let below = c + r.rem_euclid(2);
             for near in [(r, c + 1), (r + 1, below - 1), (r + 1, below)] {
@@ -313,6 +316,53 @@ mod tests {
             // Beaten twice is the third medium, which lets one through here.
             assert_eq!(world.cells[here].medium, start % 3 + 1);
         }
+    }
+
+    /// Which plots a neighbour could take over.
+    fn at_war(world: &World) -> Vec<usize> {
+        let beats = |a: u8, b: u8| a == (b + 1) % 3 + 1;
+        let cells = &world.cells;
+        let near = |a: &Cell, b: &Cell| a.at.with_y(0.0).distance(b.at.with_y(0.0)) < 2.1;
+        let all = cells.iter().enumerate();
+        all.filter(|(_, b)| {
+            cells
+                .iter()
+                .any(|a| near(a, b) && beats(a.medium, b.medium))
+        })
+        .map(|(i, _)| i)
+        .collect()
+    }
+
+    fn media(world: &World) -> Vec<u8> {
+        world.cells.iter().map(|c| c.medium).collect()
+    }
+
+    #[test]
+    fn in_a_war_each_pair_has_luck_of_its_own() {
+        let mut world = World::new().unwrap();
+        for _ in 0..12 {
+            let (front, before) = (at_war(&world), media(&world));
+            world.apply("Turn", &[]);
+            let after = media(&world);
+            let taken = front.iter().filter(|i| before[**i] != after[**i]).count();
+            assert!(
+                taken > 0 && taken < front.len(),
+                "{taken} of {}",
+                front.len()
+            );
+        }
+    }
+
+    #[test]
+    fn a_war_goes_the_same_way_in_every_game() {
+        let [one, other] = [(); 2].map(|()| {
+            let mut world = World::new().unwrap();
+            for _ in 0..30 {
+                world.apply("Turn", &[]);
+            }
+            media(&world)
+        });
+        assert_eq!(one, other);
     }
 
     #[test]

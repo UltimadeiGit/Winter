@@ -59,13 +59,13 @@ What each claim comes to in code:
 ## recording
 at: 49-59
 sym: ## Trying it without playing
-kind: usage pitfall
+kind: usage
 concepts: winter:scripted-play
 hash: e9777d7a5450
-up: a8def841
+up: 96b5c729
 
 `play.script` is output, not source: the test `record` writes it ([[src/game.rs#record]]). Change a rule, a colour or the cutting of the glass and the old script is likely to fly into lead, so `the_window_can_be_finished` fails until you record again.
 
 Recording it from the code as it is now gives the same file, apart from line endings (tried).
 
-**Pitfall:** to add pictures of your own, don't put a `shot` on the tick of a `tap melt`. The game stops with an error there: [[src/game.rs#stale-ahead]].
+To add pictures of your own, put `shot` lines in a copy of the script. They change nothing in the game.

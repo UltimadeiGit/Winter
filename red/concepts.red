@@ -37,7 +37,7 @@ needs: concept:node-class
 ## attribute
 kind: concept
 needs: concept:node-class
-up: caac4a96
+up: 6d4f2f59
 
 A typed value on every node (or edge) of a class: `int`, `double`, `boolean`, `string`, enums, node references, arrays. Rules read them in conditions and write them in `eval` ([[concept:eval]]). From Rust, read and write them by slot ([[crates/winter-graph/src/graph.rs#values]], [[crates/winter-graph/src/model.rs#slot]]).
 
@@ -68,7 +68,7 @@ From Rust: [[crates/winter-graph/src/engine.rs#apply]]. Small examples: [[redraw
 ## pattern
 kind: concept
 needs: concept:node-class concept:edge-class
-up: ccc95b3c
+up: e245a066
 
 A pattern is a small graph to look for: `a:Plot <-:Beside-> b:Plot` means "two `Plot` nodes, call them `a` and `b`, joined by a `Beside` edge in either direction". Elements can be named (`o:On`) so the rewrite can refer to them, or anonymous (`:Thing`) when they only need to exist.
 
@@ -121,7 +121,7 @@ needs: concept:rule
 ## exec
 kind: concept
 needs: concept:rule concept:sequence
-up: 0bcafcaa
+up: ab1c10df
 
 `exec(sequence)` inside `modify` runs a sequence of rules **after** the rule containing it has been applied. It's how one rule triggers others. A rule with an empty pattern and only an `exec` is a named, callable sequence ([[redraw:rules/redraw.grg#tick]]). 
 A `modify` is not carried out from top to bottom. New elements are made first, then values are set, then things are deleted, and only then does `exec` run, whatever order they are written in. A `---` line does not change that: an `eval` after it still comes before every `exec`. Only `exec` and `emit` keep the order they are written in, among themselves. The whole order is in [[crates/winter-graph/src/rewrite.rs#phases]].
@@ -199,19 +199,19 @@ In Winter's renderer, a **window** is a surface that shows another view: a mirro
 
 ## media-rendering
 kind: concept
-up: 87a70fef
+up: dc16d0df
 
 Winter can draw each surface in a **medium** (ASCII letters, chunky pixels or pencil strokes) instead of plain flat colour, with any mix of media in one picture. A game tags each instance with a medium and a word ([[crates/winter-render/src/media.rs#medium]]). The final shader pass draws each part of the picture in its medium ([[crates/winter-render/src/ink.wgsl#media]]). redraw is built on this ([[redraw:src/game.rs#draw]]).
 
 ## subgraph
 kind: concept
 needs: concept:host-graph concept:attribute concept:sequence
-up: 0fa1ba75
+up: dfef80d7
 
 **An attribute can hold a whole graph.** Declare it as `inside:graph;`, and a node can have a world in it: a room of a dungeon, the mesh of a thing, what is in a glass. The outer graph keeps the inner ones in a list, and the attribute holds only a number, `Value::Graph(id)`. So two attributes can name the *same* graph, and a change made through one is seen through the other. `copy(g)` makes a separate one.
 
 Rules see one graph at a time. A pattern never reaches from the outer graph into an inner one. To work inside:
-- in a sequence, `in room.inside { [Burn] }` applies the rules to the inner graph;
+- in a sequence, `in room.inside { [Burn] }` applies the rules to the inner graph. Elements from outside can only be read there ([[crates/winter-graph/src/rewrite.rs#inside]]);
 - from Rust, `graph.within(id, |inner| ...)` does the same ([[crates/winter-graph/src/graph.rs#within]]).
 
 Both lend the inner graph the outer one's global variables and random numbers, and take them back after. `graph_mut` does not, so a rule run through it sees the inner graph's own.
@@ -253,7 +253,7 @@ up: 231f4b7f
 kind: concept
 needs: concept:pattern
 ask: activity:predict-both-cases
-up: 51fac2a6
+up: adff8692
 
 **A choice of patterns inside a pattern.** At least one case must be found, or the whole pattern fails. Each match uses one:
 
@@ -271,7 +271,7 @@ How the engine tries them: [[crates/winter-graph/src/engine.rs#nested]].
 ## iterated
 kind: concept
 needs: concept:pattern
-up: 51fac2a6
+up: adff8692
 
 **A part of a pattern that may be found any number of times in one match.** In one rule, "this stitch and *everything* that hangs from it" is
 
@@ -309,7 +309,7 @@ up: 797dcc12
 
 **A pattern with a name, used inside other patterns.** `pattern IsFirstNode(x:Node) { ... }` declares one, and `:IsFirstNode(x);` in a rule asks for it there. If it has a `modify`, give the use a name and call it in the rule's own rewrite: `p:Push(a, b); modify { p(); }`. Without that call its changes do not happen.
 
-A subpattern can use itself, usually within an `optional` or `alternative`, to follow a chain of any length. Each step goes deeper into the stack: in a release build a chain of 300 was fine on the main thread and 1,000 ended the program ([[crates/winter-graph/src/engine.rs#stack]]).
+A subpattern can use itself, usually within an `optional` or `alternative`, to follow a chain of any length. Each step goes deeper into the stack: in a release build a chain of 400 was fine on the main thread, and 500 was an error ([[crates/winter-graph/src/engine.rs#stack]]).
 
 ## retype
 kind: concept
@@ -322,7 +322,7 @@ up: 5ca27629
 
 In a *pattern* the same brackets only look: `y:Door<x>` is found if `x` is a `Door`, and gives it a second name with that class.
 
-Setting values as you retype has a fault to know about: [[crates/winter-graph/src/rewrite.rs#initial-values]].
+In the rest of the rewrite the old name still reads the old values, also those the new class lacks: [[crates/winter-graph/src/rewrite.rs#initial-values]].
 
 ## redirect
 kind: concept
@@ -338,7 +338,7 @@ The other way is to delete it and make a new one ([[concept:delete]]), which los
 ## yield-def
 kind: concept
 needs: concept:iterated concept:eval
-up: 3486821c
+up: 5dddaaf8
 
 **How a nested part of a pattern tells the rule around it something.** The outer rule declares a variable with `def`, and the nested part gives it a value with `yield`:
 
@@ -349,21 +349,21 @@ rule Weigh(b:Bag) {
 }
 ```
 
-A `def` node or edge works too: "one of these was found, and it is this one". `yield` can also stand in the pattern, in a `yield { }` block, which runs as soon as its own part is found, even if the whole match then comes to nothing. Winter accepts the assignment without the word `yield`; GrGen does not, and the linter says so ([[concept:lint]]).
+A `def` node or edge works too: "one of these was found, and it is this one". `yield` can also stand in the pattern, in a `yield { }` block, which runs as soon as its own part is found, even if the whole match then comes to nothing. So a block there may set variables but not change the graph. Winter accepts the assignment without the word `yield`; GrGen does not, and the linter says so ([[concept:lint]]).
 
 The two moments are kept apart in [[crates/winter-graph/src/rewrite.rs#phases]] and [[crates/winter-graph/src/engine.rs#yields]].
 
 ## computation
 kind: concept
 needs: concept:eval
-up: eb9833a1
+up: 11d32378
 
 **Working things out in the rule language, without a pattern.** Three things help:
 - `function f(var x:double) : double { return (x * x); }` returns one value and can be used in conditions;
 - `procedure p(...)` may change the graph and is called with brackets round what it gives: `(a, b) = p(x);`;
 - `var ::tick:int;` is a global variable, kept in the graph, so every snapshot has its own value.
 
-A function that calls itself without end is not reported as an error. It fills the stack and ends the program. Good small functions are in [[crease:rules/crease.grg#file]]. How they are run: [[crates/winter-graph/src/rewrite.rs#calls]].
+A function that calls itself without end is stopped with an error, and so is one that goes a few hundred deep. Good small functions are in [[crease:rules/crease.grg#file]]. How they are run: [[crates/winter-graph/src/rewrite.rs#calls]].
 
 ## search-plan
 kind: concept

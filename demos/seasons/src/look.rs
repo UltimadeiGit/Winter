@@ -206,9 +206,9 @@ pub struct Look {
     pub lights: Vec<Lamp>,
     pub lamps: Vec<Thing>,
     pub seeds: Vec<Thing>,
-    /// Plants with a bulb worth picking.
+    /// Bulbs worth picking: the ripest of each plant, but where the plant stands.
     pub ripe: Vec<Thing>,
-    /// Plants of any kind, as nothing else can be planted there.
+    /// Plots that hold a plant of any kind, as nothing else can be planted there.
     pub planted: Vec<NodeId>,
     pub folds: Vec<Fold>,
     pub sea: Option<f32>,
@@ -425,7 +425,7 @@ impl Look {
             .collect();
         let bears = |e: &_| graph.edge_class(*e) == names.bears;
         let base = Mat4::from_translation(top) * Mat4::from_rotation_y(of(plant, "turn"));
-        let mut ripest = 0.0f32;
+        let mut ripest = (0.0, plant);
         let mut left: Vec<(NodeId, Mat4)> = parts
             .iter()
             .filter(|&&p| !graph.incoming(p).any(|e| bears(&e)))
@@ -446,7 +446,9 @@ impl Look {
             };
             if class == names.bulb {
                 let swell = of(part, "swell");
-                ripest = ripest.max(swell);
+                if swell > ripest.0 {
+                    ripest = (swell, part);
+                }
                 let radius = 0.1 + swell.max(0.0) * 0.3;
                 let middle = frame.transform_point3(Vec3::Y * radius);
                 self.places.insert(part, place(middle));
@@ -487,9 +489,9 @@ impl Look {
             let next = graph.outgoing(part).filter(bears);
             left.extend(next.map(|e| (graph.target(e), end)));
         }
-        if ripest > 0.5 {
+        if ripest.0 > 0.5 {
             self.ripe.push(Thing {
-                node: plant,
+                node: ripest.1,
                 at: top,
             });
         }

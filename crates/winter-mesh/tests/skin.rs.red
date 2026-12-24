@@ -4,7 +4,7 @@ Notes on the tests of winter-mesh.
 at: file
 kind: overview usage
 concepts: skin
-hash: 98fe933279a9
+hash: df7e79bbb85c
 up: 1933c1b3
 
 A template for testing anything that keeps a copy up to date: do random things to the original, follow along by patches, and compare with starting over (`patches_lead_to_what_starting_over_gives`). It then undoes all 60 patches, last to first, and expects the mesh it began with. That is what [[horizon:src/game.rs]] does when time runs backwards.

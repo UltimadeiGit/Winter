@@ -39,7 +39,7 @@ sym: const COLORS: [Vec3; 4]
 kind: usage
 concepts: season-by-place
 hash: 4ab392f33b3c
-up: bab3875e
+up: 800a9d74
 
 Blends four values by how much there is of each season. The amounts are *squared* first, so the stronger season wins by more. At amounts of 0.9 and 0.4 the colours mix 84 to 16. The `1e-6` keeps the sum from being 0.
 

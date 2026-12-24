@@ -19,7 +19,7 @@ sym: /// A mesh placed in the world.
 kind: usage invariant pitfall
 concepts: wash media-rendering
 hash: 43864795f379
-up: 441ffd31
+up: b0ed1445
 
 One mesh, somewhere. What isn't plain:
 - **`object` decides where lines go.** Ink is drawn where it changes, where `surface` changes, and where the shape itself has an edge ([[crates/winter-render/src/ink.wgsl#shade]]). Give all parts of one thing the same number, and different things different ones. It has 24 bits and **must not be 0**, which stands for the sky. A debug build panics on 0; a release build shows the background there.
@@ -77,7 +77,7 @@ sym: #[derive(Clone, Debug)]
 kind: usage pitfall
 concepts: finish-shader flat-picture
 hash: 7690bae91a99
-up: 1e272af7
+up: 889bab65
 
 Fields that surprise people:
 - `background` is the sky *and* the colour of the fog. How far one sees is set in `Settings::fog_distance` ([[crates/winter-render/src/renderer.rs#settings]]).
@@ -130,7 +130,7 @@ at: 217-242
 sym: /// Centre and radius of a sphere
 kind: runtime
 hash: a0a115d5ab61
-up: 8ae0da62
+up: 1d84e356
 
 For the shadow map, when the game hasn't said what it should cover. It takes the eight corners of each mesh's box through its matrix, which overstates a little. It counts *all* instances, those that cast no shadow and washes too, so a sky dome or a sea 800 m wide ruins it: set `Scene::shadows`.
 

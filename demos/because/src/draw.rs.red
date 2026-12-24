@@ -4,7 +4,7 @@ Notes on the drawing box: a dozen shapes, people made of joints, and the numbers
 at: file
 kind: overview
 concepts: pale-not-colour
-hash: cf628ec130d8
+hash: 1d661631c41f
 
 What [[src/sets.rs]] builds its scenes from. No model files: everything is made of 12 small shapes, and letters.
 
@@ -66,7 +66,7 @@ at: 154-249
 sym: pub const STAND: Pose = pose(
 kind: usage
 hash: ea31a47c8a3c
-up: 3c7c2fdd
+up: 4c603469
 
 Twelve poses, in metres above the ground they stand on. Unlabelled numbers, in the order hip, neck, hand, hand, foot, foot. To try one, change it and look at a page with `because run` ([[src/main.rs#run]]).
 
@@ -94,11 +94,11 @@ hash: 7beb9f24a691
 ## placed
 at: 294-297
 sym: pub fn placed(at: Vec3, yaw: f32) -> Mat4 {
-kind: pitfall
-hash: 4af3094861f6
+kind: usage
+hash: 0109ca27c477
 up: 4f5ed2ae
 
-Its comment promises "how far it leans". It doesn't lean: there is only a place and a turn. Leans are multiplied on by whoever wants one, as for the cat in [[src/sets.rs#cat]].
+Only a place and a turn. Leans are multiplied on by whoever wants one, as for the cat in [[src/sets.rs#cat]].
 
 ## draw-struct
 at: 299-325

@@ -86,7 +86,7 @@ sym: // What a window shows here.
 kind: rationale
 concepts: window
 hash: 9139ac1a5f31
-up: 1eb8eac1
+up: 0577601a
 
 The view through the window was drawn as big as the screen, from the matching place ([[crates/winter-render/src/renderer.rs#views]]). So a window looks its picture up at *its own pixel*. There are no texture coordinates, and the window's mesh may have any shape: a round lens is just a round mesh.
 

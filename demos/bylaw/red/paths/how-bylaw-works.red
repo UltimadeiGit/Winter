@@ -79,9 +79,9 @@ up: ef3b0422
 kind: step
 visit: [[src/game.rs#panel]]
 ask: activity:predict-proof
-up: 7410d443
+up: 92453203
 
-**9. Seeing it first.** Three worlds at once: the real one, the draft and the proof. Predict how true a proof is, then read [[src/game.rs#proof-loop]] and the fault described there. How would you mend it?
+**9. Seeing it first.** Three worlds at once: the real one, the draft and the proof. Predict how true a proof is, then read [[src/game.rs#proof-loop]]. What would go wrong if it began again after 15 quiet steps, whatever the laws' reach?
 
 ## step-burn
 kind: step

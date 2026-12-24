@@ -274,7 +274,7 @@ kind: runtime rationale
 concepts: halves-and-wholes exec delete
 ask: activity:modify-moth
 hash: 9b646b432991
-up: 2b07ede8
+up: 5468cee5
 
 The two treasures differ in one line of pattern. `Take` asks that you stand on one of the eight scraps of the whole key. `Free` joins `You` to nothing, so a moth is freed wherever you are, at the moment its wings meet. In play that is when the fold lands ([[src/game.rs#look]]).
 

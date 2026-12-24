@@ -4,7 +4,7 @@ These notes are about the advice: what is allowed but unwise, and what GrGen wou
 at: file
 kind: overview
 concepts: lint
-hash: 117ab5bdd4ac
+hash: 0f716fdb8138
 
 One walk over the syntax tree, with 20 kinds of advice given along the way. It runs only on programs that the checker has passed, so names exist and types suit.
 
@@ -152,7 +152,7 @@ sym: finds_anything
 kind: pitfall
 concepts: iterated
 hash: 54b32ad5f8ba
-up: 51fac2a6
+up: adff8692
 
 `iterated { if { a.v > 0; } }` takes nothing new, so nothing says how often it should match. `finds_anything` looks for a node or an edge of its own. A subpattern or a nested pattern counts too, whatever is in it, but not a `negative` or an `independent`.
 
@@ -181,7 +181,7 @@ sym: fn rewrite
 kind: runtime
 concepts: rule
 hash: 0ee3612a7c47
-up: 0bcafcaa
+up: ab1c10df
 
 Winter does the parts of a rewrite in a fixed order, whichever side of the `---` they are on ([[crates/winter-graph/src/rewrite.rs#phases]]). GrGen cares. `late` is the number of items before the `---`, so `i >= late` means "after it".
 

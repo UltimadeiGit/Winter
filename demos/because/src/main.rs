@@ -63,6 +63,9 @@ fn run() -> Result<(), Failure> {
         match word.as_str() {
             "--frames" => frames = Some(value()?.parse()?),
             "--page" => page = value()?.parse::<usize>()?,
+            _ if word.starts_with("--") && word != "--help" => {
+                return Err(format!("unknown option '{word}'; try 'because help'").into());
+            }
             _ => words.push(word),
         }
     }

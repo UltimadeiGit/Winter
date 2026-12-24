@@ -582,7 +582,9 @@ impl Leadlight {
         } else {
             self.goal()
         };
-        let ahead = self.ahead.map(|p| (read.pane_kind(p), read.hue(p)));
+        // The pane ahead may have gone this very tick, melted or cracked away.
+        let ahead = self.ahead.filter(|p| self.world.graph.has_node(*p));
+        let ahead = ahead.map(|p| (read.pane_kind(p), read.hue(p)));
         let second = match ahead {
             Some((PaneKind::Loose | PaneKind::Gap, other)) if hue | other != 7 => {
                 let (other, mix) = (NAMES[other as usize], NAMES[(hue | other) as usize]);
@@ -951,6 +953,32 @@ mod tests {
         let read = game.world.read();
         let mut panes = game.world.graph.nodes_of(game.world.names.pane);
         assert!(panes.all(|p| read.pane_kind(p) == PaneKind::Lit));
+    }
+
+    /// Draws a picture after every tick, as a window may.
+    struct Watched(Leadlight);
+
+    impl Game for Watched {
+        fn bindings(&self) -> Bindings {
+            self.0.bindings()
+        }
+
+        fn tick(&mut self, tick: &Tick) {
+            self.0.tick(tick);
+            self.0.view(1.0);
+        }
+
+        fn view(&mut self, blend: f32) -> (&Scene, Camera) {
+            self.0.view(blend)
+        }
+    }
+
+    #[test]
+    fn a_picture_can_be_drawn_after_any_tick() {
+        let mut game = Watched(Leadlight::new().unwrap());
+        let script = Script::parse(include_str!("../play.script"), &bindings()).unwrap();
+        run_script(&mut game, &script, Path::new("."), &Config::default()).unwrap();
+        assert!(game.0.whole.is_some(), "{}", game.0.describe());
     }
 
     #[derive(Clone, Copy, Debug, PartialEq)]

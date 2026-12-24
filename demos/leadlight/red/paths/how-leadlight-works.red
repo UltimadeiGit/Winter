@@ -92,11 +92,11 @@ Night spreads in another way, and has a surprise in it: [[activity:predict-leak]
 kind: step
 visit: [[src/game.rs#across]]
 ask: activity:predict-gap
-up: e60158da
+up: ded70e62
 
 **9. What Rust does.** Read [[src/game.rs#fly]] and [[src/game.rs#act]]. Flying asks the graph for the walls near you in every tick. So the crack you made is in your way, or lets you by, without anyone having told the flying code.
 
-Then look at a place where Rust *does* remember something between ticks, and what comes of it: [[src/game.rs#stale-ahead]].
+Then look at a place where Rust *does* remember something between ticks, and what it has to ask because of that: [[src/game.rs#stale-ahead]].
 
 ## step-draw
 kind: step

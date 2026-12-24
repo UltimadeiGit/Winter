@@ -63,7 +63,7 @@ sym: node class Chip
 kind: purpose invariant pitfall
 concepts: window-graph
 hash: 3ef253d61b66
-up: 1d7b279f
+up: 49889729
 
 One convex piece. Everything assumes **convex**: the glass is drawn as triangles from the middle ([[src/glaze.rs#make]]), and a straight crack can only cut a convex shape in two.
 

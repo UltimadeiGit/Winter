@@ -4,8 +4,8 @@ Notes on crease's main: the command line.
 at: file
 kind: overview
 concepts: scripted-play game-loop
-hash: 1cc54f06a92d
-up: e5d97a46
+hash: 9c34a8f70ea3
+up: a244b3c8
 
 Starts the game in a window, or plays a script, or writes one. The game is [[src/game.rs#crease-struct]]; the player that writes scripts is [[src/play.rs]].
 
@@ -17,9 +17,9 @@ Nothing here knows about pages or rules.
 at: 54-81
 sym: fn run() ->
 kind: usage
-hash: 81e30a721741
+hash: 4b8f6dd910c8
 
-Options can stand anywhere. What isn't one is a word of the command.
+Options can stand anywhere. One that doesn't exist is an error. What doesn't begin with `--` is a word of the command.
 - `--page N`: from 1. `0` gives page 1, and too large a number the last.
 - `--whole N`: straight to the last folds, at step N, where 0 is the four pages coming together. Cut off at 4.
 - `--frames N`: see [[#timed]].
@@ -29,7 +29,7 @@ The first two work with `run` too, which saves playing up to the place you want 
 Both shaders are built in here with `include_str!` ([[winter:concept:finish-shader]]).
 
 ## commands
-at: 82-111
+at: 85-114
 sym: let words: Vec
 kind: usage
 hash: b676a0727d10
@@ -40,7 +40,7 @@ Nothing: play. `run SCRIPT FOLDER`: play a script and save its pictures. `script
 Both commands print [[src/game.rs#describe]] at the end.
 
 ## timed
-at: 114-173
+at: 117-176
 sym: /// Plays a game for some frames
 kind: runtime pitfall
 hash: 5b5fc5b26a2b

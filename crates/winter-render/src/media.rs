@@ -23,7 +23,7 @@ impl Medium {
 /// Draws a scene in media instead of plain ink. Letters are capitals.
 #[derive(Clone, Debug, Default)]
 pub struct Media {
-    /// What the sky is drawn in.
+    /// What the sky is drawn in. Plain, it is the background's colour.
     pub sky: u8,
     /// Up to 64 words of up to 8 letters.
     pub words: Vec<String>,

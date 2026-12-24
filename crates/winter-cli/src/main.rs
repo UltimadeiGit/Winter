@@ -31,7 +31,8 @@ Options
   --show WHAT        final, objects, surfaces or normals
   --supersample N    samples along each side of a pixel  [2]
   --line WIDTH       line thickness at 1080p      [2]
-  --frames N         frames to time, or to show before closing";
+  --frames N         frames to time, or to show before closing
+  --seeds N          for graph: start again N times, with other random numbers  [1]";
 
 /// Rules make many small, short-lived allocations, which this is much faster at
 /// than the heap Windows provides.

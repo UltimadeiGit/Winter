@@ -77,7 +77,7 @@ The other way is to read Rust's copy out of the graph afresh after each change. 
 
 ## there-and-back
 kind: concept
-up: 83001cd3
+up: f32f0df0
 
 **One row is worked to the right and the next to the left**, as in real flat knitting. The thread then never has to jump back across the row.
 

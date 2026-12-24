@@ -4,7 +4,7 @@ Notes on the graph: nodes, edges, attributes, and cheap copies.
 at: file
 kind: overview
 concepts: graph-model snapshot
-hash: ad0eae31aa2d
+hash: 6226845483da
 
 A `Graph` is typed nodes and edges, each with attribute values, stored in pages that copies share until written ([[docs/graph-engine.md]]). Games mostly use it to build the starting world, read attributes, follow edges, and take [[#snapshot]]s. Rules do the changing.
 
@@ -34,12 +34,12 @@ at: 483-497
 sym: /// The slot comes from
 kind: usage pitfall
 concepts: attribute
-hash: 76420d43f6fe
+hash: e3eb6f1a158e
 up: b36c0478
 
 Attributes are read and written by **slot number**, not name. Look the slot up once with `model.nodes[class].slot("name")` ([[crates/winter-graph/src/model.rs#slot]]) and keep it. `node_value_mut` returns a `&mut Value`, so you assign with `*graph.node_value_mut(n, slot) = 3.into()`.
 
-A value's type must match the attribute's: an `int` attribute wants `Value::Int`, which comes from an `i32`. **Pitfall:** writing the wrong variant isn't caught here. A rule that does arithmetic with it later stops with "cannot do arithmetic with null", which says nothing about where the value came from.
+A value's type must match the attribute's: an `int` attribute wants `Value::Int`, which comes from an `i32`. **Pitfall:** writing the wrong variant isn't caught here, as you write through a `&mut Value`. A rule that does arithmetic with it later stops with an error that gives the value, such as `Int(1)`, but not where it came from.
 
 **Pitfall:** `node_value` of a node that is gone is only caught in a debug build. In a release build you get the values of whatever node has the place now. `node_value_mut` always checks. If a node may have died, ask `has_node`.
 
@@ -49,11 +49,11 @@ sym: macro_rules! id {
 kind: invariant
 concepts: graph-model
 hash: 2ab4145c62c9
-up: 47a54a47
+up: 1aeadb2c
 
 A `NodeId` is a place (`index`) and a `generation`. When a node is deleted, its place's generation goes up at once, and the place is given to the next new node. So an old id never means the new node: `has_node` says no. Ids can be kept for as long as you like.
 
-**An id says nothing about which graph it belongs to.** Used in another graph, it means the node with the same place and generation there, if there is one. That is right for a snapshot, which has the same nodes, and wrong for a graph inside another ([[crates/winter-graph/src/rewrite.rs#inside]]).
+**An id says nothing about which graph it belongs to.** Used in another graph, it means the node with the same place and generation there, if there is one. That is right for a snapshot, which has the same nodes, and wrong for a graph inside another, where rules are kept from doing it ([[crates/winter-graph/src/rewrite.rs#inside]]).
 
 `ObjectId` and `GraphId` have no generation, because objects and inner graphs are **never removed**. A rule that does `x.inside = copy(...)` every tick makes the outer graph bigger every tick.
 
@@ -87,7 +87,7 @@ sym: pub struct Graph {
 kind: purpose invariant
 concepts: paged-storage
 hash: 7336a62a5520
-up: c074fc5f
+up: 407390b3
 
 Everything a world is. Cloning copies this struct, which is lists of pointers ([[crates/winter-graph/src/paged.rs#file]]). What is in here goes with a snapshot, and what is not, does not. So the state of the random numbers and the global variables are part of the world, while an engine's recorded history is not.
 
@@ -161,12 +161,12 @@ hash: b8b189b26257
 To follow edges: `outgoing(node)` and `incoming(node)` give directed edges, `incident(node)` gives all, with a loop once. Then `source(edge)` and `target(edge)`. `incident` gives those that leave and then those that arrive. Within each list they go from the oldest to the newest, unless a search has turned the list ([[#resume]]). An edge that was moved counts as new.
 
 ## within
-at: 548-581
+at: 552-585
 sym: /// Puts a graph inside this one.
 kind: usage runtime pitfall
 concepts: subgraph
 hash: 227463f1bd76
-up: 12ad7852
+up: 151988d6
 
 `add_graph` puts a graph inside this one and gives the id to store in an attribute. The memory is shared until something changes, so a thousand copies of one tree cost little.
 
@@ -174,10 +174,10 @@ up: 12ad7852
 
 - **`graph_mut` is not the same**: rules run through it see the inner graph's own globals and random numbers. In a graph from `program.new_graph()` the globals still have their first values, such as 0. One from `Graph::new` has none, and a rule that uses one panics ("index out of bounds").
 - If `work` panics, the inner graph is lost, and the globals are left swapped.
-- Entering a graph gives it a new address even if nothing in it changes, if a snapshot shares it. For a merge that counts as a change ([[crates/winter-graph/src/job.rs#same]]).
+- Entering a graph gives it memory of its own if a snapshot shares it, even if nothing in it changes. For a merge that is no change ([[crates/winter-graph/src/job.rs#same]]).
 
 ## changes
-at: 599-634
+at: 603-638
 sym: pub fn changes_since(
 kind: runtime usage pitfall
 concepts: changes-since
@@ -193,7 +193,7 @@ Both lists have places, sorted. For each, `node_at(place)` in the old and the ne
 **The order matters.** Call it on the newer graph: `now.changes_since(&before)`. Places past the end of the graph it is called on are not looked at. In a test, 600 nodes were added after a snapshot: the graph reported 600 changes since the snapshot, and the snapshot reported none since the graph.
 
 ## lists
-at: 683-735
+at: 687-739
 sym: /// The edges with one particular end
 kind: invariant
 concepts: match-order
@@ -204,7 +204,7 @@ Adding an edge at the end, taking one out, and moving an end. **New edges go las
 If you change this, the comparison with GrGen fails ([[crates/winter-graph/tests/rules.rs#file]]).
 
 ## resume
-at: 769-783
+at: 773-787
 sym: /// Makes the next search of a node's edges
 kind: runtime rationale
 concepts: match-order
@@ -220,7 +220,7 @@ So a search *writes* to the graph, even one by a `test`. Three results:
 Why at all: a rule applied again and again would otherwise go through everything that did not fit each time. It also spreads rules about: a rule that takes one thing per tick takes another thing next tick.
 
 ## class-list
-at: 786-875
+at: 790-879
 sym: pub(crate) struct ClassList {
 kind: runtime invariant
 concepts: match-order
@@ -233,7 +233,7 @@ A new element must be the next one looked at, and nothing may be looked at twice
 [[crates/winter-graph/tests/storage.rs#file]] tries this with thousands of random changes.
 
 ## defaults
-at: 877-901
+at: 881-905
 sym: fn defaults<C: ClassTable>
 kind: runtime
 hash: 02aabd9fcd8d

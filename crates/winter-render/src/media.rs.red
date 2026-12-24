@@ -4,8 +4,8 @@ Notes on media: drawing surfaces as ASCII, pixels or pencil.
 at: file
 kind: overview
 concepts: media-rendering
-hash: 2586a4b30dcd
-up: b7a4f295
+hash: 66458730d733
+up: 4dd76f43
 
 Everything a game needs to draw in media: the `Medium` each surface is drawn in, and `Media`, the per-scene settings (words, colour, sky). The drawing itself happens in the shader, [[crates/winter-render/src/ink.wgsl#media]]. The rest of this file is a 5×7 font, packed into numbers for the GPU ([[#font]], [[#pack]]). The font is used by `Scene::text` too, in any scene.
 
@@ -14,8 +14,8 @@ at: 3-32
 sym: /// How a surface is drawn
 kind: usage invariant
 concepts: media-rendering
-hash: 3a9623c0f313
-up: b7a4f295
+hash: eac32710500d
+up: 4dd76f43
 
 A surface's medium and its word travel together in one byte, `Instance::surface`: `medium | word << 2`. The low two bits are the medium (0 plain, 1 ASCII, 2 pixels, 3 pencil), and the upper six bits pick one of up to 64 words from `Media::words`, which ASCII spells the surface with. Word 0 means "no word": letters are chosen by brightness instead.
 
@@ -28,13 +28,13 @@ The medium numbers match redraw's `Plot.medium` on purpose ([[redraw:src/world.r
 ## media-struct
 at: 23-32
 sym: /// Draws a scene in media
-kind: usage pitfall
+kind: usage
 concepts: media-rendering
-hash: c7a72a88e088
+hash: d29c42bbe6e7
 
 `words[0]` can never be shown, since word 0 means "no word" ([[#medium]]). Put anything there; redraw leaves it empty. Words longer than 8 letters are cut off.
 
-**Pitfall:** `sky` is 1, 2 or 3. A 0 looks as if it meant "plain", but the shader uses 0 for "this scene has no media", so the renderer makes it 1 and the sky comes out in ASCII. `Media::default()` has a 0 there.
+`sky` is a `Medium` too, by `with(0)`. A plain one, as in `Media::default()`, is `Scene::background` and nothing else.
 
 Having `media` at all switches off the ink lines and any finish of the game's own.
 

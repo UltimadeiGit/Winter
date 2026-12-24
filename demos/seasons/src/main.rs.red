@@ -4,7 +4,7 @@ Notes on main.rs: starting the game, playing a script, and letting years go by w
 at: file
 kind: overview
 concepts: game-loop scripted-play
-hash: 479d24c49c39
+hash: c4acc7847386
 
 Reads what you typed and starts one of three things ([[#run]]): the game in a window, a script, or a report on years with nobody playing. The last is the quickest way to see what a change to the rules does.
 
@@ -60,7 +60,7 @@ sym: /// The game at the time of year
 kind: runtime subgoals
 concepts: player-as-a-node
 hash: 91ec4020612e
-up: 8e75e692
+up: ad0f2b0a
 
 1. Make the island and remember the plot marked `P`.
 2. Take the player away, so the ground there isn't trodden on all year.
@@ -68,18 +68,18 @@ up: 8e75e692
 4. Put the player back with the rule Stand ([[rules/seasons.grg#stand]]).
 5. Load the tuning, start the game, and move the body if `--at` says so.
 
-The body is moved in step 5, but the walker in the graph is still at `P` until you first stand on land. See the fault described in [[src/flow.rs#live]].
+The body is moved in step 5, but the walker in the graph is still at `P`. The first tick puts that right ([[src/flow.rs#live]]).
 
 ## report
 at: 192-244
 sym: /// Lets years pass with nobody there
-kind: usage pitfall
+kind: usage
 concepts: rates-per-tick
 ask: activity:predict-length
-hash: dc312a95ac8b
+hash: 488c38b242ac
 
 Sixteen lines a year: how many of everything, where the water is, and the time a tick takes, 4 to 8 ms on the machine these notes were made on, depending on what else it was doing. Add `water` × 901, `sky` and `mirror`, and you get about 541 on every line ([[concept:closed-water]]).
 
 `float` counts tethers and `parts` counts `Of` edges. `sunk` is plots more than 0.2 down.
 
-**Somebody is there.** The comment and the help say "with nobody there", but unlike `begin` this never calls `leave`. The walker stands at `P` for all those years and treads on it. After one year that plot had all 6 seams broken and was 4 metres down. With `leave` it had 4 broken and hadn't dropped, and there were 1,269 rifts in all instead of 1,273.
+`leave` makes it true that nobody is there. The drawing puts the walker on the plot `P`, who would tread on it for all those years.

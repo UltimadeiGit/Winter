@@ -5,6 +5,7 @@ abstract node class Thing { shape:graph; }
 node class Land extends Thing;
 node class Prop extends Thing {     // shares its shape with others until torn loose
     root:Ground;                    // the point of the land it stands by
+    face:Face;                      // and the face of it that it stands on
     px:double; py:double; pz:double; yaw:double; size:double;
     free:boolean;
 }

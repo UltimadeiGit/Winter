@@ -4,7 +4,7 @@ Notes on the rules: how the island works.
 at: file
 kind: overview subgoals
 concepts: rule exec all-bracket
-hash: d16f566e17de
+hash: f652fbfc6e5e
 up: d7c17a1a
 
 Everything that happens on the island apart from your own body. Rust applies [[#begin]] once, then one rule, [[#tick]], ten times a second, and the player's rules when a button is pressed ([[src/world.rs#act]]).
@@ -45,7 +45,7 @@ sym: rule Begin(var long:double)
 kind: runtime pitfall
 concepts: exec rule-parameters season-by-place
 hash: ae2d931cf704
-up: 94477037
+up: e88360b3
 
 Applied once, by [[src/world.rs#new]], with the length of a year in seconds. `var` marks a parameter that is a value, not a node.
 
@@ -73,7 +73,7 @@ The order carries meaning. Some of what depends on it:
 The order of *matches* within one `[A]` matters too, though less visibly: Gather's first pair of lamps wins, Wither takes the first neighbour it finds, and random numbers are handed out one by one. That order comes from lists in the graph, which a copy takes along, and from the search plan, which each engine makes for itself ([[winter:crates/winter-graph/src/engine.rs#planned]]). For the forecast to come true, both have to come out the same ([[concept:repeatable-future]]).
 
 ### deeper
-How often each rule fired in three years with nobody there (7,128 ticks, counted with the engine's record): Spread 15.2 million, Climate 6.4 million, Crack 3,814, Heal 2,556, Sprout 538, Wither 535, LiftOff 229, Land 24, Mend 7, Gather 12. Most of the time goes on arithmetic for each plot and seam, not on changing the graph.
+How often each rule fired in three years with nobody there (7,128 ticks, counted with the engine's record): Spread 15.2 million, Climate 6.4 million, Crack 3,856, Heal 2,570, Sprout 398, Wither 397, LiftOff 203, Land 24, Mend 5, Gather 12. Most of the time goes on arithmetic for each plot and seam, not on changing the graph.
 
 ## season-fn
 at: 54-60
@@ -82,7 +82,7 @@ kind: purpose runtime
 concepts: computation season-by-place
 ask: activity:trace-season
 hash: 3544accb2d0c
-up: bab3875e
+up: 800a9d74
 
 One bump of a cosine: 1 at the season's height, 0 a quarter of a year before and after, and held at 0 for the rest. The heights are an eighth, three, five and seven eighths of the way through the year.
 
@@ -177,7 +177,7 @@ sym: // Winter brings the sky down
 kind: runtime invariant pitfall
 concepts: closed-water
 hash: 197b4f853678
-up: 6f660ac9
+up: 03a7b9b4
 
 Water falls from the sky into the mirror as far as there is winter anywhere, and rises back with spring. The second part of `rises` empties what's left when hardly any winter remains (`::cold < 0.05`).
 
@@ -191,7 +191,7 @@ sym: // A lamp melts a little
 kind: purpose
 concepts: closed-water
 hash: abc00f22e219
-up: 6f660ac9
+up: 03a7b9b4
 
 This is what lets you save a plant. In winter the ground near a lamp gets water back from the mirror, 0.02 a tick at most, up to 0.7.
 
@@ -222,7 +222,7 @@ hash: 8cb99c80a001
 
 Strain builds up in a seam from autumn, dryness and heat, and drains away when they are gone. It gains slowly (× 0.0042) and loses faster (× 0.02), so a spring undoes an autumn. Beside a rift it gains only a third as fast, or less: that ground has already given way.
 
-Tread is you. All the seams at your plot gain 0.012 × autumn a tick, which at the height of autumn takes a seam of average strength to breaking in about 10 seconds. The README says standing on *dry* ground strains it, but the rule doesn't look at water, only at autumn.
+Tread is you. All the seams at your plot gain 0.012 × autumn a tick, which at the height of autumn takes a seam of average strength to breaking in about 10 seconds. The rule doesn't look at water, only at how much autumn there is.
 
 It shows: in [[demo:a-year-from-one-spot]] the first crack opens under your feet.
 
@@ -277,7 +277,7 @@ up: 4c9bb035
 
 `countIncident(p, Joined)` counts the edges of a class at a node, in both directions. A plot with no whole seam left drops 3 cm a tick, down to 4 metres, and comes back at 2 cm a tick once one has healed.
 
-"Little left" in the comment means *none*: `held < 1`. Plots at the shore have fewer seams to begin with, so they are likelier to go: at year 0.8 half of the 8 plots that had dropped were at the shore, where only one plot in seven is.
+"Little left" in the comment means *none*: `held < 1`. Plots at the shore have fewer seams to begin with, so they are likelier to go: at year 0.8 three of the 5 plots that had dropped were at the shore, where only one plot in seven is.
 
 [[src/land.rs#new]] takes `sink` off the height. The mirror counts it too ([[#level]]), so a hole in the ground fills with water.
 
@@ -316,18 +316,16 @@ Wait ages **every** seed, also those you carry, while Rot only removes seeds tha
 ## sprout
 at: 339-356
 sym: rule Sprout(s:Seed
-kind: runtime pitfall
+kind: runtime
 concepts: check-again delete random
-hash: fef94417e381
+hash: b785d9c21714
 
 The seed is deleted and a plant with a single tip takes its place. `n:Plant -:Rooted-> p` in the rewrite adds both a node and an edge, because `n` isn't in the pattern.
 
-**Neighbours do get plants.** Wake promises that "plants keep their distance", and checks it when it looks for matches. Two seeds next to each other that finish waiting in the *same* tick both match before either has sprouted. Sprout looks again, but only at its own plot, so both grow. It isn't rare: up to 45 such pairs at once in three simulated years, and in every pair sampled both plants were of exactly the same age. A plant that withers leaves a seed on its plot and one beside it, at the same moment ([[#wither]]), which makes such twins.
-
-Bring, above, looks at everything again ([[#gather]]). The cure here would be the second `negative` of Wake.
+**Both `negative`s are Wake's, asked again** ([[concept:check-again]]). Two seeds next to each other that finish waiting in the *same* tick both match Wake before either has sprouted. It isn't rare: a plant that withers leaves a seed on its plot and one beside it, at the same moment ([[#wither]]). The first of such twins sprouts, and the other one stays a seed for as long as it has a neighbour.
 
 ## drink
-at: 358-371
+at: 360-373
 sym: // Water and light make sap
 kind: runtime
 concepts: closed-water
@@ -340,7 +338,7 @@ A quarter of what it drinks is taken from the ground and given to the sky, so th
 Its `0.1` is the length of a tick, written out again.
 
 ## swell
-at: 373-387
+at: 375-389
 sym: rule Swell {
 kind: runtime
 concepts: pattern
@@ -351,7 +349,7 @@ Two different things. *Swell* lets any part grow to full size, 5% of the rest ea
 `b:Bulb -:Of-> :Plant -:Holds-> p:Plot` is one chain: a bulb, its plant, the plot that holds it.
 
 ## fork
-at: 389-407
+at: 391-409
 sym: rule Fork {
 kind: runtime pitfall
 concepts: retype all-bracket check-again body-of-nodes
@@ -360,17 +358,17 @@ hash: 56938aa16c6a
 
 A tip becomes a stem with two new tips, for 0.5 sap. `s:Stem<t>` is the tip itself, with another class. It keeps its size, its angle and its edges, so whatever bears it still does.
 
-**A large plant kills itself here.** At a depth of 4 a plant has *two* tips, which have grown in step. When the sap passes 0.9, `[Fork]` finds both before changing either, and both take 0.5. That leaves -0.1, and Wither removes the plant at the end of the same tick. In three simulated years 4 plants came this far, and all 4 died in that very tick with 0.89 to 0.90 sap the tick before. Fed plants do the same every time: 77 of 77 in the check of [[activity:modify-fork]].
+**A large plant kills itself here.** At a depth of 4 a plant has *two* tips, which have grown in step. When the sap passes 0.9, `[Fork]` finds both before changing either, and both take 0.5. That leaves -0.1, and Wither removes the plant at the end of the same tick. In three simulated years 2 plants came this far, and both died in that very tick with 0.89 sap the tick before. Fed plants do the same every time: 44 of 44 in the check of [[activity:modify-fork]].
 
 So `parts < 26` is never what stops a plant, and [[#shade]]'s rule for more than 12 parts never applies. With the fault cured, plants reach 16 parts, which is all the depths allow.
 
 ## grow
-at: 408-429
+at: 410-431
 sym: rule Lengthen {
 kind: runtime subgoals
 concepts: retype random body-of-nodes
 hash: 5e0f244bf579
-up: 472e50ed
+up: 7f88e110
 
 What a tip does depends on its depth, which makes every plant the same shape in outline:
 - depth 0: lengthen; depth 1: fork; depth 2 and 3: lengthen; depth 4: fork; depth 5: lengthen; depth 6: stop.
@@ -383,7 +381,7 @@ Lengthen has the fault described in [[#fork]] too, at 0.25 a tip: four tips at o
 Angles are random, set after `---`, from the generator in the graph ([[src/world.rs#new]]). `t.depth` can still be read after `t` has become `s`.
 
 ## float
-at: 431-446
+at: 433-448
 sym: rule Weigh { n:Plant;
 kind: runtime
 concepts: rates-per-tick
@@ -396,7 +394,7 @@ An example: 6 parts weigh 0.9 + 6 × 0.05 = 1.2. Two bulbs with a swell of 1.2 p
 Rise is a spring with damping: it pulls towards a resting height of 1.5 + 2.2 × lift, 9 at most, and loses a tenth of its speed each tick.
 
 ## lift-off
-at: 447-462
+at: 449-464
 sym: rule LiftOff {
 kind: runtime rationale
 concepts: retype
@@ -407,61 +405,58 @@ The `Rooted` edge becomes a `Tether` and back. The plot loses its root, so a pla
 
 It leaves at a lift of 0.35 and lands only at 0 or below, close to the ground. As with folds, the gap stops it from bobbing up and down at the limit.
 
-Landing is rare: 24 in three years, against 229 that lifted off. Most floating plants wither in the air.
+Landing is rare: 24 in three years, against 203 that lifted off. Most floating plants wither in the air.
 
 ## mend
-at: 463-468
+at: 465-470
 sym: // What comes down on broken
 kind: runtime pitfall
 hash: 409d12b1870d
 
 Closes a rift beside a rooted plant by 0.02 a tick, more than autumn opens it.
 
-**It hardly ever happens.** It asks for more than 8 parts, and a plant only has that for the rest of the tick in which it kills itself ([[#fork]]). All 7 firings in three years came from such plants. The comment speaks of plants that "come down", but any rooted plant of that size would do.
+**It hardly ever happens.** It asks for more than 8 parts, and a plant only has that for the rest of the tick in which it kills itself ([[#fork]]). All 5 firings in three years came from such plants. The comment speaks of plants that "come down", but any rooted plant of that size would do.
 
 ## wither
-at: 470-489
+at: 472-491
 sym: // A plant without sap
 kind: runtime pitfall
-concepts: iterated delete
-hash: 252ff678de02
+concepts: iterated delete check-again
+hash: 2aff2dd195cb
 
 The plant goes, with all its parts and its edge. `iterated` collects the parts, however many there are.
 
-The seeds have the trouble described in [[concept:check-again]]. If two plants wither in the same tick, both looked for an empty neighbour before either left a seed, and they can choose the same plot. Then two seeds lie on it. It's rare: first seen at year 2.44 with nobody playing.
+It leaves up to two seeds: SeedNear puts one on a neighbouring plot with no seed or plant, and SeedHere one on its own plot. They are rules of their own, called by `exec`, because two plants can wither in the same tick with one empty plot between them. The second then sees the seed that the first has left ([[concept:check-again]]).
 
-The two `optional` blocks leave seeds: one on a neighbouring plot with no seed or plant, and one on its own plot. `optional` is `iterated` at most once.
-
-**The comment says "leaves seeds if it ever bloomed", but nothing checks that.** A seedling that dies of thirst leaves up to two seeds as well. So seeds pile up: 38 at the start, 146 after a year and 274 after two.
+**It needn't have bloomed.** A seedling that dies of thirst leaves up to two seeds as well. So seeds pile up: 38 at the start, 112 after a year and 207 after two.
 
 `typeof(h) == Rooted ? 1 : 0` is needed because `h` may be a tether, and that plot had its root taken off already.
 
 ## stand
-at: 493-496
+at: 498-501
 sym: rule Stand(w:Walker
 kind: usage
 concepts: rule-parameters player-as-a-node
 hash: db30a9be0588
-up: c16ea50e
+up: bc9d0751
 
 Moves you to a plot, from another or from nowhere. That is why the old edge is in an `optional`: the rule must match when there is none.
 
 Called by [[src/flow.rs#live]] when the plot under your feet has changed. There is no rule for *leaving*. That is done in Rust, by deleting the edge ([[src/world.rs#standing]]).
 
 ## take-and-put
-at: 497-510
+at: 502-515
 sym: rule TakeLamp(w:Walker
 kind: usage
 concepts: rule-parameters negative delete player-as-a-node
 hash: 553423ea143e
-up: 4a2afebe
+up: f4a6084a
 
-You can carry one lamp and any number of seeds. The difference is one line: TakeSeed has no `negative`. These rules put at most one lamp and one seed on a plot, though it may have one of each. (Withering plants can break that for seeds: [[#wither]].)
-
+You can carry one lamp and any number of seeds. The difference is one line: TakeSeed has no `negative`. These rules put at most one lamp and one seed on a plot, though it may have one of each.
 Rust chooses *which* lamp or plot, by distance ([[src/game.rs#act]]). The rule decides *whether*. When it doesn't match, nothing happens and nobody is told, except that the forecast needn't start over ([[src/flow.rs#live]]).
 
 ## plant-seed
-at: 511-516
+at: 516-521
 sym: rule PlantSeed(w:Walker
 kind: usage pitfall
 ask: activity:modify-seed
@@ -474,13 +469,15 @@ Puts down the first seed found among those you carry, and lets it sprout after 1
 It may be planted next to another plant, but Wake won't let it sprout there. The game doesn't say so.
 
 ## pick
-at: 517-525
+at: 522-530
 sym: // Picks a bulb
 kind: usage
 concepts: delete body-of-nodes
-hash: de6ebbb0a88a
-up: a0e94cb6
+hash: 8d8010ad5f17
+up: 471c1236
 
 Takes one bulb off a plant and puts a new seed in your hand. The stem under it stays, and nothing grows from it again, since only tips grow. With less lift the plant may come down.
 
-The 0.5 must match `ripest > 0.5` in [[src/look.rs#plant]], which decides whether the game offers it.
+It is given the bulb and not the plant. If you press twice before the answer comes, the second order names a bulb that is gone, and does nothing ([[src/game.rs#act]]).
+
+The 0.5 must match `ripest.0 > 0.5` in [[src/look.rs#plant]], which decides whether the game offers it.

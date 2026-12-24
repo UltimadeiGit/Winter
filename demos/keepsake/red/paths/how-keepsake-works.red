@@ -76,7 +76,7 @@ kind: step
 visit: [[rules/keepsake.grg#print]]
 ask: activity:predict-print
 demo: [[demo:the-press]]
-up: b0ad1cc5
+up: fb332eae
 
 **8. The press.** One `copy`, and the first world is inside its own print. Predict, then watch. For the colours, do [[activity:predict-print-colours]] as well, and follow a colour through [[concept:four-inks]] if you like shaders.
 
@@ -92,7 +92,7 @@ up: 130993bf
 kind: step
 visit: [[src/game.rs#view]]
 demo: [[demo:lift-yourself]]
-up: 0fbbbe24
+up: 61e55196
 
 **10. The hand in the sky.** Now you can answer the question. Read [[src/draw.rs#into-globe]], [[src/game.rs#hand]] and [[src/draw.rs#world]], then look at the second picture of the demo and find the *same* arm in it more than once. Explain to the tutor, in a few sentences, why it's there. Check yourself against [[concept:drawn-again]].
 

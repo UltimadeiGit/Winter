@@ -132,7 +132,7 @@ It's a good habit to ask of each `[Rule]`: could one of its matches make another
 ## explain-lies
 kind: activity explain
 about: [[src/game.rs#unfold]]
-up: 62d052ae
+up: 948c31f5
 
 When you fold, the world's graph is changed when the paper **lands** ([[src/game.rs#land]]). When you unfold, it is changed at the very **start**, before anything has moved.
 
@@ -208,7 +208,7 @@ One of the game's own tests minds as well: `one_cannot_get_stuck` now stops with
 kind: activity modify investigate
 about: [[src/world.rs#solve]]
 sandbox: yes
-up: fb91496c
+up: 0e81f5cf
 
 **Mend a real fault.** On page 4, ask for a hint and fold at once, while it still says "THINKING...". When the paper has landed, the hint tells you to make the fold you have just made ([[src/game.rs#hint]]).
 

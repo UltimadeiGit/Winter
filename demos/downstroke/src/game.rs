@@ -1,6 +1,6 @@
 //! Walking, painting, and what the scroll looks like meanwhile.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use glam::{Mat4, Vec2, Vec3, vec2, vec3};
 use winter::{
@@ -16,7 +16,7 @@ use crate::{
     draw::{self, Layer, Pose},
     gesture::{self, Shape},
     letters,
-    world::{BOTTOM, Class, END, Failure, HOME, Picture, START, TOP, Thing, World},
+    world::{BOTTOM, Class, END, Failure, HOME, Picture, Place, START, TOP, Thing, World},
 };
 
 const SPEED: f32 = 3.3;
@@ -218,18 +218,24 @@ impl Downstroke {
     fn walk(&mut self, along: f32, up: f32, seconds: f32) {
         let places = &self.world.now.places;
         let walker = &mut self.walker;
-        let gone = |id: NodeId| !places.contains_key(&id);
+        let leads = |p: &Place| !p.onward.is_empty() || !p.back.is_empty();
+        // Bamboo that has lost what it rested on bears nobody.
+        let gone = |id: NodeId| match places.get(&id) {
+            Some(p) => p.class == Class::Culm && !leads(p),
+            None => true,
+        };
+        let mut arrived = None;
         if gone(walker.from) || walker.to.is_some_and(|t| gone(t.0)) {
             // What was underfoot has been washed away.
-            let near = places.iter().min_by(|a, b| {
+            let near = places.iter().filter(|(_, p)| leads(p)).min_by(|a, b| {
                 a.1.at
                     .distance(walker.at)
                     .total_cmp(&b.1.at.distance(walker.at))
             });
             walker.from = *near.expect("there is ground").0;
             walker.to = None;
+            arrived = Some(walker.from);
         }
-        let mut arrived = None;
         let moving = along.abs() > 0.2;
         if moving {
             walker.facing = along.signum();
@@ -460,16 +466,18 @@ impl Downstroke {
         }
     }
 
-    /// Whether a way further on was passed by.
+    /// Whether a way further on was passed by, on any of the ways that lead here.
     fn missed(&self, ahead: f32) -> bool {
         let places = &self.world.now.places;
-        let back = |id: NodeId| {
-            let from = &places.get(&id)?.back;
-            from.iter().copied().find(|b| places.contains_key(b))
-        };
-        let before = std::iter::successors(Some(self.walker.from), |id| back(*id));
-        let near = before.take(14).filter_map(|id| places.get(&id));
-        self.walker.at.x < HOME && near.into_iter().any(|p| p.ahead > ahead + 1.5)
+        let mut seen = HashSet::from([self.walker.from]);
+        let mut row = vec![self.walker.from];
+        for _ in 1..14 {
+            let back = row.iter().filter_map(|id| places.get(id));
+            let back = back.flat_map(|p| p.back.iter().copied());
+            row = back.filter(|id| seen.insert(*id)).collect();
+        }
+        let mut near = seen.iter().filter_map(|id| places.get(id));
+        self.walker.at.x < HOME && near.any(|p| p.ahead > ahead + 1.5)
     }
 
     fn set_seal(&mut self) {
@@ -605,7 +613,10 @@ impl Downstroke {
         }
         let mut order: Vec<_> = groups.into_iter().collect();
         let first = |things: &[&Thing]| things.iter().map(|t| t.born).fold(f32::MAX, f32::min);
-        order.sort_by(|((_, a), x), ((_, b), y)| a.cmp(b).then(first(x).total_cmp(&first(y))));
+        order.sort_by(|((i, a), x), ((j, b), y)| {
+            let age = first(x).total_cmp(&first(y));
+            a.cmp(b).then(age).then(i.cmp(j))
+        });
         let mut ground = false;
         for ((root, layer), things) in order {
             if layer > Layer::Ground && !ground {
@@ -633,11 +644,11 @@ impl Downstroke {
                 now.max(latest) + 4.5
             };
             self.busy.insert(key.clone(), (stamp, until));
-            // Leaves, water and mist never quite rest. What is painted once does.
+            // Leaves, water, clouds and mist never quite rest. What is painted once does.
             let moves = !matches!(
                 layer,
                 Layer::Sky | Layer::Farthest | Layer::Far | Layer::Stone
-            );
+            ) || things.iter().any(|t| t.class == Class::Cloud);
             let id = match self.meshes.get(&key) {
                 Some(&id) if now > until && !moves => id,
                 _ => {
@@ -903,8 +914,7 @@ impl Game for Downstroke {
         self.write(playing, middle, &mut all);
         self.scene.instances = all;
         self.scene.time = self.seconds;
-        let scale = half * 2.0 / 900.0;
-        self.scene.tune[0] = vec3(-middle, MIDDLE, scale).extend(0.0);
+        self.scene.tune[0] = vec3(-middle, MIDDLE, half * 2.0).extend(0.0);
         let far = half / 25f32.to_radians().tan();
         let eye = vec3(-middle, MIDDLE, far);
         let camera = Camera::new(eye, eye - Vec3::Z);
@@ -1170,5 +1180,221 @@ mod tests {
         assert!(game.world.ink() > before + cost * 0.5);
         (0..60).for_each(|_| game.world.tick());
         assert_eq!(game.world.count(Class::Bamboo), 0);
+    }
+
+    /// A river that runs onward from a place.
+    fn river(game: &mut Downstroke, x: f32) -> NodeId {
+        let (_, y) = game.world.floor(vec2(x, 0.0)).unwrap();
+        let line = vec![vec2(x, y)];
+        game.world.plant(&Shape::River { line, way: 1.0 }, 9.0)
+    }
+
+    fn stand_of_bamboo(game: &mut Downstroke, x: f32, want: i32) -> NodeId {
+        let shape = bamboo_at(game, x, want);
+        game.world.plant(&shape, 20.0)
+    }
+
+    fn bamboo_at(game: &Downstroke, x: f32, want: i32) -> Shape {
+        let (place, y) = game.world.floor(vec2(x, 0.0)).unwrap();
+        Shape::Bamboo {
+            place,
+            at: vec2(x, y),
+            want,
+            toward: 0.0,
+        }
+    }
+
+    /// How many culms a stand of bamboo is to have, and whether it is held.
+    fn bamboo_is(game: &Downstroke, stroke: NodeId) -> (i32, bool) {
+        let mut things = game.world.now.things.iter();
+        let bamboo = things.find(|t| t.id == stroke).unwrap();
+        (bamboo.n, bamboo.flag)
+    }
+
+    #[test]
+    fn what_was_foreseen_comes_true_if_planted_at_once() {
+        for seed in 1..=12 {
+            let mut game = Downstroke::new(seed).unwrap();
+            (0..seed * 7).for_each(|_| game.world.tick());
+            let shape = bamboo_at(&game, 13.4, 9);
+            let job = game.world.look_ahead(&shape, FORESIGHT);
+            let (_, seen) = job.into_result().unwrap();
+            let stroke = game.world.plant(&shape, 20.0);
+            (0..FORESIGHT).for_each(|_| game.world.tick());
+            let culms = |things: &[Thing], root| -> Vec<Vec2> {
+                let of = |t: &&Thing| t.class == Class::Culm && t.root == Some(root);
+                things.iter().filter(of).map(|t| t.at).collect()
+            };
+            assert_eq!(
+                culms(&seen.things, stroke),
+                culms(&game.world.now.things, stroke),
+                "scroll {seed}"
+            );
+        }
+    }
+
+    #[test]
+    fn bamboo_grows_from_drinking_only_once() {
+        let mut game = play(Some(42.0), "0 end");
+        let bamboo = stand_of_bamboo(&mut game, 38.0, 8);
+        for _ in 0..3 {
+            let river = river(&mut game, 36.0);
+            (0..30).for_each(|_| game.world.tick());
+            assert_eq!(bamboo_is(&game, bamboo), (15, false));
+            assert!(game.world.wash(river));
+            game.world.tick();
+        }
+    }
+
+    #[test]
+    fn bamboo_does_not_rest_on_what_leads_nowhere() {
+        let mut game = play(Some(14.0), "0 end");
+        let (ground, y) = game.world.floor(vec2(20.5, -1.5)).unwrap();
+        let (at, on) = (vec2(20.5, y), Some(ground));
+        game.world.plant(&Shape::Stone { at, size: 1.0, on }, 9.0);
+        let bamboo = stand_of_bamboo(&mut game, 13.4, 9);
+        (0..120).for_each(|_| game.world.tick());
+        assert!(bamboo_is(&game, bamboo).1);
+        let here = &game.world.now.places[&game.walker.from];
+        assert!(here.ahead > 30.0, "it leads to {}", here.ahead);
+    }
+
+    #[test]
+    fn nobody_walks_on_bamboo_that_hangs_in_the_air() {
+        let mut game = play(Some(14.0), "0 end");
+        // A mountain that reaches out over the gap from the other side.
+        let line = [(16.8, -0.6), (18.5, 1.0), (21.0, -1.6)].map(|(x, y)| vec2(x, y));
+        let rest = game.world.plant(&Shape::Mountain(line.to_vec()), 20.0);
+        let bamboo = stand_of_bamboo(&mut game, 13.4, 9);
+        (0..120).for_each(|_| game.world.tick());
+        assert!(bamboo_is(&game, bamboo).1, "it rests on the mountain");
+        // Out onto it, and then what it rests on is gone.
+        (0..60).for_each(|_| game.walk(1.0, 0.0, 1.0 / 120.0));
+        let under = &game.world.now.places[&game.walker.from];
+        assert_eq!(under.class, Class::Culm, "{}", game.describe());
+        assert!(game.world.wash(rest));
+        game.world.tick();
+        assert!(!bamboo_is(&game, bamboo).1);
+        let culms = |p: &&Place| p.class == Class::Culm;
+        for culm in game.world.now.places.values().filter(culms) {
+            assert!(culm.onward.is_empty() && culm.back.is_empty());
+        }
+        game.walk(0.0, 0.0, 1.0 / 120.0);
+        let under = &game.world.now.places[&game.walker.from];
+        assert_ne!(under.class, Class::Culm);
+        assert!(!under.back.is_empty());
+        assert!(game.world.wash(bamboo), "nobody stands on it");
+    }
+
+    #[test]
+    fn bamboo_goes_with_the_mountain_it_grew_on() {
+        let mut game = play(Some(14.0), "0 end");
+        let line = [
+            (20.5, -1.5),
+            (23.0, 2.5),
+            (25.0, 1.5),
+            (28.0, 4.5),
+            (31.0, 2.6),
+        ];
+        let line = line.map(|(x, y)| vec2(x, y)).to_vec();
+        let mountain = game.world.plant(&Shape::Mountain(line), 20.0);
+        (0..40).for_each(|_| game.world.tick());
+        let (place, y) = game.world.floor(vec2(25.0, 9.0)).unwrap();
+        assert_eq!(game.world.now.places[&place].class, Class::Ridge);
+        let (at, want, toward) = (vec2(25.0, y), 8, 0.0);
+        let shape = Shape::Bamboo {
+            place,
+            at,
+            want,
+            toward,
+        };
+        game.world.plant(&shape, 20.0);
+        (0..20).for_each(|_| game.world.tick());
+        // Not while you are up on it.
+        let mut places = game.world.now.places.iter();
+        let culm = places.find(|(_, p)| p.class == Class::Culm).unwrap();
+        let (you, culm, ground) = (game.world.you, *culm.0, game.walker.from);
+        game.world.apply("Stand", &[you.into(), culm.into()]);
+        assert!(!game.world.wash(mountain));
+        game.world.apply("Stand", &[you.into(), ground.into()]);
+        let before = game.world.ink();
+        assert!(game.world.wash(mountain));
+        assert_eq!(game.world.count(Class::Bamboo), 0);
+        assert_eq!(game.world.count(Class::Culm), 0);
+        assert!((game.world.ink() - before - 32.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn reeds_keep_their_distance() {
+        for seed in 1..=12 {
+            let mut game = Downstroke::new(seed).unwrap();
+            river(&mut game, 36.0);
+            (0..600).for_each(|_| game.world.tick());
+            let all = |class| {
+                let things = game.world.now.things.iter();
+                things.filter(move |t| t.class == class).map(|t| t.at.x)
+            };
+            // Each with the water it grew by.
+            let nearest = |x: f32| {
+                let by = |a: &f32, b: &f32| (a - x).abs().total_cmp(&(b - x).abs());
+                all(Class::Water).min_by(by).unwrap()
+            };
+            let reeds: Vec<_> = all(Class::Reed).map(|x| (x, nearest(x))).collect();
+            assert!(reeds.len() > 1, "scroll {seed}");
+            for (i, a) in reeds.iter().enumerate() {
+                for b in &reeds[..i] {
+                    // The later one kept clear of the one that was there.
+                    let far = (a.0 - b.1).abs().max((b.0 - a.1).abs());
+                    assert!(far >= 0.8, "scroll {seed}: {a:?} and {b:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_way_passed_by_is_found_on_any_way_back() {
+        let mut game = play(Some(14.0), "0 end");
+        let here = game.walker.from;
+        let before = game.world.now.places[&here].back[0];
+        let far = |a: &NodeId, b: &NodeId| {
+            let x = |id| game.world.now.places[id].at.x;
+            x(a).total_cmp(&x(b))
+        };
+        let first = *game
+            .world
+            .now
+            .places
+            .keys()
+            .min_by(|a, b| far(a, b))
+            .unwrap();
+        let places = &mut game.world.now.places;
+        let ahead = places[&here].ahead;
+        // One way back leads to nothing, and the other to where a bridge begins.
+        places.get_mut(&here).unwrap().back.insert(0, first);
+        assert!(!game.missed(ahead));
+        game.world.now.places.get_mut(&before).unwrap().ahead = 31.0;
+        assert!(game.missed(ahead));
+    }
+
+    #[test]
+    fn leaves_lie_over_each_other_in_the_same_order_in_every_picture() {
+        let mut game = play(Some(64.0), "0 end");
+        let (at, size) = (vec2(70.0, 5.0), 1.2);
+        game.world.plant(&Shape::Moon { at, size }, 22.0);
+        (0..100).for_each(|_| game.world.tick());
+        let mut order = || -> Vec<NodeId> {
+            game.view(0.0);
+            let leaf = |mesh: MeshId| {
+                game.meshes.iter().find_map(|(key, &of)| match key {
+                    Key::Group(id, Layer::Small) if of == mesh => Some(*id),
+                    _ => None,
+                })
+            };
+            let all = game.scene.instances.iter();
+            all.filter_map(|i| leaf(i.mesh)).collect()
+        };
+        let first = order();
+        assert_eq!(first.len(), 10);
+        (0..20).for_each(|_| assert_eq!(order(), first));
     }
 }

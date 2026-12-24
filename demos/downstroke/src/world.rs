@@ -561,6 +561,9 @@ impl World {
     }
 
     pub fn plant(&mut self, shape: &Shape, cost: f32) -> NodeId {
+        // An engine keeps the plans it has made for searching, and they decide the
+        // order of matches. With a new one it goes as it did in `look_ahead`.
+        self.engine = Engine::new(self.laws.program.clone());
         let stroke = plant(&mut self.engine, &mut self.graph, self.you, shape, cost);
         self.read(self.now.seconds);
         stroke

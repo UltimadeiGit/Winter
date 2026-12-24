@@ -38,7 +38,6 @@ struct Work {
     /// What it was cast on to.
     from: usize,
     edge: usize,
-    climbed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -388,7 +387,7 @@ impl Selvedge {
     }
 
     /// Where the next row of something goes.
-    fn row_after(&self, work: &Work) -> ((Vec3, Vec3), bool) {
+    fn row_after(&self, work: &Work) -> (Vec3, Vec3) {
         let n = work.rows.len();
         let (last, _) = *work.rows.last().expect("there is a first row");
         if work.pattern != Pattern::Rib {
@@ -398,17 +397,18 @@ impl Selvedge {
                 0.0
             };
             let low = droop * (2 * n) as f32;
-            return ((last + work.way * GAUGE - Vec3::Y * low, work.way), false);
+            return (last + work.way * GAUGE - Vec3::Y * low, work.way);
         }
         let top = self.lands(work, last + work.way * 0.4);
         if top.is_some_and(|top| top > last.y + 0.12) {
-            return ((last + Vec3::Y * GAUGE, Vec3::Y), true);
+            return (last + Vec3::Y * GAUGE, Vec3::Y);
         }
-        if work.climbed {
-            return ((last + work.way * GAUGE, work.way), true);
+        // Up a wall already, and now over its top. The first row always faces up.
+        if work.rows[1..].iter().any(|r| r.1 == Vec3::Y) {
+            return (last + work.way * GAUGE, work.way);
         }
         let step = work.way * 0.12 + Vec3::Y * 0.25;
-        ((last + step, step.normalize()), false)
+        (last + step, step.normalize())
     }
 
     fn knit(&mut self, tick: &Tick) {
@@ -477,7 +477,6 @@ impl Selvedge {
                     rows: vec![(from + way * 0.14 + Vec3::Y * 0.02, up)],
                     from: on,
                     edge,
-                    climbed: false,
                 });
                 self.works.len() - 1
             }
@@ -491,9 +490,8 @@ impl Selvedge {
                 self.too_far(pattern);
                 return;
             }
-            let (row, climbed) = self.row_after(&self.works[work]);
+            let row = self.row_after(&self.works[work]);
             self.works[work].rows.push(row);
-            self.works[work].climbed = climbed;
         }
         let w = &self.works[work];
         let (at, up) = w.rows[n];
@@ -1482,6 +1480,22 @@ mod tests {
             &climb.replacen("0 axis", "0 tap back\n0 axis", 1),
         );
         assert!(plain.feet[1].y < 1.0, "{}", plain.describe());
+    }
+
+    #[test]
+    fn a_rib_pulled_back_leans_again() {
+        let mut game = play(Some(34.0), "0 axis move 1 0\n60 press knit\n100 end");
+        let mut work = game.works.pop().expect("a rib was begun");
+        // As if it had been begun a metre further from the cliff.
+        work.rows = vec![(work.rows[0].0 - work.way, Vec3::Y)];
+        while work.rows.len() < 3 || work.rows.last().is_some_and(|r| r.1 != Vec3::Y) {
+            assert!(work.rows.len() < 20, "it should come to the wall");
+            work.rows.push(game.row_after(&work));
+        }
+        let was = work.rows.clone();
+        assert!(was.len() > 4, "it should lean for a while");
+        work.rows.truncate(3);
+        assert_eq!(game.row_after(&work), was[3]);
     }
 
     #[test]

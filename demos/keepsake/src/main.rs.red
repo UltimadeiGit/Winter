@@ -4,7 +4,7 @@ Notes on main.rs: arguments, settings, and the two ways to run.
 at: file
 kind: overview
 concepts: game-loop scripted-play
-hash: 9256bf1c033c
+hash: e98d97d6f9ec
 up: 99b79ae1
 
 Reads the arguments, makes a [[src/game.rs#keepsake-struct|Keepsake]] and hands it to one of the engine's two loops: a window ([[winter:crates/winter-app/src/run.rs#run-window]]) or a script. All else is in the other three modules: `world` (the graphs), `game` (you), and `draw` with `shapes` (the picture).
@@ -13,17 +13,17 @@ Reads the arguments, makes a [[src/game.rs#keepsake-struct|Keepsake]] and hands 
 at: 44-55
 sym: fn run() -> Result<(), Failure>
 kind: usage pitfall
-hash: 8f93916ba3ea
-up: 5c1d7cae
+hash: de3e7fbd2be3
+up: f799dead
 
 Options may stand anywhere: `--chapter 3 run a.script out` and `run a.script out --chapter 3` are the same. The demos use that ([[demo:the-press]]).
 
 - `--chapter 9` isn't an error but chapter 5: the number is clamped. What each chapter skips is in [[src/game.rs#skip-to]].
 - `--frames N` works only with a window. It closes after N frames.
-- An option it doesn't know counts as a word, and any words but `run SCRIPT FOLDER` print the help. So a misspelt `--chaptr 3` shows the help, with exit code 0.
+- An option it doesn't know, such as a misspelt `--chaptr 3`, is an error. Any words but `run SCRIPT FOLDER` print the help.
 
 ## config
-at: 56-65
+at: 59-68
 sym: let config = Config
 kind: purpose rationale
 concepts: finish-shader four-inks
@@ -35,7 +35,7 @@ up: bd4f10cf
 1600 × 900 is also the size of a script's pictures. The 900 occurs twice more, in [[src/game.rs#view]] and in [[src/riso.wgsl#unit]].
 
 ## run-a-script
-at: 76-84
+at: 79-87
 sym: ["run", script, folder] =>
 kind: usage
 concepts: scripted-play

@@ -115,14 +115,22 @@ test('comments and text do not leak', () => {
   expect('rule R { x:N; modify { --- emit("never ends\n); } }\nrule S { }', 'S', RULE);
 });
 
+/** The lines of a file with nothing where its comments were. */
+function withoutComments(text) {
+  const blank = (found) => (found.startsWith('"') ? found : found.replace(/[^\r\n]/g, ' '));
+  return text.replace(/"(?:\\.|[^"\\\r\n])*"|\/\*[\s\S]*?\*\/|\/\/.*/g, blank).split(/\r?\n/);
+}
+
 test('every file in the repository comes out balanced', () => {
   const files = execSync('git ls-files -z -- "*.grg" "*.gm"', { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
   assert.ok(files.length > 10);
   const starts = /^(rule|test|pattern|function|procedure|var|ref|enum|abstract|const|node|edge|class|undirected|directed|arbitrary|#)/;
   for (const file of files) {
-    const lines = read(readFileSync(join(root, file), 'utf8'));
-    lines.forEach(({ line, depth, tokens }, i) => {
-      if (starts.test(line)) {
+    const text = readFileSync(join(root, file), 'utf8');
+    const code = withoutComments(text);
+    read(text).forEach(({ depth, tokens }, i) => {
+      // A line of a comment may begin with any of these words.
+      if (starts.test(code[i])) {
         assert.equal(depth, 1, file + ':' + (i + 1) + ' is still inside what came before it');
       }
       for (const { text, scopes } of tokens) {

@@ -106,14 +106,14 @@ up: 203d9d09
 - a character who walks, jumps or climbs: [[concept:walker]], [[activity:predict-climb]];
 - a surface that bends or tears: [[concept:mesh-as-graph]], [[activity:predict-normals]], [[activity:trace-path]];
 - see-through paint: [[concept:wash]], [[activity:predict-wash]];
-- 2D with lamps and shadows: [[concept:flat-picture]], then [[crates/winter-render/src/flat.rs#file]] and the pitfall in [[crates/winter-render/src/flat.rs#flat-lamp]].
+- 2D with lamps and shadows: [[concept:flat-picture]], then [[crates/winter-render/src/flat.rs#file]] and what a lamp does at the edge of the screen, in [[crates/winter-render/src/flat.rs#flat-lamp]].
 
 Come back for the others when you need them.
 
 ## step-line
 kind: step
 visit: [[crates/winter-app/src/run.rs#frame]]
-up: c3ec74ba
+up: 48d199ff
 
 **11. Draw the line.** Read how a frame goes in a window and compare it with [[crates/winter-app/src/run.rs#run-script]]. Now answer the question from the start, in three sentences, and ask the tutor to check it.
 

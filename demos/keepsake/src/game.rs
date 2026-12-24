@@ -195,7 +195,7 @@ impl Keepsake {
             vec3(1.2, 0.0, 9.4),
             vec3(1.0, 0.0, 6.6),
             vec3(-1.6, 0.0, -2.8),
-            vec3(1.6, 0.0, -4.2),
+            vec3(4.6, 0.0, -4.0),
             vec3(7.9, 0.0, -3.7),
         ];
         let twins = [None, None, None, Some(1), Some(2)];
@@ -243,10 +243,7 @@ impl Keepsake {
             };
             self.world.apply_in(here, "Put", &at(to));
         }
-        let mut you = start[chapter as usize - 1];
-        if chapter == 4 {
-            you = vec3(4.6, 0.0, -4.0);
-        }
+        let you = start[chapter as usize - 1];
         self.world.set_you(you, 0.0);
         self.you = [you; 2];
         self.poses.clear();
@@ -259,6 +256,19 @@ impl Keepsake {
     }
 
     // ---- Where things are
+
+    /// A world as it is seen. Sheep take their time to get to where they are, and
+    /// until then they are touched where they walk.
+    fn seen(&self, id: GraphId) -> Place {
+        let mut place = self.world.places[&id].clone();
+        let sheep = |t: &&mut Thing| t.kind == Kind::Sheep && !t.held;
+        for sheep in place.things.iter_mut().filter(sheep) {
+            if let Some(pose) = self.poses.get(&(id, sheep.body.node)) {
+                sheep.body.at = pose.at[1].with_y(sheep.body.at.y);
+            }
+        }
+        place
+    }
 
     fn globe_at(&self, place: GraphId, glass: i32) -> Option<Vec3> {
         let globe = self.world.places[&place].globe(glass)?;
@@ -435,7 +445,7 @@ impl Keepsake {
     /// The thing on the ground nearest to being in front of you.
     fn within_reach(&self) -> Option<Thing> {
         let front = self.you[1] + Quat::from_rotation_y(self.facing) * Vec3::NEG_Z * 0.5;
-        let place = self.world.place();
+        let place = self.seen(self.world.here());
         let far = |t: &Thing| t.flat().distance(flat(front)) - t.radius();
         let all = place.things.iter().filter(|t| !t.held && far(t) < 1.0);
         // What can be lifted comes before what cannot.
@@ -487,7 +497,7 @@ impl Keepsake {
             } else {
                 held.radius() - 0.1
             };
-            let (place, you) = (self.world.place(), flat(self.you[1]));
+            let (place, you) = (self.seen(here), flat(self.you[1]));
             let near = (0..70).map(|k| at + Vec2::from_angle(k as f32 * 2.4) * k as f32 * 0.025);
             let mut free =
                 near.filter(|p| place.blocked(*p, wide) <= 0.0 && p.distance(you) > wide + WIDE);
@@ -512,7 +522,7 @@ impl Keepsake {
     }
 
     fn print(&mut self) {
-        let place = self.world.place();
+        let place = self.seen(self.world.here());
         let globe = |at: Vec2| {
             let mut all = place.things.iter();
             all.find(|t| t.kind == Kind::Globe && !t.held && t.flat().distance(at) < 0.5)
@@ -553,9 +563,9 @@ impl Keepsake {
         }
     }
 
-    /// What a hand over a place in a globe would close on. None in `Err` is you.
+    /// What a hand over a place in a globe would close on. No thing at the end is you.
     fn under(&self, glass: i32, over: Vec2) -> Option<(Vec3, f32, Option<Thing>)> {
-        let place = &self.world.places[&self.world.inside(glass)];
+        let place = self.seen(self.world.inside(glass));
         let far = |at: Vec2, r: f32| at.distance(over) - r * 0.7;
         let things = place
             .things
@@ -577,7 +587,7 @@ impl Keepsake {
 
     /// Where something let go of over a place in a globe would come to rest.
     fn landing(&self, glass: i32, over: Vec2, held: &Thing) -> Result<Vec2, &'static str> {
-        let place = &self.world.places[&self.world.inside(glass)];
+        let place = self.seen(self.world.inside(glass));
         let level = held.body.level + 1;
         let r = held.kind.radius() * grown(level);
         let mut at = over;
@@ -737,7 +747,7 @@ impl Keepsake {
     fn walk(&mut self, tick: &Tick) {
         let way = tick.input.axis("move");
         let push = Quat::from_rotation_y(self.yaw) * vec3(way.x, 0.0, -way.y);
-        let place = self.world.place();
+        let place = self.seen(self.world.here());
         let mut at = self.you[1];
         if push.length() > 0.1 {
             self.facing = f32::atan2(-push.x, -push.z);
@@ -800,7 +810,7 @@ impl Keepsake {
                     dip: 0.0,
                 };
             } else {
-                let to = Self::footing(&self.world.places[&id], self.you[1]);
+                let to = Self::footing(&self.seen(id), self.you[1]);
                 self.mode = Mode::Fall {
                     glass: globe.glass,
                     from: self.you[1],
@@ -1482,6 +1492,26 @@ mod tests {
         assert!(game.world.place().lifted, "{}", game.describe());
         // It took a print: one world is not enough to be two people.
         assert!(game.world.glasses.len() > 1);
+    }
+
+    #[test]
+    fn sheep_are_bumped_into_where_they_are_seen() {
+        let mut game = Keepsake::new().unwrap();
+        let sheep = |g: &Keepsake| {
+            let all = &g.world.place().things;
+            *all.iter().find(|t| t.kind == Kind::Sheep).unwrap()
+        };
+        let old = sheep(&game).flat();
+        while sheep(&game).flat().distance(old) < 1.0 {
+            game.world.apply("Turn", &[]);
+        }
+        // It has only just set off, and you walk at it from two steps away.
+        game.you = [vec3(old.x, 0.0, old.y + 2.0); 2];
+        let script = Script::parse("0 axis move 0 1\n48 end", &bindings()).unwrap();
+        run_script(&mut game, &script, Path::new("."), &Config::default()).unwrap();
+        let shown = game.pose(game.world.here(), sheep(&game).body.node);
+        let gap = flat(shown.unwrap().at[1]).distance(flat(game.you[1]));
+        assert!(gap > 0.7, "{gap} from the middle of a sheep");
     }
 
     /// Whoever only pushes buttons may get nowhere, but the game goes on.

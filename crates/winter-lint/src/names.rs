@@ -464,7 +464,7 @@ impl<'a> Resolver<'a> {
             }
             Statement::Break(_) | Statement::Continue(_) => {}
             Statement::Return(_, values) => values.iter().for_each(|v| self.visit(v)),
-            Statement::Execute(sequence) => self.scoped(|r| r.sequence(sequence)),
+            Statement::Execute(_, sequence) => self.scoped(|r| r.sequence(sequence)),
         }
     }
 

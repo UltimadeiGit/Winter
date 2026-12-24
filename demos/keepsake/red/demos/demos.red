@@ -45,7 +45,7 @@ up: 8e3d802d
 kind: demo
 concepts: print-parts-ways glass-number four-inks
 about: [[rules/keepsake.grg#print]]
-up: 98ae4e7d
+up: 7da54985
 
 **A copy of the world, and the original inside it.** It starts at chapter 3, with the canal bridged. You carry the globe to the press, pull the lever, and go into the print. The pictures:
 1. the globe on the blue bed, and an empty yellow tray;
@@ -99,7 +99,7 @@ up: 98ae4e7d
 kind: demo
 concepts: self-held-world drawn-again
 about: [[rules/keepsake.grg#lift-yourself]]
-up: 651ec0c0
+up: db2d3423
 
 **The ending.** It gives the game away, so play it first if you mean to. It starts at chapter 5, with both gates open. You step onto the exit beside your globe and reach in. The pictures:
 1. you, small, on the steps of the exit in the globe, and your hand above you. The large figure in teal is your giant twin, on the big plate;

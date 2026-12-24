@@ -14,6 +14,8 @@ const LONGEST_STEP: f32 = 0.1;
 const SHORTEST_STEP: f32 = 0.001;
 /// Rounding allowance when deciding where two faces meet.
 const SLACK: f32 = 1e-3;
+/// How far off the surface to look for ledges that are lower than `LIFT`.
+const LOW: f32 = SLACK * 0.5;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Stop {
@@ -141,15 +143,32 @@ impl World {
             }
         }
 
-        // An outside corner: look back at the side we have just passed.
-        let side = self
+        // Something so low that the first look went over it.
+        let ledge = self
             .ray(
-                here + ahead * step - normal * LIFT,
-                -ahead,
-                step + LIFT * 4.0,
+                here - ahead * SLACK + normal * LOW,
+                ahead,
+                step + SLACK * 2.0,
             )
-            .filter(|hit| hit.normal.dot(ahead) > 1e-3)?;
-        join(&side).map(|after| Next::Fold(after, side))
+            .filter(|hit| hit.normal.dot(ahead) < -1e-3);
+        if let Some(ledge) = ledge
+            && let Some(after) = join(&ledge)
+        {
+            return Some(Next::Fold(after, ledge));
+        }
+
+        // An outside corner: look back at the side we have just passed. What is right
+        // under the surface comes first, as something thin may lie on something else.
+        [LOW, LIFT].into_iter().find_map(|depth| {
+            let side = self
+                .ray(
+                    here + ahead * step - normal * depth,
+                    -ahead,
+                    step + LIFT * 4.0,
+                )
+                .filter(|hit| hit.normal.dot(ahead) > 1e-3)?;
+            join(&side).map(|after| Next::Fold(after, side))
+        })
     }
 }
 
@@ -227,6 +246,47 @@ mod tests {
         let back = world.walk(&walk.point, Vec3::NEG_Y, 4.5, |_| true);
         assert_near(back.point.position, Vec3::ZERO);
         assert_eq!(back.point.object, 1);
+    }
+
+    #[test]
+    fn climbs_onto_low_ledges_and_down_again() {
+        type Make = fn(Vec3) -> Shape;
+        for make in [Shape::Cuboid as Make, box_mesh as Make] {
+            for high in [0.0015, 0.005, 0.01, 0.015, 0.02, 0.025, 0.05] {
+                // Lying on the floor, or reaching down into it.
+                for deep in [0.0, 0.2] {
+                    let mut world = World::default();
+                    // Two of the joins between tiles are hidden under the ledge.
+                    for tile in -4..4 {
+                        let at = Vec3::new(tile as f32 * 0.45 + 0.225, -0.5, 0.0);
+                        let size = Vec3::new(0.45, 1.0, 4.0);
+                        world.add(&make(size), at, Quat::IDENTITY, 1, 0);
+                    }
+                    let at = Vec3::new(0.5, (high - deep) * 0.5, 0.0);
+                    let size = Vec3::new(1.0, high + deep, 4.0);
+                    world.add(&make(size), at, Quat::IDENTITY, 2, 0);
+                    for ticks in [1, 7, 60, 400] {
+                        let mut walk =
+                            world.walk(&below(&world, -0.7, 0.1), Vec3::X, 0.0, |_| true);
+                        let mut go = |distance: f32| {
+                            for _ in 0..ticks {
+                                let step = distance / ticks as f32;
+                                walk = world.walk(&walk.point, walk.direction, step, |_| true);
+                                assert!(walk.stop.is_none(), "{high} {deep} {ticks}: {walk:?}");
+                            }
+                            walk
+                        };
+                        let on = go(1.2 + high);
+                        assert_near(on.point.position, Vec3::new(0.5, high, 0.1));
+                        assert_eq!(on.point.object, 2);
+                        let off = go(0.8 + high);
+                        assert_near(off.point.position, Vec3::new(1.3, 0.0, 0.1));
+                        assert_near(off.direction, Vec3::X);
+                        assert_eq!(off.point.object, 1);
+                    }
+                }
+            }
+        }
     }
 
     #[test]

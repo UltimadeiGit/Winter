@@ -234,8 +234,10 @@ impl Seasons {
         self.sea[0] + (self.sea[1] - self.sea[0]) * self.progress.min(1.0)
     }
 
-    /// Lets time pass for the world, and moves what moves between its ticks.
-    fn flow(&mut self, tick: &Tick) {
+    /// Lets time pass for the world, and moves what moves between its ticks. Says
+    /// whether the world was asked for its next one.
+    fn flow(&mut self, tick: &Tick) -> bool {
+        let mut asked = false;
         let hurry = if tick.input.held("hurry") {
             self.tuning.hurry
         } else {
@@ -257,6 +259,7 @@ impl Seasons {
                 };
                 self.flow.tick(standing);
                 self.waiting = true;
+                asked = true;
             }
         }
         let feet = self.feet();
@@ -285,6 +288,7 @@ impl Seasons {
         }
         // Being carried is not falling, however fast it goes.
         self.feet[1].y += carried.clamp(-0.5, 0.5);
+        asked
     }
 
     fn walk(&mut self, tick: &Tick) {
@@ -319,7 +323,8 @@ impl Seasons {
         self.sunk = match self.footing {
             Footing::Mirror if still => self.sunk + tuning.sinking * tick.seconds,
             Footing::Mirror => (self.sunk - 3.0 * tick.seconds).max(0.0),
-            _ if self.sunk > DEEP => self.sunk,
+            // Once it has let go, it does not bear anyone who is still below it.
+            _ if self.sunk > DEEP && feet.y < self.sea_now() => self.sunk,
             _ => (self.sunk - tick.seconds).max(0.0),
         };
 
@@ -412,8 +417,8 @@ impl Seasons {
         if tick.input.pressed("gather") {
             if let Some(seed) = self.near(&self.look.seeds, reach) {
                 self.change("TakeSeed", seed.node);
-            } else if let Some(plant) = self.near(&self.look.ripe, reach + 1.0) {
-                self.change("Pick", plant.node);
+            } else if let Some(bulb) = self.near(&self.look.ripe, reach + 1.0) {
+                self.change("Pick", bulb.node);
             }
         }
         if tick.input.pressed("plant")
@@ -588,8 +593,8 @@ impl Seasons {
         }
         if let Some(seed) = self.near(&self.look.seeds, reach) {
             marks.push((seed.at, 0.35, SEED));
-        } else if let Some(plant) = self.near(&self.look.ripe, reach + 1.0) {
-            marks.push((plant.at, 0.6, vec3(1.0, 0.6, 0.75)));
+        } else if let Some(bulb) = self.near(&self.look.ripe, reach + 1.0) {
+            marks.push((bulb.at, 0.6, vec3(1.0, 0.6, 0.75)));
         }
         for (at, size, color) in marks {
             let size = size * (1.0 + (self.seconds * 4.0).sin() * 0.06);
@@ -784,8 +789,9 @@ impl Game for Seasons {
         if tick.input.pressed("graph") {
             self.toggle_graph();
         }
-        self.flow(tick);
-        if let Some(future) = self.flow.future(self.patient && !self.future) {
+        let asked = self.flow(tick);
+        // There is one forecast for each tick of the world, if it is waited for.
+        if let Some(future) = self.flow.future(self.patient && (asked || !self.future)) {
             let beyond = self.scene.beyond.as_mut().expect("made at the start");
             let (sky, light) = future.sky(self.feet[1]);
             beyond.background = sky;
@@ -1019,6 +1025,22 @@ mod tests {
     }
 
     #[test]
+    fn pressing_twice_at_once_picks_one_bulb() {
+        // While bulbs are ripe, in a year long enough for plants to have two.
+        let mut game = game_with(0.33, 240.0);
+        let ripe = game.look.ripe.clone();
+        let alone = ripe.iter().any(|bulb| {
+            game.place(bulb.at.x + 0.5, bulb.at.z, 0.0);
+            let reach = game.tuning.reach;
+            game.near(&game.look.seeds, reach).is_none()
+                && game.near(&game.look.ripe, reach + 1.0).is_some()
+        });
+        assert!(alone, "a plant with no seed beside it");
+        play(&mut game, "0 tap gather\n3 tap gather\n60 end");
+        assert_eq!(game.look.carried_seeds, 1);
+    }
+
+    #[test]
     fn the_mirror_bears_only_those_who_move() {
         let mut game = game(0.98);
         // Off the island, where there is nothing else to stand on.
@@ -1058,5 +1080,21 @@ mod tests {
             let clod = game.clods.iter().find(|c| c.plant == plant).unwrap();
             assert!((game.feet().y - clod.now).abs() < 0.05);
         }
+    }
+
+    #[test]
+    fn the_mirror_bears_you_again_after_you_sank_onto_land() {
+        // Where the ground has dropped, which it has no time for in a short year.
+        let mut game = game_with(0.97, 240.0);
+        let cells = game.look.land.cells.iter().map(|c| c.middle);
+        let low = cells.min_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+        game.place(low.x, low.z, 0.0);
+        play(&mut game, "900 end");
+        assert_eq!(game.footing, Footing::Ground, "{}", game.describe());
+        assert!(game.feet().y < game.sea_now(), "it is under the mirror");
+        // Out on the open sea.
+        game.place(0.0, 60.0, 0.0);
+        play(&mut game, "0 axis move 0 -1\n240 end");
+        assert_eq!(game.footing, Footing::Mirror, "{}", game.describe());
     }
 }

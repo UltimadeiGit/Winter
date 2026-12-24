@@ -4,7 +4,7 @@ Notes on main.rs: the command line, and the two ways to run horizon.
 at: file
 kind: overview
 concepts: game-loop scripted-play
-hash: 5f9d5fce4edf
+hash: 611e32f341bf
 
 Reads the arguments, then plays the game in a window or from a script. All of the game is in [[src/game.rs]].
 
@@ -13,16 +13,16 @@ The four modules, from the inside out: `world` holds the graph and applies rules
 ## arguments
 at: 46-57
 sym: fn run() -> Result
-kind: usage pitfall
-hash: 521a6a680123
+kind: usage
+hash: 7813d3c0933a
 up: 2e5118c8
 
-Everything that isn't `--frames` or `--awake` is a word, and the words choose the mode.
+Everything that doesn't begin with `--` is a word, and the words choose the mode.
 
-**Pitfall:** a flag that doesn't exist counts as a word too. `horizon --awke` isn't reported as a mistake. It prints the help and ends, as any unknown pair of words does. And `--frames` is accepted with `run` but does nothing there: a script says for itself when it ends ([[winter:crates/winter-app/src/script.rs#parse]]).
+A flag that doesn't exist is an error, except `--help`. Words it doesn't know print the help. `--frames` is accepted with `run` but does nothing there: a script says for itself when it ends ([[winter:crates/winter-app/src/script.rs#parse]]).
 
 ## config
-at: 58-67
+at: 61-70
 sym: let config = Config
 kind: rationale
 concepts: fixed-step
@@ -34,7 +34,7 @@ The game keeps Winter's usual 120 ticks a second. The world's rules run 30 times
 `fog_distance` is 420, further than the flat land is wide (340), so that far mountains are still seen (inferred).
 
 ## modes
-at: 69-95
+at: 72-98
 sym: match words[..] {
 kind: usage runtime
 concepts: scripted-play

@@ -1,7 +1,7 @@
 //! Turns a graph of points and faces into triangles, and keeps them up to date.
 
 use glam::Vec3;
-use winter_graph::{Graph, Model, NodeId, TypeId, Value};
+use winter_graph::{EdgeId, Graph, Model, NodeId, TypeId, Value};
 use winter_render::{Mesh, Motion, Patch, Vertex};
 
 /// Gaps shorter than this are sent along, as many small writes cost more.
@@ -176,10 +176,7 @@ impl Skin {
                 let Some(edge) = version.edge_at(place) else {
                     continue;
                 };
-                if !model
-                    .edges
-                    .is_a(version.edge_class(edge), self.names.corner)
-                {
+                if !self.is_corner(version, edge) {
                     continue;
                 }
                 let (from, to) = (version.source(edge).place(), version.target(edge).place());
@@ -295,10 +292,16 @@ impl Skin {
         new.position != old.position || motion != old_motion
     }
 
+    /// Whether an edge leads from a face to one of its corners.
+    fn is_corner(&self, graph: &Graph, edge: EdgeId) -> bool {
+        let edges = &graph.model().edges;
+        edges.is_a(graph.edge_class(edge), self.names.corner)
+    }
+
     fn faces_at<'a>(&'a self, graph: &'a Graph, node: NodeId) -> impl Iterator<Item = NodeId> + 'a {
         graph
             .incoming(node)
-            .filter(|&edge| graph.edge_class(edge) == self.names.corner)
+            .filter(|&edge| self.is_corner(graph, edge))
             .map(|edge| graph.source(edge))
     }
 
@@ -306,7 +309,7 @@ impl Skin {
         let around = self
             .faces_at(graph, node)
             .flat_map(|face| graph.outgoing(face))
-            .filter(|&edge| graph.edge_class(edge) == self.names.corner)
+            .filter(|&edge| self.is_corner(graph, edge))
             .map(|edge| graph.target(edge).place());
         around
             .filter(|&place| match self.vertices.get(place) {
@@ -321,7 +324,7 @@ impl Skin {
     fn corners(&self, graph: &Graph, face: NodeId) -> [u32; 3] {
         let mut corners = [NOWHERE; 3];
         for edge in graph.outgoing(face) {
-            if graph.edge_class(edge) == self.names.corner
+            if self.is_corner(graph, edge)
                 && let Value::Int(at @ 0..=2) = graph.edge_value(edge, self.names.corner_at)
                 && let Some(vertex) = self.vertices.get(graph.target(edge).place())
             {

@@ -88,11 +88,11 @@ up: 7f4bdf19
 kind: demo
 concepts: crane-from-a-square moving-paper
 about: [[src/crane.rs#file]]
-up: ae656e73
+up: e04e7b7e
 
 **From four pages to a crane.** The end of the game, on paper nobody has walked on. Each `tap fold` starts the next fold.
 
-1. The four pages as one sheet. Look closely at the moths and seals: they are blotched, which is a fault ([[src/crane.rs#ink-height]]).
+1. The four pages as one sheet. All that was printed on them has come along, each shape on top of the one before ([[src/crane.rs#ink-height]]).
 2. Collapsing: the sheet stands on its corners.
 3. The petal fold: long and thin.
 4. The neck and tail go up.

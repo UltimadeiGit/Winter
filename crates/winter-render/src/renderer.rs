@@ -27,6 +27,8 @@ const NORMAL: Format = Format::Rgba16Float;
 const ID: Format = Format::R32Uint;
 const DEPTH: Format = Format::Depth32Float;
 const SHADOW_SIZE: u32 = 4096;
+/// Tells the shader for ink that a scene has media, whatever its sky is drawn in.
+const MEDIA: u32 = 4;
 /// Views drawn in a frame: the main one, and one for each window.
 const VIEWS: usize = 1 + MAX_WINDOWS;
 /// Distance between the globals of one view and the next.
@@ -105,7 +107,7 @@ struct InkParams {
     line_radius: i32,
     supersample: i32,
     view: u32,
-    /// 0 for a scene without media.
+    /// With `MEDIA`, or 0 for a scene without media.
     sky: u32,
     time: f32,
     lines: u32,
@@ -580,7 +582,7 @@ impl Renderer {
                     },
                     supersample: supersample as i32,
                     view: settings.view as u32,
-                    sky: scene.media.as_ref().map_or(0, |m| u32::from(m.sky).max(1)),
+                    sky: scene.media.as_ref().map_or(0, |m| u32::from(m.sky) | MEDIA),
                     time: scene.time,
                     // Text only goes over the finished picture.
                     lines: if i == 0 {
@@ -777,9 +779,13 @@ impl SceneBuffers {
             scene.bounds(&bounds)
         });
         // Refitting the shadow map makes shadow edges shimmer, so only do it
-        // when something has left the area covered.
+        // when something has left the area covered, or most of that is empty. A game
+        // that says itself what to cover keeps the most it has asked for.
         let (covered_centre, covered_radius) = self.shadowed;
-        if to_light != self.to_light || centre.distance(covered_centre) + radius > covered_radius {
+        if to_light != self.to_light
+            || centre.distance(covered_centre) + radius > covered_radius
+            || scene.shadows.is_none() && radius * 2.0 < covered_radius
+        {
             let radius = radius * 1.1;
             self.shadowed = (centre, radius);
             self.to_light = to_light;

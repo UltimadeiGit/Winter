@@ -58,7 +58,7 @@ sym: pub struct Cloth
 kind: invariant
 concepts: loose-end two-copies
 hash: fd88cd6ec689
-up: 06db99db
+up: 686302ef
 
 `stitches` is the thread as a stack: the last in the list is the loose end, the same stitch as the graph's `Tip`. Pulling is `pop` and knitting is `push`.
 
@@ -157,7 +157,7 @@ sym: /// Starts something new
 kind: usage
 concepts: reach pattern-number
 hash: fc571d01ae9f
-up: a6ba0e6b
+up: 0088e84f
 
 `None` means that the pattern can't begin here, as the edge is already too far out ([[rules/selvedge.grg#cast-on]]). A cloth that was begun is always given its first stitch at once by [[src/game.rs#knit-one]]. If it weren't, an empty cloth would stay in the list for good, harmlessly.
 
@@ -176,7 +176,7 @@ sym: /// Begins another row
 kind: usage
 concepts: reach
 hash: 4178c27ab94c
-up: ead7fcaf
+up: 8769d8a0
 
 `false` means "this is as far as it goes", decided by [[rules/selvedge.grg#next-row]]. Rust keeps no list of rows here. The caller has one, for where they go ([[src/game.rs#work]]).
 
@@ -278,7 +278,7 @@ sym: pub fn count
 kind: invariant
 concepts: yarn-conserved
 hash: b90c9afa77d9
-up: a9f0afc1
+up: f5acf922
 
 Asks the graph, not the list, so it would notice if a rule made or deleted a stitch. Every whole-game test compares it before and after ([[src/game.rs#tests]]), and it's the number in the last message.
 

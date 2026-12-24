@@ -22,7 +22,7 @@ The shelf isn't part of the story. It's where the program keeps worlds, so that 
 ## glass-number
 kind: concept
 needs: concept:shelf
-up: aa4f8ec5
+up: 85a0de57
 
 **A globe doesn't hold a world. It holds a number, and the glass with that number holds the world.** It's one step of indirection, like a file name instead of a file.
 
@@ -33,13 +33,13 @@ Three things come of it:
 
 A graph attribute in the globe itself would do the first two as well, as it's a reference too. The number is also something that Rust can index with and that you can read in a printout. What the reason was isn't written down.
 
-Beware: rules that carry a thing from world to world don't carry the number ([[rules/keepsake.grg#held-and-picked]]). Think about it in [[activity:explain-glass]].
+Beware: rules that carry a thing from world to world don't carry the number, and so refuse globes ([[rules/keepsake.grg#held-and-picked]]). Think about it in [[activity:explain-glass]].
 
 ## self-held-world
 kind: concept
 needs: concept:glass-number
 ask: activity:predict-one-rock
-up: e8a8bc1f
+up: ebec753b
 
 **The first world contains a globe that shows the first world.** There are not two worlds that are kept the same, nor a row of ever smaller ones. There's one graph, seen in many places.
 
@@ -70,7 +70,7 @@ Going *in* yourself changes no level. You shrink, but so does all that you measu
 ## across-worlds
 kind: concept
 needs: concept:shelf concept:sequence concept:exec
-up: bb89d823
+up: 88d64861
 
 **A rule can match in only one graph. To move something between two, read it into variables in one, and make it anew from them in the other.**
 
@@ -91,7 +91,7 @@ If both graphs happen to be one, it works all the same.
 ## picked-mark
 kind: concept
 needs: concept:across-worlds
-up: fe88ca6c
+up: 3de9ccb3
 
 **To tell a rule on another graph *which* node you mean, mark the node.** `TakeOut` runs on the shelf. A node in a world isn't on the shelf, so it can't be its parameter. Instead Rust sets `picked` on the node, `TakeOut` goes into the world and takes whatever is marked, and Rust clears the mark ([[src/world.rs#take-out]]).
 
@@ -102,7 +102,7 @@ It's a message left in the graph for a moment. The rule for it: never more than 
 ## print-parts-ways
 kind: concept
 needs: concept:self-held-world
-up: 9db2b2a1
+up: bb6f588d
 
 **A copy is the same world only at the moment it's made.** `copy(g)` gives a new graph, and from then on nothing connects the two ([[rules/keepsake.grg#print]]). It's cheap, as the engine shares pages until one side is written to ([[winter:concept:snapshot]]).
 
@@ -113,7 +113,7 @@ There must be one `You`. The copied one is retyped to a thing, a twin ([[rules/k
 ## shown-and-true
 kind: concept
 needs: concept:fixed-step
-up: 941bc909
+up: 773aa1bd
 
 **The graph says where a thing is. A pose says where it's shown, and follows.** Rules change things in one step: a pencil is over your head, and then it lies across the canal. A [[src/draw.rs#pose|Pose]] in Rust remembers where you last *saw* it, and [[src/game.rs#settle]] lets it fall there.
 
@@ -121,7 +121,7 @@ up: 941bc909
 - Nothing has to wait for an animation. You could walk onto the bridge while it's still in the air.
 - When a thing crosses between worlds, its new pose starts where the old one was *on the screen*, put into the other world's coordinates.
 
-The price is that the two disagree for a while. Sheep show it best: you bump into where one is going ([[rules/keepsake.grg#wander]]).
+The price is that the two disagree for a while. Sheep show it best: the graph has one where it's going ([[rules/keepsake.grg#wander]]), so whatever asks what you bump into must ask for the picture instead ([[src/game.rs#seen]]).
 
 In Unity terms: the rules set `transform` at once on an invisible object, and the visible model chases it.
 

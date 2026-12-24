@@ -59,6 +59,15 @@ struct Shared {
     problems: RefCell<Vec<Error>>,
 }
 
+/// Where the attributes that something had before it was retyped are kept.
+struct Kept {
+    slot: Slot,
+    /// Whether anything reads them. If not, there is no need to.
+    used: bool,
+    /// How many scopes there are around the rewrite that does it.
+    depth: usize,
+}
+
 /// Names visible in one rule, subpattern, function or procedure.
 struct Body<'a> {
     shared: &'a Shared,
@@ -67,9 +76,16 @@ struct Body<'a> {
     sites: u16,
     /// Subpatterns in use here, by the name given to them.
     uses: Vec<HashMap<Arc<str>, (u16, usize)>>,
-    /// Elements that have been retyped, and where their old values are kept.
-    /// A slot is only given out once something reads them.
-    kept: HashMap<Slot, Option<Slot>>,
+    /// Elements that this rewrite retypes, or one around it.
+    kept: HashMap<Slot, Kept>,
+    /// Patterns are matched before anything is retyped, and rewrites run after.
+    in_rewrite: bool,
+    /// In a pattern's `yield`, which may not change the graph.
+    in_yield: bool,
+    /// For each `in` around this, what it has to keep of the graph it leaves.
+    within: Vec<Vec<(Op, Slot)>>,
+    /// How many of those are around the place where each variable was last set.
+    levels: HashMap<Slot, usize>,
     returns: Vec<ValueType>,
 }
 
@@ -355,6 +371,7 @@ fn accepted_by(model: &Model, value_type: &ValueType) -> Option<(Kind, ClassSet)
 
 /// Parts of a rewrite that must be known before the rest can be checked.
 struct Pieces<'a> {
+    retypes: Vec<(&'a ast::Element, Slot, Kind)>,
     nodes: Vec<(&'a ast::Element, Slot)>,
     edges: Vec<(&'a ast::Element, Slot, [Option<Slot>; 2])>,
 }
@@ -368,6 +385,10 @@ impl<'a> Body<'a> {
             sites: 0,
             uses: vec![HashMap::new()],
             kept: HashMap::new(),
+            in_rewrite: false,
+            in_yield: false,
+            within: Vec::new(),
+            levels: HashMap::new(),
             returns: Vec::new(),
         }
     }
@@ -383,6 +404,7 @@ impl<'a> Body<'a> {
 
     fn declare(&mut self, name: &Name, value_type: Type) -> Checked<Slot> {
         let slot = self.slot();
+        self.levels.insert(slot, self.within.len());
         let scope = self.scopes.last_mut().expect("there is always a scope");
         match scope.insert(name.text.clone(), Variable { slot, value_type }) {
             None => Ok(slot),
@@ -447,10 +469,9 @@ impl<'a> Body<'a> {
             },
             None => Op::Const(self.model().initial(&value_type)),
         };
-        Ok((
-            self.declare(definition.parameter.name(), Is(value_type))?,
-            value,
-        ))
+        let slot = self.declare(definition.parameter.name(), Is(value_type))?;
+        self.may_be_inside(&Place::Slot(slot), &value);
+        Ok((slot, value))
     }
 
     // Patterns
@@ -653,10 +674,32 @@ impl<'a> Body<'a> {
         )?;
         let mut rewrite = match &source.rewrite {
             Some(rewrite) if with_rewrite => {
-                self.scoped(|body| body.rewrite(rewrite, &pattern, &mentioned, begun))?
+                self.in_rewrite = true;
+                let rewrite =
+                    self.scoped(|body| body.rewrite(rewrite, &pattern, &mentioned, begun));
+                self.in_rewrite = false;
+                rewrite?
             }
             _ => Rewrite::default(),
         };
+        for retype in rewrite
+            .node_retypes
+            .iter_mut()
+            .chain(&mut rewrite.edge_retypes)
+        {
+            for &from in &retype.from {
+                if self
+                    .kept
+                    .get(&from)
+                    .is_some_and(|k| k.depth == self.scopes.len())
+                    && let Some(Kept {
+                        slot, used: true, ..
+                    }) = self.kept.remove(&from)
+                {
+                    retype.keep.push((from, slot));
+                }
+            }
+        }
         rewrite.parts = parts;
         rewrite.only_evaluates = rewrite.defines.is_empty()
             && rewrite.nodes.is_empty()
@@ -824,8 +867,10 @@ impl<'a> Body<'a> {
                 });
             }
             PatternItem::Yield(body) => {
-                let block = self.scoped(|b| b.block(body))?;
-                pattern.yields.push(block);
+                self.in_yield = true;
+                let block = self.scoped(|b| b.block(body));
+                self.in_yield = false;
+                pattern.yields.push(block?);
             }
         }
         Ok(())
@@ -858,7 +903,42 @@ impl<'a> Body<'a> {
                 rewrite.defines.push(define);
             }
         }
+        // Nested rewrites are checked before this one, but run after it has retyped
+        // things.
+        let paths = source
+            .items
+            .iter()
+            .chain(&source.late_items)
+            .filter_map(|item| match item {
+                RewriteItem::Path(path) => Some(path),
+                _ => None,
+            });
+        for path in paths {
+            let edges = path.steps.iter().map(|(edge, _)| &edge.element);
+            let nodes = path.steps.iter().map(|(_, node)| node);
+            let classes = nodes
+                .chain(edges)
+                .chain([&path.first])
+                .filter_map(|element| element.as_ref()?.class.as_ref());
+            for name in classes.filter(|c| is_retype(c)).flat_map(|c| &c.from) {
+                if let Some(slot) = self.find(name).map(|v| v.slot) {
+                    self.keep(slot, self.scopes.len());
+                }
+            }
+        }
         Ok(rewrite)
+    }
+
+    /// From now on, rewrites read the old attributes of this.
+    fn keep(&mut self, of: Slot, depth: usize) {
+        if !self.kept.contains_key(&of) {
+            let kept = Kept {
+                slot: self.slot(),
+                used: false,
+                depth,
+            };
+            self.kept.insert(of, kept);
+        }
     }
 
     fn rewrite(
@@ -871,6 +951,7 @@ impl<'a> Body<'a> {
         let items = || source.items.iter().chain(&source.late_items);
         // Name everything new, then check the values, which may mention it.
         let mut pieces = Pieces {
+            retypes: Vec::new(),
             nodes: Vec::new(),
             edges: Vec::new(),
         };
@@ -887,9 +968,22 @@ impl<'a> Body<'a> {
             .chain(&rewrite.edge_retypes)
             .flat_map(|r| r.from.clone())
             .collect();
+        for &slot in &retyped {
+            self.keep(slot, self.scopes.len() - 1);
+        }
+        let _ = self.each(pieces.retypes.into_iter(), |body, (element, slot, kind)| {
+            let values = body.initial_values(element, kind)?;
+            let mut retypes = rewrite
+                .node_retypes
+                .iter_mut()
+                .chain(&mut rewrite.edge_retypes);
+            let retype = retypes.find(|r| r.slot == slot);
+            retype.expect("it was just added").values = values;
+            Ok(())
+        });
         let _ = self.each(pieces.nodes.into_iter(), |body, (element, slot)| {
             let class = body.new_class(element, Kind::Node)?;
-            let values = body.initial_values(element, &class, Kind::Node)?;
+            let values = body.initial_values(element, Kind::Node)?;
             rewrite.nodes.push(NewElement {
                 slot,
                 class,
@@ -903,7 +997,7 @@ impl<'a> Body<'a> {
                 return Err(element.at.error("a new edge needs a node at both ends"));
             };
             let class = body.new_class(element, Kind::Edge)?;
-            let values = body.initial_values(element, &class, Kind::Edge)?;
+            let values = body.initial_values(element, Kind::Edge)?;
             rewrite.edges.push(NewElement {
                 slot,
                 class,
@@ -913,19 +1007,7 @@ impl<'a> Body<'a> {
             Ok(())
         });
 
-        self.kept.extend(retyped.iter().map(|&slot| (slot, None)));
         let _ = self.each(items(), |body, item| body.rewrite_item(item, &mut rewrite));
-        for retype in rewrite
-            .node_retypes
-            .iter_mut()
-            .chain(&mut rewrite.edge_retypes)
-        {
-            for &from in &retype.from {
-                if let Some(Some(slot)) = self.kept.remove(&from) {
-                    retype.keep.push((from, slot));
-                }
-            }
-        }
         if source.replaces {
             let matched = pattern
                 .elements
@@ -1079,11 +1161,10 @@ impl<'a> Body<'a> {
                     kept.push(found.slot);
                     found.slot
                 }
-                Some(class)
-                    if !class.from.is_empty() && !matches!(class.base, ClassSource::CloneOf) =>
-                {
+                Some(class) if is_retype(class) => {
                     let retype = self.retype(element, class, Kind::Edge)?;
                     let slot = retype.slot;
+                    pieces.retypes.push((element, slot, Kind::Edge));
                     rewrite.edge_retypes.push(retype);
                     slot
                 }
@@ -1131,11 +1212,10 @@ impl<'a> Body<'a> {
                 kept.push(found.slot);
                 found.slot
             }
-            Some(class)
-                if !class.from.is_empty() && !matches!(class.base, ClassSource::CloneOf) =>
-            {
+            Some(class) if is_retype(class) => {
                 let retype = self.retype(element, class, Kind::Node)?;
                 let slot = retype.slot;
+                pieces.retypes.push((element, slot, Kind::Node));
                 rewrite.node_retypes.push(retype);
                 slot
             }
@@ -1175,14 +1255,13 @@ impl<'a> Body<'a> {
             return Err(element.at.error("edges cannot be merged"));
         }
         let new = self.new_class(element, kind)?;
-        let values = self.initial_values(element, &new, kind)?;
         let value_type = self.element_type(element, kind)?;
         let slot = self.declare_element(element, value_type)?;
         Ok(Retype {
             slot,
             from,
             class: new,
-            values,
+            values: Vec::new(),
             keep: Vec::new(),
         })
     }
@@ -1250,12 +1329,7 @@ impl<'a> Body<'a> {
         })
     }
 
-    fn initial_values(
-        &mut self,
-        element: &ast::Element,
-        _: &NewClass,
-        kind: Kind,
-    ) -> Checked<Vec<(u32, Op)>> {
+    fn initial_values(&mut self, element: &ast::Element, kind: Kind) -> Checked<Vec<(u32, Op)>> {
         let value_type = self.element_type(element, kind)?;
         self.attribute_values(&element.values, &value_type)
     }
@@ -1328,14 +1402,17 @@ impl<'a> Body<'a> {
 
     fn statement(&mut self, statement: &ast::Statement) -> Checked<Statement> {
         use ast::Statement as S;
-        Ok(match statement {
+        let checked = match statement {
             S::Define(definition) => {
                 let (slot, value) = self.define(definition)?;
                 Statement::Set(Place::Slot(slot), value)
             }
             S::Assign { target, value, .. } => {
                 let (place, value_type) = self.place(target)?;
-                Statement::Set(place, self.expect(value, &value_type)?)
+                let value = self.expect(value, &value_type)?;
+                self.now_set(&place);
+                self.may_be_inside(&place, &value);
+                Statement::Set(place, value)
             }
             S::Call { targets, call } => self.call(targets, call)?,
             S::If {
@@ -1387,8 +1464,34 @@ impl<'a> Body<'a> {
                 let values = values.iter().zip(&returns).map(|(v, t)| self.expect(v, t));
                 Statement::Return(values.collect::<Checked<_>>()?)
             }
-            S::Execute(sequence) => Statement::Execute(self.scoped(|b| b.sequence(sequence))?),
-        })
+            S::Execute(_, sequence) => Statement::Execute(self.scoped(|b| b.sequence(sequence))?),
+        };
+        if self.in_yield
+            && let Some(at) = changes_more(statement, &checked)
+        {
+            return Err(at.error("a yield can only set variables, not change the graph"));
+        }
+        Ok(checked)
+    }
+
+    /// Notes that a variable holds something of the graph being worked in here.
+    fn now_set(&mut self, place: &Place) {
+        if let Place::Slot(slot) = place {
+            self.levels.insert(*slot, self.within.len());
+        }
+    }
+
+    /// What is remembered in an attribute or a global variable may be of any graph,
+    /// and a variable is the way to take it into the one it is of.
+    fn may_be_inside(&mut self, place: &Place, value: &Op) {
+        if let Place::Slot(slot) = place
+            && let Op::Global(_)
+            | Op::NodeAttribute(..)
+            | Op::EdgeAttribute(..)
+            | Op::ObjectAttribute(..) = value
+        {
+            self.levels.insert(*slot, usize::MAX);
+        }
     }
 
     fn container(
@@ -1427,7 +1530,11 @@ impl<'a> Body<'a> {
                                 body.declare(definition.parameter.name(), Is(value_type.clone()))?;
                             (Place::Slot(slot), value_type)
                         }
-                        ast::Target::Existing(target) => body.place(target)?,
+                        ast::Target::Existing(target) => {
+                            let (place, value_type) = body.place(target)?;
+                            body.now_set(&place);
+                            (place, value_type)
+                        }
                     };
                     match body.suits(&Is(given.clone()), &value_type) {
                         true => Ok(place),
@@ -1673,6 +1780,42 @@ impl<'a> Body<'a> {
     }
 
     fn expr(&mut self, source: &ast::Expr) -> Checked<(Op, Type)> {
+        let (op, value_type) = self.expr_from_anywhere(source)?;
+        match self.outside(&op, &value_type) {
+            None => Ok((op, value_type)),
+            Some(_) => Err(source.at.error(
+                "this belongs to the graph outside: take what is needed from it before going in",
+            )),
+        }
+    }
+
+    /// For something that belongs to a graph outside the one being worked in, how
+    /// many are around that one. In here, its number stands for something else.
+    fn outside(&self, op: &Op, value_type: &Type) -> Option<usize> {
+        fn belongs(value_type: &ValueType) -> bool {
+            match value_type {
+                ValueType::Node(_)
+                | ValueType::Edge(_)
+                | ValueType::Object(_)
+                | ValueType::Graph => true,
+                ValueType::Array(item) => belongs(item),
+                _ => false,
+            }
+        }
+        let from = match op {
+            // What was matched or kept is read by its place.
+            Op::Index(of, _) => of,
+            op => op,
+        };
+        let (Op::Slot(slot), Is(value_type)) = (from, value_type) else {
+            return None;
+        };
+        let level = self.levels.get(slot).copied().unwrap_or(0);
+        (level < self.within.len() && belongs(value_type)).then_some(level)
+    }
+
+    /// As `expr`, but may give something from outside the graph being worked in.
+    fn expr_from_anywhere(&mut self, source: &ast::Expr) -> Checked<(Op, Type)> {
         let at = &source.at;
         Ok(match &source.kind {
             ExprKind::Literal(literal) => match literal {
@@ -1712,7 +1855,7 @@ impl<'a> Body<'a> {
                 (Op::Const(value), Is(ValueType::Enum(id)))
             }
             ExprKind::Attribute(of, name) => {
-                let (op, of_type) = self.expr(of)?;
+                let (op, of_type) = self.expr_from_anywhere(of)?;
                 if let Type::Match(rule) = of_type {
                     let names = self
                         .shared
@@ -1727,11 +1870,18 @@ impl<'a> Body<'a> {
                 }
                 let (slot, value_type) = self.attribute(&of_type, name)?;
                 // After a retype, the old name still has the old values.
-                if let Op::Slot(element) = op
-                    && let Some(keep) = self.kept.get(&element).copied()
-                {
-                    let keep = keep.unwrap_or_else(|| self.slot());
-                    self.kept.insert(element, Some(keep));
+                let kept = match op {
+                    Op::Slot(element) if self.in_rewrite => self.kept.get_mut(&element),
+                    _ => None,
+                };
+                let keep = if let Some(kept) = kept {
+                    kept.used = true;
+                    Some(kept.slot)
+                } else {
+                    self.outside(&op, &of_type)
+                        .map(|level| self.keep_outside(level, &op))
+                };
+                if let Some(keep) = keep {
                     let index = Op::Const(Value::Int(slot as i32));
                     return Ok((
                         Op::Index(Op::Slot(keep).into(), index.into()),
@@ -1849,6 +1999,18 @@ impl<'a> Body<'a> {
         })
     }
 
+    /// Where to find the attributes of something outside the graph being worked in.
+    fn keep_outside(&mut self, level: usize, of: &Op) -> Slot {
+        let same = |op: &Op| matches!((op, of), (Op::Slot(a), Op::Slot(b)) if a == b);
+        if let Some((_, slot)) = self.within[level].iter().find(|(op, _)| same(op)) {
+            return *slot;
+        }
+        let slot = self.slot();
+        self.levels.insert(slot, level);
+        self.within[level].push((of.clone(), slot));
+        slot
+    }
+
     /// Brings two values to one type.
     fn common(
         &self,
@@ -1887,8 +2049,16 @@ impl<'a> Body<'a> {
             };
             return Ok((op, boolean));
         }
-        let (a, a_type) = self.expr(a)?;
-        let (b, b_type) = self.expr(b)?;
+        // Whether something is null can be asked wherever it is from.
+        let is_null = |e: &ast::Expr| matches!(e.kind, ExprKind::Literal(Literal::Null));
+        let (a, a_type) = match is_null(b) {
+            true => self.expr_from_anywhere(a)?,
+            false => self.expr(a)?,
+        };
+        let (b, b_type) = match a_type {
+            Type::Null => self.expr_from_anywhere(b)?,
+            _ => self.expr(b)?,
+        };
         if operator == Binary::In {
             let Is(ValueType::Array(item)) = &b_type else {
                 return Err(at.error("the right side of 'in' must be an array"));
@@ -2182,6 +2352,7 @@ impl<'a> Body<'a> {
                 _ => return Err(variable.name.error("there is no variable with this name")),
             }
         };
+        self.now_set(&place);
         match self.suits(given, &value_type) {
             true => Ok(place),
             false => {
@@ -2264,7 +2435,9 @@ impl<'a> Body<'a> {
             }
             S::Assign { target, value } => {
                 let (value, given) = self.expr(value)?;
-                Sequence::Assign(self.sequence_place(target, &given)?, value)
+                let place = self.sequence_place(target, &given)?;
+                self.may_be_inside(&place, &value);
+                Sequence::Assign(place, value)
             }
             S::Store(body, target) => {
                 let body = self.sequence(body)?;
@@ -2376,7 +2549,14 @@ impl<'a> Body<'a> {
             }
             S::Within { graph, body } => {
                 let graph = self.expect(graph, &ValueType::Graph)?;
-                Sequence::Within(graph, self.scoped(|b| b.sequence(body))?.into())
+                self.within.push(Vec::new());
+                let body = self.scoped(|b| b.sequence(body));
+                let keep = self.within.pop().expect("it was just added");
+                Sequence::Within {
+                    graph,
+                    keep,
+                    body: body?.into(),
+                }
             }
             S::Weighted(choices) => {
                 let choices = choices
@@ -2387,6 +2567,37 @@ impl<'a> Body<'a> {
             S::Compute(body) => Sequence::Compute(self.scoped(|b| b.block(body))?),
         })
     }
+}
+
+/// Whether an element of a rewrite is an old one with a new class.
+fn is_retype(class: &ast::ElementClass) -> bool {
+    !class.from.is_empty() && !matches!(class.base, ClassSource::CloneOf)
+}
+
+/// Where a statement does more than set variables or print, if it does. Statements
+/// inside it are looked at by themselves.
+fn changes_more<'a>(source: &'a ast::Statement, checked: &Statement) -> Option<&'a Position> {
+    use ast::Statement as S;
+    fn is_variable(place: &Place) -> bool {
+        match place {
+            Place::Slot(_) => true,
+            Place::Index(of, _) => is_variable(of),
+            _ => false,
+        }
+    }
+    let (at, is_fine) = match (source, checked) {
+        (S::Assign { target, .. }, Statement::Set(place, _)) => (&target.at, is_variable(place)),
+        (S::Call { call, .. }, Statement::ChangeArray(_, place, _)) => {
+            (&call.at, is_variable(place))
+        }
+        (S::Call { call, .. }, Statement::Change(change, ..)) => {
+            (&call.at, *change == Change::Emit)
+        }
+        (S::Call { call, .. }, _) => (&call.at, false),
+        (S::Execute(at, _), _) => (at, false),
+        _ => return None,
+    };
+    (!is_fine).then_some(at)
 }
 
 /// Separates conditions joined by `&&`, so each can be checked as early as

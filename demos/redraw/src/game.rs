@@ -605,7 +605,6 @@ pub fn bindings() -> Bindings {
         .action("again", &[key(KeyCode::KeyR), pad(PadButton::Start)])
 }
 
-/// The way each of the three regions lies from the middle.
 #[cfg(test)]
 mod tests {
     use std::path::Path;
