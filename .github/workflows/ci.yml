@@ -1,0 +1,104 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Mondays, so that a new Rust that breaks something is noticed without a push.
+    - cron: '0 6 * * 1'
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  style:
+    name: Format, rules and docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component rustfmt && rustup default stable
+      - run: cargo fmt --all --check
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y pkg-config libudev-dev
+      # Fails on errors and warnings. Information and hints are only shown.
+      - name: Check the rule files
+        run: cargo run --release --locked -p winter-lint -- crates/winter-mesh/src/*.gm demos/*/rules/*.gm demos/*/rules/*.grg
+      - name: Build the docs
+        run: cargo doc --release --locked --workspace --no-deps --lib
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  test:
+    name: Test on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      # These machines have no GPU. Mesa brings a Vulkan driver that draws on the processor,
+      # and Windows has one for Direct3D 12 already.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libudev-dev mesa-vulkan-drivers
+      - name: Clippy
+        run: cargo clippy --release --locked --workspace --all-targets -- -D warnings
+      - name: Test
+        run: |
+          # Windows' software driver now and then crashes when several tests draw at once.
+          if [ "$RUNNER_OS" = Windows ]; then export RUST_TEST_THREADS=1; fi
+          cargo test --release --locked --workspace --no-fail-fast
+      # No test draws the demos, so this is what finds a shader that does not compile.
+      - name: Draw a picture of every demo
+        run: |
+          cargo build --release --locked --workspace
+          mkdir -p target/pictures
+          failed=0
+          for folder in demos/*/; do
+            demo=$(basename "$folder")
+            printf '60 shot %s.png\n61 end\n' "$demo" > target/picture.script
+            echo "== $demo"
+            "./target/release/$demo" run target/picture.script target/pictures || failed=1
+            [ -s "target/pictures/$demo.png" ] || { echo "::error::$demo drew no picture"; failed=1; }
+          done
+          exit $failed
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-${{ matrix.os }}
+          path: target/pictures
+          retention-days: 14
+
+  editor:
+    name: VS Code extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+        working-directory: editors/vscode
+      - run: npm test
+        working-directory: editors/vscode
+      - name: Build and pack it
+        run: node build.mjs
+        working-directory: editors/vscode

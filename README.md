@@ -1,5 +1,6 @@
 # Winter
 
+[![CI](https://github.com/UltimadeiGit/Winter/actions/workflows/ci.yml/badge.svg)](https://github.com/UltimadeiGit/Winter/actions/workflows/ci.yml)
 [![RED notes](https://github.com/UltimadeiGit/Winter/actions/workflows/red.yml/badge.svg)](https://github.com/UltimadeiGit/Winter/actions/workflows/red.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -235,6 +236,8 @@ cargo clippy --release --workspace --all-targets
 cargo test --release --workspace
 node tools/red.mjs
 ```
+
+GitHub runs these too, on Linux and Windows, and draws a picture of every demo.
 
 ## License
 
