@@ -5,6 +5,8 @@ members = ["crates/*", "demos/*"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
+repository = "https://github.com/UltimadeiGit/Winter"
 
 [workspace.dependencies]
 # Kept in step with the version parry3d uses, so the two share vector types.
