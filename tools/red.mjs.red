@@ -3,7 +3,7 @@ Notes on the program that keeps all other notes true.
 ## file
 at: file
 kind: overview
-hash: b1c7afdd790a
+hash: 0572a0398905
 
 Runs RED over the engine and every demo, eleven projects as one. People, agents and CI all use it, so that they can't disagree about what is missing:
 - `AGENTS.md` tells agents to write notes along with the code, and to run this;
@@ -11,6 +11,14 @@ Runs RED over the engine and every demo, eleven projects as one. People, agents 
 - `.github/workflows/red.yml` runs [[#problems]] on every push.
 
 A place to see what good notes look like is [[crates/winter-graph/src/engine.rs#file]], and for a game [[seasons:src/world.rs#file]].
+
+## which-repository
+at: 23-24
+sym: // A game in a repository of its own
+kind: usage
+hash: ad875c1cb7e1
+
+A game that has moved out of `demos/` still wants the same checks, but not a copy of this program that grows apart from it. It sets `RED_PROJECT` to its own folder and imports this file from wherever it keeps Winter. It then has one project, as it has no `demos/`, and what `red.toml` says there under `[depends]` leads back here ([[#file]]).
 
 ## pinned
 at: 18-21
@@ -25,7 +33,7 @@ RED is taken at one commit, not at its newest. A change to its rules could other
 The VS Code extension is a separate copy. This number doesn't change it.
 
 ## which-files
-at: 26-29
+at: 27-30
 sym: // What is written by hand
 kind: rationale pitfall
 hash: 2d26151d0f4d
@@ -35,7 +43,7 @@ hash: 2d26151d0f4d
 A new kind of source file has to be added to `SOURCE`, or nobody will miss its notes.
 
 ## fetch
-at: 33-50
+at: 34-51
 sym: function redDir()
 kind: runtime
 hash: 73bc24562d17
@@ -45,7 +53,7 @@ Gets RED once, into `target/`, which git ignores and `cargo clean` empties. It i
 Nothing is installed: `red check` needs none of RED's packages.
 
 ## without-notes
-at: 63-71
+at: 65-73
 sym: function withoutNotes()
 kind: purpose
 hash: 9335476c5bca
@@ -53,7 +61,7 @@ hash: 9335476c5bca
 What RED can't notice by itself: source files with no `.red` beside them, and demos with no `red.toml`, whose notes would silently count as the engine's. Files that git doesn't know yet are included, since new ones are what this is for.
 
 ## problems
-at: 86-91
+at: 88-93
 sym: // Warnings count too
 kind: rationale runtime
 hash: 8306cf9df214
@@ -63,7 +71,7 @@ RED treats "this file changed outside its notes" as a warning. Here it counts as
 All projects are checked at once, each in a process of its own.
 
 ## hook
-at: 115-132
+at: 117-134
 sym: // For Claude Code, when
 kind: rationale runtime pitfall
 hash: 67574df4a4f8
@@ -75,7 +83,7 @@ Instructions can be forgotten in long work. This can't: if notes are behind when
 Any other failure, such as having no network for [[#fetch]], ends with code 1, which doesn't hold anyone up.
 
 ## state
-at: 105-113
+at: 107-115
 sym: // What the notes and the code are now
 kind: runtime
 hash: 60f2115ef9ac

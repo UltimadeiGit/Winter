@@ -20,7 +20,8 @@ const RED = {
   commit: '276e9319dc8504947080d339e3953847c2238686',
 };
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// A game in a repository of its own names it here, and uses this program from its copy of Winter.
+const root = resolve(process.env.RED_PROJECT || join(dirname(fileURLToPath(import.meta.url)), '..'));
 const target = join(root, 'target');
 
 // What is written by hand to be read and changed, and so needs notes.
@@ -53,6 +54,7 @@ const cli = () => join(redDir(), 'cli', 'red.js');
 
 // The engine first: the demos' notes link to its notes.
 function projects() {
+  if (!existsSync(join(root, 'demos'))) return ['.'];
   const demos = readdirSync(join(root, 'demos')).map((d) => `demos/${d}`);
   return ['.', ...demos.filter((d) => existsSync(join(root, d, 'red.toml')))];
 }
@@ -144,7 +146,7 @@ function ack(keys) {
   const each = new Map();
   for (const key of keys) {
     const [, project, rest] = /^([\w-]+):(.+)$/.exec(key) || [];
-    if (!roots.has(project)) throw new Error(`'${key}' does not begin with a project, as in seasons:src/world.rs.red#new`);
+    if (!roots.has(project)) throw new Error(`'${key}' does not begin with a project of this repository, as in seasons:src/world.rs.red#new`);
     each.set(project, [...(each.get(project) || []), rest]);
   }
   const codes = [...each].map(([project, notes]) => run(['ack', '--root', roots.get(project), ...notes]));
