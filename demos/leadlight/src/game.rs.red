@@ -4,7 +4,7 @@ Notes on game.rs: flying, acting and drawing.
 at: file
 kind: overview subgoals
 concepts: window-graph winter:game-loop winter:fixed-step
-hash: 3bffb14c393d
+hash: 2884a3e0f0d0
 up: 633a5fb6
 
 `Leadlight` is the game as Winter sees it ([[winter:crates/winter-app/src/run.rs#game-trait]]). The parts, in the order you'd want to read them:
@@ -323,26 +323,30 @@ at: 984-1058
 sym: enum Step {
 kind: runtime subgoals
 concepts: colour-bits pane-life
-hash: 9ef1bf732f06
+hash: 300ed4460472
 
 A player for the tests. It looks for the cheapest way to *any* shape that would take your colour (Dijkstra's algorithm), where a place is a chip **and a colour**. Flying costs 1, melting 4 or 5, a crack 9, falling 14.
 
 It has to know the rules of the game a second time: what mixes, what a crack leaves, where you may go. If you change those in the rules, change them here, or it plans what can't be done.
 
+`avoid` lists sides not to cross, for ways that have been tried in vain ([[#finish]]).
+
 It gives only the first step. The rest is planned afresh once that is taken, as the glass will have changed.
 
 ## finish
-at: 1060-1119
+at: 1061-1120
 sym: /// Plays on by itself
 kind: runtime
-hash: db2402c8bdb9
+hash: 0cbcb1411f99
 
 Carries out one step of the plan ([[#plan]]) at a time by writing two or three lines of script and playing them. So what it does is what a person could do with the same buttons, and the lines together make a script.
 
 `still` is for corners. After 40 rounds without getting anywhere it flies in circles for a while.
 
+`avoid` is for ways that lead nowhere though it keeps moving. Two routes that cost the same can have it turn round between them for ever, and a gap just over the 0.24 that [[#plan]] takes for wide enough can be too narrow after all. So if no new shape is lit for 15 seconds, the side it is after is left out until one is. Waiting less would change the script that [[#record]] writes, or might: with 15 it is the same as before. A larger limit than 0.24 was tried instead, and only made it get stuck elsewhere.
+
 ## record
-at: 1121-1132
+at: 1141-1152
 sym: /// Run this after changing
 kind: usage
 hash: 46820ac45ebd
@@ -350,7 +354,7 @@ hash: 46820ac45ebd
 Writes [[play.script]]. `#[ignore]` keeps it out of an ordinary test run, since it changes a file.
 
 ## spoil-test
-at: 1134-1160
+at: 1154-1180
 sym: fn nothing_you_do_can_spoil_the_window
 kind: rationale
 concepts: colour-bits
@@ -359,8 +363,12 @@ up: 60eac1a1
 
 The promise "nothing you do can spoil the window", tested: 12 times over, make 1,200 short flights in random directions with random buttons, and then see whether the player can still finish. [[rules/leadlight.grg#renew]] and [[rules/leadlight.grg#late]] are what it leans on.
 
+**The flights differ between systems.** They come from `hash`, which magnifies the last digits of a sine, and Windows and Linux round those differently. So a seed that fails on one can pass on the other.
+
+**Open question:** with seeds 0 to 399 on Linux, 5 were not finished: 102, 280, 291, 351 and 385. With 4,000 seconds instead of 400, 280 was. Whether the other four are windows that really are spoiled, or only beyond this player ([[#finish]]), hasn't been found out.
+
 ## speed-test
-at: 1162-1204
+at: 1182-1224
 sym: /// cargo test --release -p leadlight speed
 kind: usage
 hash: 652b8b4583b8

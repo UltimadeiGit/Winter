@@ -989,8 +989,9 @@ mod tests {
         Fall,
     }
 
-    /// The first step of the cheapest way to give any shape what it wants.
-    fn plan(game: &Leadlight) -> Option<Step> {
+    /// The first step of the cheapest way to give any shape what it wants, across none of the
+    /// sides in `avoid`.
+    fn plan(game: &Leadlight, avoid: &[NodeId]) -> Option<Step> {
         let read = game.world.read();
         let start = (game.world.chip(), game.world.hue());
         let mut best = HashMap::from([(start, 0)]);
@@ -1026,7 +1027,7 @@ mod tests {
                     continue;
                 };
                 let [a, b] = read.ends(side).unwrap().map(|s| read.place(s));
-                if a.distance(b) < 0.24 {
+                if a.distance(b) < 0.24 || avoid.contains(&side) {
                     continue;
                 }
                 let to = read.pane(next)?;
@@ -1069,11 +1070,30 @@ mod tests {
             now += ticks;
         };
         let mut still = 0;
+        // How many shapes are lit, since when nothing has come of trying, and what was tried.
+        let (mut lit, mut since, mut avoid) = (0, game.seconds, Vec::new());
         let until = game.seconds + 400.0;
         while game.whole.is_none() && game.seconds < until {
             let at = game.at[1];
             let way = |to: Vec2| (to - at).normalize_or_zero() * (at.distance(to) * 4.0).min(1.0);
-            match plan(game) {
+            let shapes = 0..game.world.shapes.len();
+            let now_lit = shapes.filter(|s| game.world.is_done(*s)).count();
+            if now_lit != lit {
+                (lit, since) = (now_lit, game.seconds);
+                avoid.clear();
+            }
+            let mut step = plan(game, &avoid);
+            if step.is_none() && !avoid.is_empty() {
+                avoid.clear();
+                step = plan(game, &avoid);
+            }
+            if game.seconds - since > 15.0 {
+                since = game.seconds;
+                if let Some(Step::Go(side, _) | Step::Melt(side, _)) = step {
+                    avoid.push(side);
+                }
+            }
+            match step {
                 None => go(game, Vec2::from_angle(game.seconds * 7.0), None, 8),
                 Some(Step::Fall) => go(game, Vec2::ZERO, Some("fall"), 30),
                 Some(Step::Crack(left)) => {

@@ -3,8 +3,8 @@ Notes on reading PlayStation controllers directly.
 ## file
 at: file
 kind: overview rationale
-hash: 0fd0701c1b47
-up: 44bee905
+hash: d8cec5c4d765
+up: b213d2bb
 
 Windows offers Xbox pads to every program through XInput, but a DualSense or DualShock 4 only as a plain HID device: a stream of bytes with no agreed meaning. gilrs can't be relied on to see them there (sometimes it does, and then [[crates/winter-app/src/input.rs#poll-pads]] ignores them). So this file opens the device and reads the bytes itself.
 
@@ -15,6 +15,8 @@ Who does what:
 4. buttons are sent as *changes* through a channel, and sticks are left in a shared list as they are *now*. [[crates/winter-app/src/input.rs#poll-pads]] collects both.
 
 The split fits what each needs. A press must never be lost, even if it's over before anybody looks, so presses queue up. Of a stick, only the latest place matters.
+
+**On Linux none of this runs**: `look` gives `None`, and hidapi isn't even built. The kernel's own drivers (`hid-playstation`, and `hid-sony` before it) make ordinary gamepads of these controllers, and gilrs's table has all four of `PADS` as Linux names their buttons. Reading them raw as well would count each press twice, and usually needs more rights than a player has. (From gilrs's source and its table. No real controller was tried on Linux.) [[#read]] is still built there, so that its test runs.
 
 Threads are used because looking for devices and opening one can take long enough to miss a frame.
 
@@ -29,10 +31,10 @@ The order of `BUTTONS` is the order of the bits [[#read]] puts together: four fa
 In gilrs's names `LeftTrigger` is the *shoulder* button (L1) and `LeftTrigger2` is the trigger (L2).
 
 ## watch
-at: 90-129
+at: 98-137
 sym: /// Looks for controllers
 kind: runtime
-hash: c611ad557c3a
+hash: 0f7efaa174e7
 up: edea8475
 
 A controller is known by its path, which seems to stay the same for the same socket, so one that is plugged in again gets its old number back. (That it does so on real hardware wasn't tried for this note.)
@@ -44,11 +46,11 @@ A DualSense shows up as several HID devices, its microphone among them. Only the
 The number becomes a player's place in `Tick::each` by way of [[crates/winter-app/src/input.rs#desk]].
 
 ## follow
-at: 131-162
+at: 140-171
 sym: /// Passes on what one controller does
 kind: runtime
-hash: bf447e08bf81
-up: 44bee905
+hash: 09c204cdd7df
+up: b213d2bb
 
 Reports arrive a few hundred times a second, mostly with nothing new. `tell` compares each with the one before (`held ^ now`) and sends only what differs.
 
@@ -59,7 +61,7 @@ If nobody listens any more, sending fails and the thread returns. The game is cl
 For gilrs's pads, [[crates/winter-app/src/input.rs#poll-pads]] does the same when one is unplugged.
 
 ## read
-at: 164-184
+at: 174-194
 sym: /// The sticks, and a bit for each of the buttons.
 kind: runtime
 hash: 4e2bc0e1b0c1

@@ -202,6 +202,12 @@ fn describe(paces: &[Pace]) -> String {
     )
 }
 
+/// How long the window's screen shows each frame, if the system can say.
+fn refresh(window: &Window) -> Option<Duration> {
+    let rate = window.current_monitor()?.refresh_rate_millihertz()?;
+    Some(Duration::from_secs_f64(1e3 / f64::from(rate)))
+}
+
 impl<G: Game> App<G> {
     fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<Open, Error> {
         let (width, height) = self.config.size;
@@ -212,9 +218,7 @@ impl<G: Game> App<G> {
         let (gpu, target) = Gpu::with_window(window.clone(), window.inner_size().into())?;
         let mut renderer = Renderer::new(&gpu, self.game.view(1.0).0, target.format());
         renderer.settings = self.config.render;
-        let screen = window.current_monitor();
-        let refresh = screen.and_then(|s| s.refresh_rate_millihertz());
-        self.pacer = Pacer::new(refresh.map(|r| Duration::from_secs_f64(1e3 / f64::from(r))));
+        self.pacer = Pacer::new(refresh(&window));
         Ok(Open {
             window,
             gpu,
@@ -254,6 +258,10 @@ impl<G: Game> App<G> {
             return Ok(false);
         };
         self.devices.poll_pads();
+        // Wayland only says which screen a window is on once it can be seen there.
+        if !self.pacer.knows_screen() {
+            self.pacer = Pacer::new(refresh(&open.window));
+        }
         let now = Instant::now();
         let apart = now - open.last_frame;
         let elapsed = self.pacer.even(apart);

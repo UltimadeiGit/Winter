@@ -107,6 +107,13 @@ Ten small games made with Winter. Each takes a few minutes.
 You need a recent stable [Rust](https://rustup.rs) and a graphics card that supports Vulkan,
 Direct3D 12 or Metal.
 
+On Linux you also need a C compiler, `pkg-config`, the headers of libudev, and a Vulkan driver.
+On Debian and Ubuntu:
+
+```sh
+sudo apt install build-essential pkg-config libudev-dev mesa-vulkan-drivers
+```
+
 ```sh
 git clone https://github.com/UltimadeiGit/Winter.git
 cd Winter
@@ -117,7 +124,8 @@ Any demo runs by its name. All of them take keyboard and mouse or a gamepad, and
 list the controls.
 
 > [!NOTE]
-> Winter is developed and tested on Windows 11. Linux and macOS are untested.
+> Winter is developed on Windows 11. On Linux it has been tested with Ubuntu under WSL, on
+> Wayland and X11, but not yet with a real graphics card or gamepad. macOS is untested.
 
 ## A first rule
 

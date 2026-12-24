@@ -4,7 +4,7 @@ Notes on running a game: the loop, in a window or from a script.
 at: file
 kind: overview
 concepts: game-loop fixed-step scripted-play
-hash: 8ec9a53649ab
+hash: c5c9c7e99d9e
 
 Winter owns the game loop. A game implements [[#game-trait]] and hands itself to [[#run-window]] or [[#run-script]], which call its methods at the right times. Coming from Unity, this is the part of the engine you never see there; here it's under 400 readable lines.
 
@@ -92,7 +92,7 @@ sym: /// How long one frame took
 kind: usage
 concepts: blend
 hash: 34b7f2d0a66e
-up: 74cc0337
+up: aee7820f
 
 What `--frames N` prints. It answers "does it judder?", which an average frame rate can't. Three things are measured for each frame, leaving out the first 30:
 - `apart`: time since the frame before, by the clock. *Late* means more than half as long again as the middle one.
@@ -101,20 +101,30 @@ What `--frames N` prints. It answers "does it judder?", which an average frame r
 
 `work` doesn't include the GPU's own time. `winter bench` measures that, for the test room only ([[crates/winter-cli/src/main.rs#bench]]).
 
+## refresh
+at: 205-209
+sym: /// How long the window's screen shows each frame
+kind: runtime pitfall
+concepts: blend
+hash: ac4829254727
+up: 0c7f246e
+
+What the [[crates/winter-app/src/time.rs#pacer]] needs to know. On Windows and X11 it is known as soon as the window is made. **On Wayland it isn't**: a window is on no screen until its first picture is shown, so asking in [[#open]] gives `None`. Asked only there, the pacer never did anything on Wayland, and nothing said so: `--frames` just printed the same numbers before and after evening out. So [[#frame]] asks again until there is an answer.
+
 ## open
-at: 206-226
+at: 212-232
 sym: fn open(&mut self
 kind: runtime
 concepts: game-loop
-hash: 2e6d13e550f9
-up: 119a193d
+hash: b857f8612aec
+up: 0c7f246e
 
 The window, the GPU and the renderer are made here, not in [[#run-window]], because winit only allows windows once its loop has started ([[#events]] calls this from `resumed`).
 
-The screen's refresh rate is read once, from whichever monitor the window opens on. If the window is moved to a screen of another speed the [[crates/winter-app/src/time.rs#pacer]] has to find out by itself, which it does only within limits. (Read from the code, not tried.)
+The screen's refresh rate ([[#refresh]]) is read once, from whichever monitor the window opens on, or as soon as the system can say. If the window is moved to a screen of another speed the [[crates/winter-app/src/time.rs#pacer]] has to find out by itself, which it does only within limits. (Read from the code, not tried.)
 
 ## capture-mouse
-at: 228-243
+at: 232-247
 sym: fn capture_mouse
 kind: runtime
 hash: ca28a04ffbf4
@@ -122,17 +132,17 @@ hash: ca28a04ffbf4
 Tries to lock the pointer in place, and if the system won't, to confine it to the window. If neither works, `captured` stays false, and then the mouse never turns the camera and *every* click is taken as another try at capturing ([[#events]]), never as an action.
 
 ## frame
-at: 245-292
+at: 249-296
 sym: /// Returns whether a frame was shown.
 kind: runtime subgoals rationale
 concepts: fixed-step blend
-hash: 299c46b5e94a
-up: 69903b34
+hash: fe0444ca8d80
+up: ef90398f
 
 One frame of play:
 1. **Wait for the screen** (`target.next`). It comes first so that the input read after it is as new as can be.
 2. **Read gamepads.** Whatever a pad did during the wait counts for this frame. Keys and mouse come as events ([[#events]]), and only those that came *before* the wait are in, as said below.
-3. **Find how long it's been**, evened out to what the screen shows ([[crates/winter-app/src/time.rs#pacer]]), and how many ticks that makes.
+3. **Find how long it's been**, evened out to what the screen shows ([[crates/winter-app/src/time.rs#pacer]]), and how many ticks that makes. If the screen's rate isn't known yet, it is asked for first ([[#refresh]]).
 4. **Tick** that many times: at 60 frames a second usually two, at 144 sometimes none.
 5. **View** once, with what is left over as `blend`, and draw.
 6. Ask for the next frame.
@@ -144,11 +154,11 @@ If the window can't take a frame, being hidden or mid-resize, nothing ticks. The
 A tick reads the devices afresh, so when two ticks fall in one frame, `pressed` is true in the first and not in the second.
 
 ## events
-at: 296-374
+at: 304-382
 sym: impl<G: Game> ApplicationHandler for App<G>
 kind: runtime pitfall
 hash: ec1a20abcadc
-up: 94cae2ae
+up: 9a3cd1eb
 
 What the system says, and what becomes of it:
 - **A click** while the mouse is free captures it, and isn't also an action. The first click in a game never fires.

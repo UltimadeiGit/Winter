@@ -61,6 +61,11 @@ impl Pacer {
         }
     }
 
+    /// Whether it was ever told how fast the screen is. If not, it changes nothing.
+    pub fn knows_screen(&self) -> bool {
+        self.refresh.is_some()
+    }
+
     /// From the time that passed on the clock to how long the frame was seen.
     pub fn even(&mut self, elapsed: Duration) -> Duration {
         let Some(refresh) = self.refresh else {

@@ -224,7 +224,7 @@ up: 088d251d
 
 One step of a plan is one level of recursion, so the size of `run`'s stack frame matters. That is all this split is for: `#[inline(never)]` keeps the large local variables of rare steps out of the common ones.
 
-**How deep a pattern can go depends on the thread.** On Windows' main thread (1 MiB of stack), in a release build, a subpattern that calls itself along a chain was fine with 400 nodes, and with 500 it was an error: "this goes too deep, and may be calling itself without end". A debug build has less room. A job has 64 times as much ([[crates/winter-graph/src/job.rs#background]]).
+**How deep a pattern can go depends on the thread.** On Windows' main thread (1 MiB of stack), in a release build, a subpattern that calls itself along a chain was fine with 400 nodes, and with 500 it was an error: "this goes too deep, and may be calling itself without end". A debug build has less room. Linux usually gives the main thread 8 MiB, so what works there can be too deep on Windows. A job has 64 times as much ([[crates/winter-graph/src/job.rs#background]]).
 
 The error is there because a stack overflow cannot be caught and ends the program. `can_go_deeper` is asked wherever rules can call themselves: here for subpatterns, in [[#apply-matches]] and in [[crates/winter-graph/src/rewrite.rs#calls]]. How it knows is in [[crates/winter-graph/src/stack.rs#file]].
 

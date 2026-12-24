@@ -5,7 +5,7 @@ at: file
 kind: overview
 concepts: winter:scripted-play
 hash: 02589e20b01b
-up: 9ba1a55e
+up: 5796da5a
 
 A whole game of 5,246 ticks (44 seconds), written by the test `record` ([[src/game.rs#record]]). Don't edit it by hand. The game's own planner chose every line ([[src/game.rs#plan]]), which is why it steers every 4 ticks and never hesitates.
 

@@ -1,18 +1,18 @@
 //! DualSense and DualShock 4 controllers, which Windows only offers as plain HID
 //! devices. Read on a thread, so that finding one never holds up a frame.
+//!
+//! Linux has drivers that make plain gamepads of them, so nothing is looked for there.
 
-use std::{
-    ffi::CString,
-    sync::{
-        Arc, Mutex, Weak,
-        mpsc::{self, Receiver, Sender},
-    },
-    thread,
-    time::Duration,
-};
+// The tests still take reports apart there.
+#![cfg_attr(target_os = "linux", allow(dead_code))]
+
+use std::sync::{Arc, Mutex, mpsc};
+#[cfg(not(target_os = "linux"))]
+use std::{ffi::CString, sync::Weak, thread, time::Duration};
 
 use gilrs::Button;
 use glam::Vec2;
+#[cfg(not(target_os = "linux"))]
 use hidapi::{HidApi, HidDevice};
 
 pub const SONY: u16 = 0x054C;
@@ -46,11 +46,19 @@ type Sticks = Arc<Mutex<Vec<[Vec2; 2]>>>;
 
 pub struct Sony {
     sticks: Sticks,
-    pub changes: Receiver<Change>,
+    pub changes: mpsc::Receiver<Change>,
 }
 
 impl Sony {
-    pub fn new() -> Self {
+    /// None where the system's own drivers do this.
+    #[cfg(target_os = "linux")]
+    pub fn look() -> Option<Self> {
+        None
+    }
+
+    /// None where the system's own drivers do this.
+    #[cfg(not(target_os = "linux"))]
+    pub fn look() -> Option<Self> {
         let sticks = Sticks::default();
         let (send, changes) = mpsc::channel();
         let shared = sticks.clone();
@@ -60,7 +68,7 @@ impl Sony {
         if let Err(e) = started {
             eprintln!("cannot look for Sony gamepads: {e}");
         }
-        Self { sticks, changes }
+        Some(Self { sticks, changes })
     }
 
     /// How many controllers there have been.
@@ -88,7 +96,8 @@ impl Sony {
 }
 
 /// Looks for controllers, and reads each on a thread of its own.
-fn watch(sticks: &Sticks, send: &Sender<Change>) {
+#[cfg(not(target_os = "linux"))]
+fn watch(sticks: &Sticks, send: &mpsc::Sender<Change>) {
     let Ok(mut api) = HidApi::new() else { return };
     // Where each was found, and what tells whether it is still there.
     let mut known: Vec<(CString, Weak<()>)> = Vec::new();
@@ -129,12 +138,13 @@ fn watch(sticks: &Sticks, send: &Sender<Change>) {
 }
 
 /// Passes on what one controller does, until it is gone or nobody listens any more.
+#[cfg(not(target_os = "linux"))]
 fn follow(
     pad: &HidDevice,
     dual_sense: bool,
     number: usize,
     sticks: &Sticks,
-    send: &Sender<Change>,
+    send: &mpsc::Sender<Change>,
 ) {
     let set = |tilt| sticks.lock().expect("never panics while held")[number] = tilt;
     let (mut held, mut report) = (0, [0; 78]);
@@ -150,7 +160,7 @@ fn follow(
     tell(send, number, &mut held, 0);
 }
 
-fn tell(send: &Sender<Change>, number: usize, held: &mut u16, now: u16) -> bool {
+fn tell(send: &mpsc::Sender<Change>, number: usize, held: &mut u16, now: u16) -> bool {
     let changed = *held ^ now;
     *held = now;
     (0..BUTTONS.len())

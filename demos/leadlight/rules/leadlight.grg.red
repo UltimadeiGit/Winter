@@ -282,7 +282,7 @@ kind: usage
 concepts: colour-bits winter:computation
 ask: activity:trace-mixed
 hash: bcdab1924dd5
-up: 2fe49460
+up: 969ddcbd
 
 `has(hue, 2)` is whole-number division, then odd or even: `6 / 2 % 2` is 1. `mixed` takes, for each of the three primaries, whether either colour has it.
 

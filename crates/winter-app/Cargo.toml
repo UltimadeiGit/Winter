@@ -8,8 +8,10 @@ repository.workspace = true
 [dependencies]
 gilrs = "0.11.2"
 glam.workspace = true
-hidapi = { version = "2.6.7", default-features = false, features = ["windows-native"] }
 serde = { version = "1.0.230", features = ["derive"] }
 toml = "1.2.3"
 winit = "0.30.13"
 winter-render = { version = "0.1.0", path = "../winter-render" }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+hidapi = { version = "2.6.7", default-features = false, features = ["windows-native"] }
