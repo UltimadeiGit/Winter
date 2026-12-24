@@ -3,7 +3,7 @@ Notes on the program that keeps all other notes true.
 ## file
 at: file
 kind: overview
-hash: 51e32a8f91d4
+hash: 73f326260da9
 
 Runs RED over the engine and every demo, eleven projects as one. People, agents and CI all use it, so that they can't disagree about what is missing:
 - `AGENTS.md` tells agents to write notes along with the code, and to run this;
@@ -24,7 +24,7 @@ A game that has moved out of `demos/` still wants the same checks, but not a cop
 at: 20-23
 sym: const RED = {
 kind: rationale pitfall
-hash: bcd57b03f58f
+hash: be88136405c1
 
 RED is taken at one commit, not at its newest. A change to its rules could otherwise fail CI here with nothing changed in Winter, or let through on one computer what another refuses.
 

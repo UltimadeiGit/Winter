@@ -19,7 +19,7 @@ RED is fetched once into target/. Set RED_DIR to use a checkout of your own.`;
 
 const RED = {
   url: 'https://github.com/UltimadeiGit/RED.git',
-  commit: 'aa2dc7c1eacb6a9eb456b39ff716ee39f8a8f075',
+  commit: 'f61f0d24960b86d76652e380225581a12f4024b7',
 };
 
 // A game in a repository of its own names it here, and uses this program from its copy of Winter.
