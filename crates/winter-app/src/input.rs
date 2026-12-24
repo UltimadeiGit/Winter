@@ -207,7 +207,7 @@ impl Devices {
             tapped: HashSet::new(),
             mouse: Vec2::ZERO,
             pads,
-            sony: Some(Sony::new()),
+            sony: Sony::look(),
             known: Vec::new(),
         }
     }
@@ -273,8 +273,9 @@ impl Devices {
                 _ => {}
             }
         }
-        // Windows may offer a Sony controller here, too.
-        let twice = |id| pads.gamepad(id).vendor_id() == Some(SONY);
+        // Windows may offer a Sony controller here, too. Linux offers them only here.
+        let read_there = self.sony.is_some();
+        let twice = |id| read_there && pads.gamepad(id).vendor_id() == Some(SONY);
         let connected = pads.gamepads().map(|(id, _)| id);
         let connected: Vec<_> = connected.filter(|id| !twice(*id)).collect();
         changes.retain(|(id, _)| !twice(*id));

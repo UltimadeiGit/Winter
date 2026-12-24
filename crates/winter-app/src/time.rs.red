@@ -4,8 +4,8 @@ Notes on time: from uneven frames to even ticks.
 at: file
 kind: overview
 concepts: fixed-step blend
-hash: c8759a636459
-up: f3b1ad3c
+hash: 4376fd5b84ab
+up: 5ee8f121
 
 Two small clocks, used one after the other in [[crates/winter-app/src/run.rs#frame]]:
 1. [[#pacer]] turns "how long since I was last woken up" into "how long the last frame was really on the screen";
@@ -34,8 +34,8 @@ at: 44-87
 sym: /// Finds out how long each frame is really seen for.
 kind: rationale runtime subgoals
 concepts: blend
-hash: 174f5e4f2479
-up: a0b6d706
+hash: 5451e9564c4f
+up: 18c27048
 
 A 60 Hz screen shows every frame for 16.7 ms. But the program is woken now after 15, now after 18, so moving things by its own clock makes them jerk a little even when no frame is missed. This guesses what the screen did:
 1. **How many refreshes was that?** The nearest whole number, at least one. A missed frame counts as two.
@@ -43,12 +43,12 @@ A 60 Hz screen shows every frame for 16.7 ms. But the program is woken now after
 3. **Give out whole refreshes**, and remember in `behind` how far that is from the clock. 2% of it is paid back each frame, too little to see, so that game time never drifts from real time.
 4. **Give up if it doesn't fit**: off by more than three quarters of a refresh, or over a quarter of a second. Then the clock's own time is passed on, and it starts again.
 
-Without a known refresh rate it does nothing. The test shows what it buys: waking up to 6 ms unevenly, what's given out stays within 0.3 ms of even after 200 frames, and over 5,000 frames the sum is within 10 ms of the clock.
+Without a known refresh rate it does nothing, and `knows_screen` says so, for whoever can find out later ([[crates/winter-app/src/run.rs#refresh]]). The test shows what it buys: waking up to 6 ms unevenly, what's given out stays within 0.3 ms of even after 200 frames, and over 5,000 frames the sum is within 10 ms of the clock.
 
 The numbers 0.02, 0.7, 1.4 and 0.75 look chosen by trial (inferred). `--frames N` shows how well it does on your screen ([[crates/winter-app/src/run.rs#describe]]).
 
 ## tests
-at: 89-134
+at: 94-139
 sym: #[cfg(test)]
 kind: usage
 hash: da8536b39da1

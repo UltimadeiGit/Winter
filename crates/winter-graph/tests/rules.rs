@@ -261,8 +261,8 @@ fn what_was_retyped_can_still_be_read() {
     assert_eq!(said(&format!("{begin} {nested}"), &["Begin", "R"]), "51");
 }
 
-/// Only Windows is asked how much stack there is.
-#[cfg(windows)]
+/// Only these systems are asked how much stack there is.
+#[cfg(any(windows, all(target_os = "linux", target_env = "gnu")))]
 #[test]
 fn endless_recursion_is_an_error() {
     let rules = "

@@ -3,7 +3,7 @@ Concepts of playing and showing a Winter game: scripts, movement, meshes and loo
 ## blend
 kind: concept
 needs: concept:fixed-step
-up: 8bb94143
+up: 7cce1876
 
 **`blend` says how far the picture is between the last two ticks, and everything that moves must be drawn there.** A game ticks 120 times a second and a screen may show 60, 75 or 144 frames. The two never line up, so at the moment of a frame the newest tick is anything from 0 to 8.3 ms old. `view(blend)` gets that age as a number from 0 to 1 ([[crates/winter-app/src/time.rs#fixed-step]]).
 

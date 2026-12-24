@@ -8,7 +8,7 @@ Builds `winter-lint` in release mode, copies it into `bin` and packs both into a
 
 **Run it again whenever the language changes**, as [[editors/vscode/extension.js#file]] explains.
 
-The package is for one platform only (`--target`, such as `win32-x64`), because of the program inside. I have read this script and not run it: `--install` would change the VS Code on this machine.
+The package is for one platform only (`--target`, such as `win32-x64`), because of the program inside. CI builds and packs it on Linux with each push to `main`, to see that it still can, and keeps nothing. `--install` I have only read, as it would change the VS Code on this machine.
 
 ## find-program
 at: 12-18

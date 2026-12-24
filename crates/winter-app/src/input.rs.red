@@ -4,7 +4,7 @@ Notes on input: actions, axes and motions, by name.
 at: file
 kind: overview
 concepts: scripted-play
-hash: b43bd6a63dbc
+hash: e53e9d3405e2
 up: 21cf4bcb
 
 Games never ask "is the E key down?". They ask "is `cast` pressed?" ([[#bindings]]). This file maps physical buttons, sticks and mice to those names each tick, and supports keyboard, mouse and gamepads (including PlayStation controllers, in [[crates/winter-app/src/sony.rs]]).
@@ -88,7 +88,7 @@ The same numbers are used in scripts (`tap 1/jump`, [[crates/winter-app/src/scri
 at: 184-245
 sym: /// The state of the actual devices.
 kind: purpose invariant
-hash: 0933316ff84d
+hash: d5a501730693
 
 What has happened on real devices since the last tick. It keeps two sets because one can't tell the whole story: `down` is what is held now, and `tapped` is everything that *went* down since the last tick, even if it's up again. At 120 ticks a second a fast click can fall between two ticks, and with `down` alone it would be lost (`a_tap_between_ticks_is_not_lost`).
 
@@ -102,18 +102,20 @@ What has happened on real devices since the last tick. It keeps two sets because
 at: 247-287
 sym: pub fn poll_pads
 kind: runtime
-hash: e719d582a5fe
+hash: ad290609149d
 
 Gamepads don't send events to the window, so they're asked once a frame. First the changes that [[crates/winter-app/src/sony.rs]] has sent from its thread, then gilrs, which covers Xbox and other pads.
 
 gilrs may *also* list a Sony controller, and then every press would count twice, on two devices. So anything there with Sony's vendor number is ignored (`twice`). **The price:** if the HID side can't open a Sony pad, it doesn't work through gilrs either.
+
+That holds only where there is a HID side. On Linux `sony` is `None`, and gilrs is the *only* one to offer these controllers, so they must not be ignored there ([[crates/winter-app/src/sony.rs#file]]).
 
 Pads of both kinds are given a number here as soon as they're connected, even if nobody has touched them, so `Tick::each` has a place for them from the next tick. Sticks need that: they send no changes, and [[#stick]] asks only pads that have a number.
 
 A pad that is unplugged has all its buttons taken out of `down`, or they would be held for ever.
 
 ## read
-at: 293-309
+at: 294-310
 sym: /// Fills in `input` for the next tick
 kind: runtime
 concepts: fixed-step
@@ -122,7 +124,7 @@ hash: 8e5627f1a895
 Called once per tick, not per frame. It fills in the `Input` for all devices together, then one for each alone, and only then forgets taps and mouse movement. So if a frame has two ticks, the first gets all the mouse movement and the second none. If a frame has no ticks, taps and movement wait for the next that has.
 
 ## fill
-at: 311-356
+at: 312-357
 sym: /// What one device does, or all of them together.
 kind: runtime
 hash: d5d40d2ecf7e
@@ -138,7 +140,7 @@ The mouse's y is turned round because screens measure downwards, while up is pos
 Scripts don't come this way, but combine devices by the same rules ([[crates/winter-app/src/script.rs#play]]).
 
 ## stick
-at: 358-381
+at: 359-382
 sym: /// The most tilted stick of one gamepad
 kind: rationale
 hash: 473d2609bf60
@@ -151,7 +153,7 @@ A stick at rest is never exactly at 0, so the first 15% count as nothing. What's
 Sticks of Sony pads arrive as they are, from [[crates/winter-app/src/sony.rs#read]], and get their dead zone here too.
 
 ## tests
-at: 384-495
+at: 385-496
 sym: #[cfg(test)]
 kind: usage
 hash: 6ca483bfc6ec

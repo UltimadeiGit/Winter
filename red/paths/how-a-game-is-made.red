@@ -113,7 +113,7 @@ Come back for the others when you need them.
 ## step-line
 kind: step
 visit: [[crates/winter-app/src/run.rs#frame]]
-up: 48d199ff
+up: a0eb3bad
 
 **11. Draw the line.** Read how a frame goes in a window and compare it with [[crates/winter-app/src/run.rs#run-script]]. Now answer the question from the start, in three sentences, and ask the tutor to check it.
 

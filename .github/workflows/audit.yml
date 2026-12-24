@@ -1,0 +1,27 @@
+name: Audit
+# Whether a crate we use has a known security hole or was withdrawn. Apart from CI, since
+# this can begin to fail with nothing changed here.
+on:
+  push:
+    branches: [main]
+    paths: ['**/Cargo.lock', .github/workflows/audit.yml]
+  pull_request:
+    paths: ['**/Cargo.lock', .github/workflows/audit.yml]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'
+permissions:
+  contents: read
+jobs:
+  crates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-${{ runner.os }}
+      - run: command -v cargo-audit || cargo install cargo-audit --locked
+      - run: cargo audit --deny yanked
