@@ -24,6 +24,7 @@ Change `600 tap pull` in the script to a later tick, and nothing else happens di
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "because", "--", "run", "{script}", "{out}", "--page", "1"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/here.js", "run", "{script}", "{out}", "--page", "1"]
@@ -63,6 +64,7 @@ Look at the fourth picture: the sign is only on its way down, but the X, "it lan
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "because", "--", "run", "{script}", "{out}", "--page", "2"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/here.js", "run", "{script}", "{out}", "--page", "2"]
@@ -99,6 +101,7 @@ It shows how things are before [[activity:modify-patience]]. Run it from that ac
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "because", "--", "run", "{script}", "{out}", "--page", "3"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/here.js", "run", "{script}", "{out}", "--page", "3"]
@@ -130,6 +133,7 @@ First the script takes away the stranger's call to Mr. Grey, and he is dead agai
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "because", "--", "run", "{script}", "{out}", "--page", "4"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/here.js", "run", "{script}", "{out}", "--page", "4"]

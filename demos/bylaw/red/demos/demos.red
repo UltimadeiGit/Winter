@@ -19,6 +19,7 @@ Try: add `tap undo` before the last picture. Or put `tap leave` in place of `tap
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "bylaw", "--", "run", "{script}", "{out}"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/fresh.js", "run", "--release", "--quiet", "--", "run", "{script}", "{out}"]
@@ -56,6 +57,7 @@ What to look for:
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "bylaw", "--", "run", "{script}", "{out}"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/fresh.js", "run", "--release", "--quiet", "--", "run", "{script}", "{out}"]
@@ -133,6 +135,7 @@ What to look for:
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "bylaw", "--", "run", "{script}", "{out}"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/fresh.js", "run", "--release", "--quiet", "--", "run", "{script}", "{out}"]

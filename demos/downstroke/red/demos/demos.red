@@ -22,6 +22,7 @@ Try: take out the line `410 press paint`. The brush still moves as before but pa
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "downstroke", "--", "run", "{script}", "{out}", "--at", "42"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/in-sandbox.js", "run", "{script}", "{out}", "--at", "42"]
@@ -87,6 +88,7 @@ Try: in the first line change `0 3.1` to `0 -1`, so the circle is closed lower d
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "downstroke", "--", "run", "{script}", "{out}", "--at", "64"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/in-sandbox.js", "run", "{script}", "{out}", "--at", "64"]

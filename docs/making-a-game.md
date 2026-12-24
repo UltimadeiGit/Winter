@@ -1,7 +1,8 @@
 # Making a game with Winter
 
 A game is a crate in `demos/` that depends on `winter`. The workspace picks it up by
-itself. Start by reading one that is close to what you want:
+itself. It also needs a `red.toml` for its notes (see `AGENTS.md`). Start by reading one that
+is close to what you want:
 
 | Demo | Good example of |
 |---|---|

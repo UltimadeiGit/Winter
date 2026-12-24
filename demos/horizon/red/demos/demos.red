@@ -25,6 +25,7 @@ Things to try: turn your back on it with `0 motion look 3.14 0`, or stop it earl
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "horizon", "--", "run", "{script}", "{out}"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/activities/checks/sandbox.js", "cargo", "run", "--release", "--quiet", "--", "run", "{script}", "{out}"]
@@ -70,6 +71,7 @@ Things to try: `tap dig` in place of `tap raise`, or wake the hole first ([[acti
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "horizon", "--", "run", "{script}", "{out}"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/activities/checks/sandbox.js", "cargo", "run", "--release", "--quiet", "--", "run", "{script}", "{out}"]

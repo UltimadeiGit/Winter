@@ -19,6 +19,7 @@ up: 8e3d802d
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "keepsake", "--", "run", "{script}", "{out}"],
   "cwd": "../.."
 }
@@ -70,6 +71,7 @@ up: 7da54985
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "keepsake", "--", "run", "{script}", "{out}", "--chapter", "3"],
   "cwd": "../.."
 }
@@ -115,6 +117,7 @@ The picture between 3 and 5 repeats itself at nine times the size ([[src/game.rs
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "keepsake", "--", "run", "{script}", "{out}", "--chapter", "5"],
   "cwd": "../.."
 }

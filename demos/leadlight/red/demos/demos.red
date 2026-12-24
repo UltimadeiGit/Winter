@@ -24,6 +24,7 @@ Things to try in the script:
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "leadlight", "--", "run", "{script}", "{out}"],
   "cwd": "../.."
 }
@@ -111,6 +112,7 @@ Useful ticks for shots of your own are in the table in [[play.script]].
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["node", "demos/leadlight/red/demos/whole-game.js", "{script}", "{out}"],
   "cwd": "../.."
 }

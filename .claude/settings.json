@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/tools/red.mjs\" --hook",
+            "timeout": 120,
+            "statusMessage": "Checking the notes"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -22,6 +22,7 @@ Try `tap lamp` near a lamp early on, or walk away from the spot before autumn: d
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "seasons", "--", "run", "{script}", "{out}", "--year", "0.25", "--size", "960x540"],
   "cwd": "../.."
 }
@@ -59,6 +60,7 @@ What to look for:
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "seasons", "--", "run", "{script}", "{out}", "--year", "0.43", "--at", "1.22,-2.12,46.99", "--size", "960x540"],
   "cwd": "../.."
 }
@@ -97,6 +99,7 @@ Add `0 axis move 0 -1` as the first line of the script. You then walk backwards,
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "seasons", "--", "run", "{script}", "{out}", "--year", "0.95", "--at", "0,34,0", "--size", "960x540"],
   "cwd": "../.."
 }

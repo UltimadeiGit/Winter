@@ -21,6 +21,7 @@ What to look for in the six pictures:
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "crease", "--", "run", "{script}", "{out}", "--page", "1"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/sandbox.js", "run", "{script}", "{out}", "--page", "1"]
@@ -62,6 +63,7 @@ up: 7f4bdf19
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "crease", "--", "run", "{script}", "{out}", "--page", "2"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/sandbox.js", "run", "{script}", "{out}", "--page", "2"]
@@ -105,6 +107,7 @@ You ride on the middle of the sheet all the time, which ends as the crane's back
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "crease", "--", "run", "{script}", "{out}", "--whole", "0"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/sandbox.js", "run", "{script}", "{out}", "--whole", "0"]

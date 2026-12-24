@@ -50,6 +50,7 @@ This is the positive half of the test `the_lake_can_be_crossed_only_once_drawn` 
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "redraw", "--bin", "redraw", "--", "run", "{script}", "{out}", "--at", "7.13,-3.71,-62.54"],
   "cwd": "../.."
 }

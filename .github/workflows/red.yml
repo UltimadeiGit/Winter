@@ -1,0 +1,15 @@
+name: RED
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # Every project's notes are true to the code, and every source file has some.
+      - run: node tools/red.mjs

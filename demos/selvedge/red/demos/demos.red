@@ -20,6 +20,7 @@ up: d3a871ac
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "selvedge", "--", "run", "{script}", "{out}"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/sandbox.js", "run", "{script}", "{out}"]
@@ -73,6 +74,7 @@ Two steps back from lace is plain. No flower grows, the bridge sags and stops af
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "selvedge", "--", "run", "{script}", "{out}", "--at", "45"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/sandbox.js", "run", "{script}", "{out}", "--at", "45"]
@@ -109,6 +111,7 @@ Notice how fast it goes: 33,798 stitches off and on again, each by a rule of its
 ```json
 {
   "runner": "script",
+  "ticksPerSecond": 120,
   "command": ["cargo", "run", "--release", "--quiet", "-p", "selvedge", "--", "run", "{script}", "{out}", "--end"],
   "cwd": "../..",
   "sandboxCommand": ["node", "red/demos/sandbox.js", "run", "{script}", "{out}", "--end"]
