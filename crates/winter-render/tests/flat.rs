@@ -1,7 +1,10 @@
 //! Draws small flat pictures and looks at them. Needs a GPU.
 
+use glam::Vec4;
 use glam::{Vec2, Vec3};
-use winter_render::{Camera, Flat, FlatLamp, Gpu, Image, Picture, Renderer, Scene, Sprite};
+use winter_render::{
+    Camera, Effect, Flat, FlatLamp, Gpu, Grid, Image, Picture, Renderer, Scene, Sprite,
+};
 
 const SIZE: (u32, u32) = (320, 180);
 
@@ -189,4 +192,111 @@ fn still_things_stay_sharp_as_the_view_moves() {
     assert_eq!(before, 255 * 16);
     flat.centre = Vec2::new(0.25, 0.75);
     assert_eq!(bright(&flat), before);
+}
+
+/// Paints what the first of its numbers says, where it covers.
+const PAINT: &str = "fn effect(at: vec2f) -> vec4f { return number(0); }";
+
+#[test]
+fn an_effect_is_drawn_in_its_place_among_the_sprites() {
+    let gpu = Gpu::headless().unwrap();
+    let mut flat = flat();
+    let white = flat.add_picture(Picture::white());
+    let whole = [0, 0, 1, 1];
+    let paint = flat.add_shader(PAINT);
+    flat.sprites = vec![
+        Sprite::new(
+            white,
+            whole,
+            Vec2::new(0.0, 0.0),
+            Vec2::new(40.0, 20.0),
+            0.0,
+        ),
+        Sprite::new(white, whole, Vec2::new(10.0, 0.0), Vec2::splat(4.0), 0.0),
+    ];
+    // Black over the whole of the first sprite, but under the second.
+    let mut e = Effect::new(paint, Vec2::new(-20.0, -10.0), Vec2::new(20.0, 10.0), 1);
+    e.numbers[0] = Vec4::new(0.0, 0.0, 0.0, 1.0);
+    flat.effects = vec![e];
+    let image = draw(&gpu, flat);
+    assert_eq!(
+        at(&image, -10.0, 0.0),
+        0,
+        "the effect covers the first sprite"
+    );
+    assert_eq!(
+        at(&image, 10.0, 0.0),
+        255,
+        "the second sprite covers the effect"
+    );
+    assert_eq!(at(&image, -10.0, 15.0), 0, "outside it, the background");
+}
+
+#[test]
+fn an_effect_reads_its_grid_and_sees_it_replaced() {
+    let gpu = Gpu::headless().unwrap();
+    let mut flat = flat();
+    let red = "fn effect(at: vec2f) -> vec4f { return vec4f(grid_at(at).r, 0.0, 0.0, 1.0); }";
+    let shader = flat.add_shader(red);
+    // Two cells: bright on the left, dark on the right.
+    let grid = flat.add_grid(Grid {
+        width: 2,
+        height: 1,
+        cells: vec![255, 0, 0, 0, 0, 0, 0, 0],
+    });
+    let mut e = Effect::new(shader, Vec2::new(-20.0, -10.0), Vec2::new(20.0, 10.0), 0);
+    e.grid = Some(grid);
+    flat.effects = vec![e];
+    let mut scene = Scene::default();
+    scene.flat = Some(Box::new(flat));
+    let mut renderer = Renderer::for_images(&gpu, &scene);
+    let camera = Camera::new(Vec3::Z, Vec3::ZERO);
+    let image = renderer.capture(&gpu, &camera, SIZE).unwrap();
+    let sides = |image: &Image| [at(image, -15.0, 0.0), at(image, 15.0, 0.0)];
+    let [left, right] = sides(&image);
+    assert!(left > 200 && right < 50, "{left} {right}");
+    // Smooth between the middles of the cells.
+    let middle = at(&image, 0.0, 0.0);
+    assert!(middle > 60 && middle < 200, "{middle}");
+
+    // The same size again is sent into the same texture.
+    let flat = scene.flat.as_mut().unwrap();
+    flat.set_grid(
+        grid,
+        Grid {
+            width: 2,
+            height: 1,
+            cells: vec![0, 0, 0, 0, 255, 0, 0, 0],
+        },
+    );
+    renderer.update(&gpu, &scene);
+    let [left, right] = sides(&renderer.capture(&gpu, &camera, SIZE).unwrap());
+    assert!(left < 50 && right > 200, "{left} {right}");
+}
+
+#[test]
+fn what_glows_shines_in_the_dark() {
+    let gpu = Gpu::headless().unwrap();
+    let mut flat = flat();
+    flat.ambient = Vec3::ZERO;
+    let white = flat.add_picture(Picture::white());
+    let whole = [0, 0, 1, 1];
+    let paint = flat.add_shader(PAINT);
+    let mut lit = Sprite::new(white, whole, Vec2::new(-10.0, 0.0), Vec2::splat(6.0), 0.0);
+    lit.alpha = 1.0;
+    let mut glowing = Sprite::new(white, whole, Vec2::new(10.0, 0.0), Vec2::splat(6.0), 0.0);
+    glowing.glow = true;
+    flat.sprites = vec![lit, glowing];
+    let mut e = Effect::new(paint, Vec2::new(-4.0, 6.0), Vec2::new(4.0, 12.0), 2);
+    e.numbers[0] = Vec4::ONE;
+    e.glow = true;
+    flat.effects = vec![e];
+    let image = draw(&gpu, flat);
+    assert_eq!(
+        at(&image, -10.0, 0.0),
+        0,
+        "with no light, a lit sprite is dark"
+    );
+    assert_eq!(at(&image, 10.0, 0.0), 255, "one that glows is not");
+    assert_eq!(at(&image, 0.0, 9.0), 255, "nor is an effect that glows");
 }

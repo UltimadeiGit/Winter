@@ -4,7 +4,7 @@ Notes on winter-render's public face.
 at: file
 kind: overview
 concepts: media-rendering flat-picture finish-shader
-hash: 980cb98ad87e
+hash: e73bcad8aacd
 
 The renderer. A game fills in a `Scene` and never talks to the GPU. There are two renderers behind one door: one for 3D scenes, and one for flat pictures that takes over whenever `Scene::flat` is set ([[concept:flat-picture]]). In reading order:
 1. [[crates/winter-render/src/scene.rs]] and [[crates/winter-render/src/mesh.rs]]: what a game fills in. Enough to make a game.

@@ -4,18 +4,19 @@ Notes on flat pictures: sprites, lamps, and what is over them.
 at: file
 kind: overview subgoals
 concepts: flat-picture
-hash: 85beb3735ade
+hash: cbc2717c2426
 
-A second renderer, for 2D. None of the demos is drawn with it. The first quarter of the file is what a game fills in: `Flat`, with its [[#picture|pictures]], [[#sprite|sprites]], [[#flat-lamp|lamps]] and [[#over|things on top]]. The rest is about the GPU.
+A second renderer, for 2D. None of the demos is drawn with it. The first quarter of the file is what a game fills in: `Flat`, with its [[#picture|pictures]], [[#sprite|sprites]], [[#flat-lamp|lamps]], [[#over|things on top]] and [[#effects|shaders of its own]]. The rest is about the GPU.
 
 A frame, in [[#passes]]:
-1. paint all sprites into a small picture, along with which way each pixel faces and what casts shadows;
+1. paint all sprites into a small picture, along with which way each pixel faces and what casts shadows, with the game's lit effects in their places among them;
 2. work out for every pixel how far the nearest caster is;
 3. light the small picture;
-4. enlarge it to the screen;
-5. draw what lies over everything, at full sharpness.
+4. add what glows, sprites and effects, to the lit picture;
+5. enlarge it to the screen;
+6. draw what lies over everything, at full sharpness.
 
-All five are shaders in [[crates/winter-render/src/flat.wgsl]]. Nothing is shared with the 3D side except the `Gpu` and the output, so `Settings`, `text`, `tune` and a finish do nothing here.
+The renderer's own shaders are in [[crates/winter-render/src/flat.wgsl]]; a game's come in through [[#effects]]. Nothing is shared with the 3D side except the `Gpu` and the output, so `Settings`, `text`, `tune` and a finish do nothing here: an effect is the flat renderer's way to a shader of your own.
 
 ## limits
 at: 12-26
@@ -28,7 +29,7 @@ hash: f8c53d224a7e
 `MARGIN` is one pixel more on each side, no more than is needed for [[#whole-pixels]]. More is added, in steps of 64 (`MORE`) up to 256 (`FAR`), while a lamp off the screen needs it: see [[#flat-lamp]].
 
 ## picture
-at: 34-55
+at: 37-58
 sym: /// An 8-bit image, from the top left.
 kind: usage
 concepts: flat-picture
@@ -41,11 +42,11 @@ With no `normals`, the picture gets level ones on the sheet (`LEVEL`). They can'
 `Picture::white()` with a tint or an `Over::color` does for any plain rectangle.
 
 ## sprite
-at: 60-115
+at: 63-118
 sym: /// Part of a picture, somewhere in the world.
 kind: usage pitfall
 concepts: flat-picture
-hash: 147e990d0978
+hash: 9e486b6d7c2a
 
 Four corners in world units, so a sprite can be turned, squashed or leaned at will. `Flat::sprite` makes one at its natural size.
 
@@ -58,8 +59,10 @@ The order in the list is the order of painting. Nothing sorts them for you.
 
 `corners` go bottom left, bottom right, top left, top right: a Z, not a circle.
 
+`glow` takes a sprite out of the painting and adds it after lighting ([[#passes]]): lamps don't touch it, darkness doesn't hide it, and it adds to what is behind it instead of covering it. Glowing sprites keep their order among themselves, but all of them come after every lit one.
+
 ## over
-at: 117-159
+at: 124-166
 sym: /// Part of a picture that lies over
 kind: usage
 concepts: flat-picture
@@ -72,7 +75,7 @@ Hearts, letters, menus. It isn't lit, isn't in the small picture, and doesn't mo
 - `mask` shows it only where another picture is solid, for a bar that empties inside a frame of odd shape.
 
 ## vignette
-at: 161-173
+at: 168-180
 sym: /// A colour that comes in
 kind: usage
 hash: 920f6f57c2ec
@@ -83,7 +86,7 @@ up: 4ca112ee
 It's drawn in [[crates/winter-render/src/flat.wgsl#enlarge]].
 
 ## flat-lamp
-at: 175-185
+at: 182-192
 sym: #[derive(Clone, Copy, Debug)]
 kind: usage rationale
 concepts: flat-picture
@@ -95,10 +98,10 @@ Light falls off as the square of what is left of the range, so at half of `range
 **Walls off the screen cast shadows too.** Shadows are worked out from the small picture, so it's painted wider while a lamp past its edge lights what is seen: `beyond` finds how far off the furthest such lamp is, as whatever is in the way lies between it and the screen. Only the part that may be seen is then lit. With all lamps on the screen, or none that casts shadows, it costs nothing. In a crowded scene (400 walls, 8 lamps, 480 × 270) a frame took 0.50 ms, 0.69 with lamps 120 pixels off and 0.96 with 250. Past 256 pixels a wall isn't looked for, so a lamp whose `range` is longer than that can still shine through one far off the screen.
 
 ## flat-struct
-at: 187-232
+at: 247-292
 sym: #[derive(Clone, Debug)]
 kind: usage pitfall
-hash: 8e91bbc8e497
+hash: 0ec05363f5b6
 up: b4bbc6fe
 
 `height` and `pixels_per_unit` say how fine the picture is: at 270 and 100 the screen is 2.7 units high. Colours aren't shown quite as painted:
@@ -109,50 +112,52 @@ up: b4bbc6fe
 
 `ambient` is white by default, so without lamps everything can be seen. For a dark cave set it near zero.
 
+`effects` is filled in each frame, like `sprites`; the shaders and grids it names are kept from frame to frame, like pictures ([[#effects]]).
+
 ## pictures
-at: 234-256
+at: 301-323
 sym: impl Flat {
 kind: usage pitfall
 concepts: flat-picture
-hash: 5094d31af36b
+hash: ec46d68b9f43
 
 Pictures are added once and kept from frame to frame, as meshes are in a scene. Each is behind an `Arc`, and the renderer tells by the pointer whether it's still the same.
 
-**Pitfall:** adding or replacing *one* sends *all* of them again ([[#sheet]]). Do it when a level loads, not every frame.
+**Pitfall:** adding or replacing *one* sends *all* of them again ([[#sheet]]). Do it when a level loads, not every frame. For something that changes every frame, use a [[#effects|grid]]: replacing one sends only its own cells.
 
 ## raw
-at: 258-310
+at: 351-403
 sym: struct RawLamp {
 kind: invariant
 hash: 4a1a4329e1ca
-up: 377ea572
+up: 72514c6f
 
-The structs of [[crates/winter-render/src/flat.wgsl#view]] in Rust. As everywhere in this crate, only care keeps them the same. A `vec3f` is followed by one number each time because WGSL would leave a gap there otherwise.
+The structs of [[crates/winter-render/src/flat_view.wgsl#view]] in Rust. As everywhere in this crate, only care keeps them the same. A `vec3f` is followed by one number each time because WGSL would leave a gap there otherwise.
 
 ## new
-at: 386-596
+at: 514-724
 sym: impl FlatRenderer {
 kind: runtime
-hash: e904be312265
+hash: 8411ca9497a7
 up: 9bb33855
 
-Seven pipelines from one shader file. Unlike in [[crates/winter-render/src/renderer.rs#ink-pipeline]], every layout is written out by hand, because it matters which textures may be *filtered*: `SEED` has 32-bit floats, which many cards can't smooth.
+Eight pipelines from one shader file, and two more for each of the game's shaders as they first appear ([[#effect-pipelines]]). Unlike in [[crates/winter-render/src/renderer.rs#ink-pipeline]], every layout is written out by hand, because it matters which textures may be *filtered*: `SEED` has 32-bit floats, which many cards can't smooth.
 
 Sprites are painted into three pictures at once. Colour and normal are blended by alpha. Casters keep the *greatest* value, so nothing painted later can rub out a shadow.
 
 The steps of the flood never change, so they are written once, here.
 
 ## update
-at: 598-670
+at: 770-842
 sym: pub fn update(&mut self
 kind: runtime
-hash: 6ab6f4fec478
+hash: 9d4d2b1f4fed
 up: 66aebb4a
 
-Every sprite is sent again each frame, which for a few thousand is nothing. The three switches of a sprite go into one number, bits 1, 2 and 4, which are `EDGES`, `BUMPS` and `CASTS` in [[crates/winter-render/src/flat.wgsl#sprites]].
+Every sprite is sent again each frame, which for a few thousand is nothing. Lit sprites go first in the buffer and glowing ones after, so each pass draws one range of it. The three switches of a sprite go into one number, bits 1, 2 and 4, which are `EDGES`, `BUMPS` and `CASTS` in [[crates/winter-render/src/flat.wgsl#sprites]].
 
 ## whole-pixels
-at: 672-697
+at: 924-949
 sym: pub fn draw(&mut self
 kind: rationale invariant
 hash: 753e987a72d0
@@ -165,17 +170,19 @@ A *sprite* that moves by part of a pixel does still snap from pixel to pixel, as
 The shift is undone in [[crates/winter-render/src/flat.wgsl#enlarge]].
 
 ## passes
-at: 700-778
+at: 952-1030
 sym: let mut encoder = gpu.device
 kind: runtime subgoals
-hash: e69989e2cbc0
+hash: 3fa1854d6787
 
 The order of [[#file]]. The flood is the odd one: about nine full-screen passes for a small picture, each reading what the last one wrote, so two textures take turns (`last`, `next`). It's skipped if no lamp casts shadows. Then `field` holds old values, and that's harmless because nobody reads it.
+
+The sprites' pass and the glowing pass both go through `draw_among`, which breaks the instanced draw of sprites at each effect's place ([[#draw-among]]).
 
 The pictures are larger than what is shown when walls stand just outside: `beyond` says by how much, so that those throw their shadows in. Only the part that may be seen is lit (`seen`).
 
 ## sheet
-at: 803-883
+at: 1095-1175
 sym: impl Sheet {
 kind: runtime
 hash: efdfb6990133
@@ -187,3 +194,45 @@ It's at least 1024 wide and as high as it needs to be. Graphics cards have a lim
 There's no gap between neighbours. The shader takes care never to read past a part's edge.
 
 What sends it all again is in [[#pictures]].
+
+## effects
+at: 194-245
+sym: pub struct ShaderId(u32);
+kind: usage pitfall rationale
+concepts: flat-picture
+hash: 7b528ebf4c24
+
+A game's own look, for what sprites can't do well: water from a simulation, glowing rings, heat haze. It replaced drawing such things as thousands of tinted one-pixel sprites, and writing a picture every frame, which sends the whole sheet again ([[#pictures]]).
+
+A **shader** is added once (`add_shader`) and compiled the first time an effect uses it. A **grid** is four bytes a cell, sampled smoothly, and replacing it sends only it (`set_grid`). Each frame the game lists its **effects**: which shader, which grid, the rectangle of the world it covers, eight numbers (the time, say), and `after`, how many sprites are drawn before it.
+
+```rust
+let water = flat.add_shader("fn effect(at: vec2f) -> vec4f { let d = grid_at(at).r; return vec4f(0.2, 0.4, 0.8, d); }");
+let depth = flat.add_grid(Grid { width, height, cells });
+let mut e = Effect::new(water, low, high, floor_sprites);
+e.grid = Some(depth);
+flat.effects.push(e);
+```
+
+- **A lit effect is painted among the sprites**, blended by its alpha, facing the viewer and casting no shadow, so lamps light it as they light the floor. **A glowing one** (`glow`) is added after lighting, like a glowing [[#sprite]].
+- **A shader that doesn't compile panics** when it's first drawn, with wgpu's message. The names `effect_numbers`, `grid`, `grid_sampler`, `grid_at`, `grid_cell`, `grid_size` and `number`, and everything in [[crates/winter-render/src/flat_view.wgsl]], are taken.
+- At most `MAX_EFFECTS` (64) a frame; the rest are left out, as lamps past the 32nd are ([[#limits]]).
+- The effect covers only its rectangle, and every pixel of it runs the shader, so keep rectangles to what's needed.
+
+## effect-pipelines
+at: 1364-1452
+sym: fn effect_pipelines(
+kind: runtime invariant
+hash: 769b91519f9f
+
+A game's code is put between [[crates/winter-render/src/flat_view.wgsl]] and [[crates/winter-render/src/flat_effect.wgsl]], where the latter says `// GAME`, and made into two pipelines: one that paints into the three pictures of the sprites' pass, with the same blending as sprites, and one that adds into the lit picture. They must agree with the targets of [[#new]] and the glowing pass in [[#passes]], format for format, or wgpu refuses the pass.
+
+The grids' bind groups each hold the one buffer of effect numbers, at a dynamic offset of 256 bytes per effect, so that buffer is made at its full size (`MAX_EFFECTS`) once and never replaced. Replacing it would mean making every grid's group again.
+
+## draw-among
+at: 1455-1481
+sym: fn draw_among<
+kind: runtime
+hash: 82a60fb1ca77
+
+Sprites are one instanced draw; effects need their own pipelines. So a pass draws the sprites up to each effect's place, the effect, and on. `before` counts only sprites of the same kind (lit or glowing) as the effect, worked out in `update_effects` from `after`, which counts all of them. With no effects it's the one draw it always was.

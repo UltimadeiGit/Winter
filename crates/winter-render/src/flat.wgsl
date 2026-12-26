@@ -1,48 +1,6 @@
 // Flat pictures, drawn small and then made larger: sprites, how far each pixel is
 // from something that casts shadows, light, and the enlargement.
 
-struct Lamp {
-    color: vec3f,
-    range: f32,
-    at: vec2f,
-    strength: f32,
-    // How large the light itself is, which softens shadows. Below 0, it casts none.
-    radius: f32,
-}
-
-struct View {
-    // The world at the bottom left corner.
-    low: vec2f,
-    // World units to a pixel.
-    pixel: f32,
-    lamps: f32,
-    // In pixels: the picture, and how much of it is shown.
-    size: vec2f,
-    shown: vec2f,
-    ambient: vec3f,
-    zoom: f32,
-    // Where the middle of what is shown is, in pixels from the top left.
-    middle: vec2f,
-    contrast: f32,
-    glare: f32,
-    background: vec4f,
-    vignette: vec4f,
-    rim: vec4f,
-    half: vec2f,
-    nothing: vec2f,
-    lamp: array<Lamp, 32>,
-}
-
-@group(0) @binding(0) var<uniform> view: View;
-
-fn world_of(pixel: vec2f) -> vec2f {
-    return view.low + vec2f(pixel.x, view.size.y - pixel.y) * view.pixel;
-}
-
-fn pixel_of(world: vec2f) -> vec2f {
-    let p = (world - view.low) / view.pixel;
-    return vec2f(p.x, view.size.y - p.y);
-}
 
 // ---- Sprites
 
@@ -121,6 +79,18 @@ fn fs_sprite(in: Corner) -> Painted {
     out.normal = vec4f(saturate(normal * 0.5 + 0.5), 0.0, own.a * in.tint.a);
     out.caster = vec4f(select(0.0, own.a, (in.kind & CASTS) != 0u));
     return out;
+}
+
+// A sprite that glows is added to the picture once it has been lit, so that it shines in
+// the dark and what is behind it shows through.
+@fragment
+fn fs_glow(in: Corner) -> @location(0) vec4f {
+    let at = min(floor(in.uv * in.part.zw), in.part.zw - 1.0);
+    let own = texel(in.part, at);
+    if own.a == 0.0 {
+        discard;
+    }
+    return vec4f(own.rgb + in.tint.rgb, own.a * in.tint.a);
 }
 
 // A rim of light on the side of a sprite that faces a lamp.

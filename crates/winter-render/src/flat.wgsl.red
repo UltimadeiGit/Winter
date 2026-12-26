@@ -4,26 +4,17 @@ Notes on the shaders for flat pictures.
 at: file
 kind: overview subgoals
 concepts: flat-picture
-hash: 612fd86adc5f
-up: 53880680
+hash: 8e1d517cd606
+up: d5ff8844
 
 Six stages in one file, in the order they run: [[#sprites]], [[#seed]] and [[#flood]], [[#distance]], [[#light]] with [[#reaches]], [[#enlarge]], [[#over]]. [[crates/winter-render/src/flat.rs#passes]] calls them.
 
 Each has bindings of its own in group 1, so the same numbers appear several times under other names. That's allowed as long as no one shader uses two of them.
 
-Three kinds of coordinates are about: the *world* (y up), *pixels* of the small picture (y down, from the top left), and *uv* (0 to 1). `world_of` and `pixel_of` go between the first two.
-
-## view
-at: 4-45
-sym: struct Lamp {
-kind: invariant
-hash: 103cf7945de2
-up: ed7ffd61
-
-`RawView` and `RawLamp` in [[crates/winter-render/src/flat.rs#raw]], number for number. `lamps` is a count kept as `f32` only so that the numbers line up. `shown` is the part of `size` that reaches the screen, without the margin.
+Three kinds of coordinates are about: the *world* (y up), *pixels* of the small picture (y down, from the top left), and *uv* (0 to 1). `world_of` and `pixel_of` go between the first two. They and the `View` are in [[crates/winter-render/src/flat_view.wgsl]], which is put before this file, and before each of a game's shaders, when they are compiled.
 
 ## sprites
-at: 63-124
+at: 21-82
 sym: @vertex
 kind: runtime
 hash: d7c83eb24ebd
@@ -35,11 +26,11 @@ A picture's normals are measured along its own right and up, so they turn with t
 `tint` is added after `edges`, so a white flash is white in the dark of the rim too, though [[#light]] still darkens it. Something that must be bright in the dark goes in `over`, or gets a lamp.
 
 ## edges
-at: 126-154
+at: 96-124
 sym: // A rim of light on the side
 kind: runtime
 hash: 5d13b2d3c23a
-up: a0d10a40
+up: c9219294
 
 Two effects in one: a soft gradient over the *whole sprite's rectangle*, by whether that part of it faces the lamp, and a thin line where the picture itself ends towards the strongest lamp. The first knows nothing of the picture's outline, so it suits things that nearly fill their rectangle.
 
@@ -48,7 +39,7 @@ It takes no notice of shadows: a rim shows even if a wall is between.
 It's switched on by `Sprite::edges` ([[crates/winter-render/src/flat.rs#sprite]]).
 
 ## seed
-at: 156-183
+at: 126-153
 sym: // ---- How far it is
 kind: runtime
 hash: a1b7069be294
@@ -60,11 +51,11 @@ Only the rim, because then the distance is right inside a caster too.
 [[#flood]] spreads these places over the whole picture.
 
 ## flood
-at: 185-201
+at: 155-171
 sym: @fragment
 kind: runtime
 hash: 3b925b324d16
-up: 25a32c6e
+up: d5ceb632
 
 Each pixel asks nine others, itself and eight at some distance: "which edge is the nearest you know of?", and keeps the best answer. The distance starts at about half the picture and halves each time, down to 1. So 512 pixels take 9 passes, where asking everybody would take 262,144 reads for each pixel.
 
@@ -73,7 +64,7 @@ It is now and then wrong by a pixel, which nobody sees in a shadow.
 The distances are written into a buffer once, in [[crates/winter-render/src/flat.rs#new]].
 
 ## distance
-at: 203-211
+at: 173-181
 sym: @group(1) @binding(2) var casters
 kind: runtime
 hash: 4110c8364a9a
@@ -83,7 +74,7 @@ Turns "where is the nearest edge" into "how far is it", in world units, negative
 [[#reaches]] is what uses it.
 
 ## reaches
-at: 220-289
+at: 190-259
 sym: // Casters are made smaller
 kind: runtime subgoals rationale
 concepts: flat-picture
@@ -101,7 +92,7 @@ How much of a lamp can be seen from a place, by walking towards it:
 This is the expensive part: pixels × lamps with shadows × strides, at most 256.
 
 ## light
-at: 291-357
+at: 261-327
 sym: fn to_lab(c: vec3f)
 kind: runtime subgoals pitfall
 concepts: flat-picture
@@ -117,7 +108,7 @@ hash: 6db112dfcad6
 The many digits are Oklab's published matrices.
 
 ## enlarge
-at: 359-396
+at: 329-366
 sym: // ---- Enlargement
 kind: runtime rationale
 hash: e76009746529
@@ -130,7 +121,7 @@ The vignette is laid on here. Its grain is as large as a pixel of the picture, a
 The odd part of a pixel that it shifts by comes from [[crates/winter-render/src/flat.rs#whole-pixels]].
 
 ## over
-at: 398-474
+at: 368-444
 sym: // ---- What lies over everything
 kind: runtime
 hash: b397b6846ad6
@@ -138,3 +129,12 @@ hash: b397b6846ad6
 For what is in `Flat::over`. It's drawn straight onto the screen, after light and vignette, so its colours are exact. `square` is the trick of [[#enlarge]] once more. With `smooth`, four readings are averaged, which is enough down to about half size; below that, thin lines begin to break up (inferred from the four readings).
 
 `sheet` keeps every reading inside the picture's own part, so neighbours on the sheet never bleed in.
+
+## glow
+at: 85-94
+sym: fn fs_glow(
+kind: runtime
+hash: a7bbaf299027
+up: c9219294
+
+The same sprite as [[#sprites]], but drawn into the lit picture after [[#light]], and added, not blended over: what is behind shows through and gets brighter. So it needs no normal, casts nothing, and is never darkened. Used for a sprite with `glow` ([[crates/winter-render/src/flat.rs#sprite]]).

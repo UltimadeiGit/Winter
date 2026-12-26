@@ -42,6 +42,17 @@ point is (`Motion::across` and `along`), so that a pattern stays put as the mesh
 in the order they are listed, and a vertex's alpha says how much it covers. They change only
 `color_map`, so what is behind them keeps its lines.
 
+### Flat pictures
+None of that reaches a flat picture (`Scene::flat`), which has its own renderer. There, a look of
+your own comes from **effects**: `Flat::add_shader` takes WGSL with `fn effect(at: vec2f) -> vec4f`,
+the colour and alpha at a place in the world, and each frame `Flat::effects` says where to draw it:
+which shader, a rectangle of the world, eight numbers (`number(i)`), and `after`, how many sprites
+come before it. A `Grid` of four bytes a cell, added with `Flat::add_grid`, is read smoothly with
+`grid_at(at)` or exactly with `grid_cell`, and `Flat::set_grid` sends only that grid again, so it can
+change every frame; replacing a picture sends all of them. An effect is lit with the sprites, or
+with `glow` added after the light, as a `Sprite` with `glow` is, so that it shines in the dark. The
+flat renderer has no clock of its own: pass the time as a number.
+
 ## Playing without a person
 `run_script` plays a script and saves pictures, so anything can be checked without a
 window. `crates/winter-app/src/script.rs` explains the format. There are 120 ticks a second.

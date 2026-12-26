@@ -30,6 +30,9 @@ const LEVEL: [u8; 4] = [128, 128, 255, 255];
 /// Distance between the uniforms of one step of the flood and the next.
 const STRIDE: u64 = 256;
 const MAX_STEPS: u64 = 14;
+/// The most effects that are drawn in one frame. Any more are left out.
+pub const MAX_EFFECTS: usize = 64;
+const GRID: Format = Format::Rgba8Unorm;
 
 /// An 8-bit image, from the top left.
 #[derive(Clone, Debug, Default)]
@@ -74,6 +77,9 @@ pub struct Sprite {
     /// Lamps light it as its normals say.
     pub bumps: bool,
     pub shadow: bool,
+    /// Added to the picture after lamps have lit it, so it shines in the dark and adds to
+    /// what is behind it. Lamps don't light it and it casts no shadow.
+    pub glow: bool,
 }
 
 impl Sprite {
@@ -95,6 +101,7 @@ impl Sprite {
             edges: false,
             bumps: false,
             shadow: false,
+            glow: false,
         }
     }
 
@@ -184,9 +191,66 @@ pub struct FlatLamp {
     pub radius: Option<f32>,
 }
 
+/// A shader of the game's own. See [`Effect`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ShaderId(u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GridId(u32);
+
+/// Numbers on a grid, four to a cell and each from 0 to 255, for a shader to read. The first
+/// row is at the bottom. It is sampled smoothly between cells, and sent to the GPU again only
+/// when it is replaced.
+#[derive(Clone, Debug, Default)]
+pub struct Grid {
+    pub width: u32,
+    pub height: u32,
+    /// `width * height * 4` bytes, row after row.
+    pub cells: Vec<u8>,
+}
+
+/// A game's own shader, drawn over a rectangle of the world for one frame.
+///
+/// Its WGSL defines `fn effect(at: vec2f) -> vec4f`, linear RGB and alpha at a place in the
+/// world. It can call `grid_at(at)`, `grid_cell(cell)`, `grid_size()` and `number(i)`, and
+/// everything the flat renderer's own shaders know: `view`, `world_of` and `pixel_of`.
+#[derive(Clone, Copy, Debug)]
+pub struct Effect {
+    pub shader: ShaderId,
+    pub grid: Option<GridId>,
+    /// The corners of what it covers, in the world.
+    pub low: Vec2,
+    pub high: Vec2,
+    /// Whatever the shader needs this frame, such as the time.
+    pub numbers: [Vec4; 8],
+    /// How many of [`Flat::sprites`] are drawn before it. Those after it are drawn over it.
+    pub after: usize,
+    /// Added after lamps have lit the picture, as a glowing sprite is. Otherwise it is lit
+    /// with the sprites.
+    pub glow: bool,
+}
+
+impl Effect {
+    pub fn new(shader: ShaderId, low: Vec2, high: Vec2, after: usize) -> Self {
+        Self {
+            shader,
+            grid: None,
+            low,
+            high,
+            numbers: [Vec4::ZERO; 8],
+            after,
+            glow: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Flat {
     pictures: Vec<Arc<Picture>>,
+    shaders: Vec<Arc<str>>,
+    grids: Vec<Arc<Grid>>,
+    /// The game's own shaders for this frame, in the order they are drawn.
+    pub effects: Vec<Effect>,
     /// From the back to the front.
     pub sprites: Vec<Sprite>,
     pub lamps: Vec<FlatLamp>,
@@ -214,6 +278,9 @@ impl Default for Flat {
     fn default() -> Self {
         Self {
             pictures: Vec::new(),
+            shaders: Vec::new(),
+            grids: Vec::new(),
+            effects: Vec::new(),
             sprites: Vec::new(),
             lamps: Vec::new(),
             ambient: Vec3::ONE,
@@ -244,6 +311,32 @@ impl Flat {
 
     pub fn picture(&self, id: PictureId) -> &Picture {
         &self.pictures[id.0 as usize]
+    }
+
+    /// A shader for [`Effect`]s. It is compiled the first time one is drawn.
+    pub fn add_shader(&mut self, wgsl: &str) -> ShaderId {
+        self.shaders.push(wgsl.into());
+        ShaderId(self.shaders.len() as u32 - 1)
+    }
+
+    pub fn add_grid(&mut self, grid: Grid) -> GridId {
+        self.grids.push(Arc::new(grid));
+        GridId(self.grids.len() as u32 - 1)
+    }
+
+    /// Replaces a grid. Only the new cells are sent to the GPU, so this is cheap enough to do
+    /// every frame, unlike [`Flat::set_picture`].
+    pub fn set_grid(&mut self, id: GridId, grid: Grid) {
+        assert_eq!(
+            grid.cells.len(),
+            (grid.width * grid.height * 4) as usize,
+            "a grid has four bytes to a cell"
+        );
+        self.grids[id.0 as usize] = Arc::new(grid);
+    }
+
+    pub fn grid(&self, id: GridId) -> &Grid {
+        &self.grids[id.0 as usize]
     }
 
     /// All of a picture at its natural size.
@@ -309,8 +402,43 @@ struct RawOver {
     place: [f32; 4],
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct RawEffect {
+    low: [f32; 2],
+    high: [f32; 2],
+    numbers: [[f32; 4]; 8],
+}
+
+/// A game's grid as the GPU has it.
+struct GpuGrid {
+    source: Arc<Grid>,
+    texture: wgpu::Texture,
+    group: wgpu::BindGroup,
+}
+
+/// One effect to draw this frame: which pipeline, which grid, where its numbers are, and how
+/// many sprites of its own kind come first.
+struct EffectDraw {
+    shader: usize,
+    grid: Option<usize>,
+    offset: u32,
+    before: u32,
+    glow: bool,
+}
+
 /// What does not depend on the size of the screen.
 pub(crate) struct FlatRenderer {
+    view_layout: wgpu::BindGroupLayout,
+    effect_layout: wgpu::BindGroupLayout,
+    glow: wgpu::RenderPipeline,
+    /// Lit and glowing, for each of the game's shaders so far.
+    effect_pipelines: Vec<[wgpu::RenderPipeline; 2]>,
+    grids: Vec<GpuGrid>,
+    blank_grid: GpuGrid,
+    effect_numbers: wgpu::Buffer,
+    effect_draws: Vec<EffectDraw>,
+    glow_count: u32,
     view: wgpu::Buffer,
     view_group: wgpu::BindGroup,
     sprite_pipeline: wgpu::RenderPipeline,
@@ -388,7 +516,9 @@ impl FlatRenderer {
         let device = &gpu.device;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("flat"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("flat.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(
+                concat!(include_str!("flat_view.wgsl"), include_str!("flat.wgsl")).into(),
+            ),
         });
         let uniform = |label, size| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -525,6 +655,32 @@ impl FlatRenderer {
         let flood = screen(&flood_layout, "fs_flood", SEED);
         let distance = screen(&distance_layout, "fs_distance", FIELD);
         let light = screen(&light_layout, "fs_light", COLOR);
+        let adding = wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::SrcAlpha,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::Zero,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+        };
+        let glow = pipeline(
+            &sheet_layout,
+            ["vs_sprite", "fs_glow"],
+            &sprites,
+            &[(COLOR, Some(adding))],
+        );
+        let effect_layout = layout(
+            "flat effect",
+            &[
+                texture(0, true),
+                sampling(1),
+                entry(2, both, numbers(true, size_of::<RawEffect>())),
+            ],
+        );
         let enlarge = pipeline(
             &enlarge_layout,
             ["vs_enlarge", "fs_enlarge"],
@@ -559,7 +715,21 @@ impl FlatRenderer {
             gpu.queue
                 .write_buffer(&steps, step * STRIDE, bytes_of(&[1i32 << step, 0, 0, 0]));
         }
+        let effect_numbers = uniform("flat effect", STRIDE * MAX_EFFECTS as u64);
+        let blank = Arc::new(Grid {
+            width: 1,
+            height: 1,
+            cells: vec![0; 4],
+        });
+        let blank_grid = GpuGrid::new(gpu, &effect_layout, &sampler, &effect_numbers, blank);
         Self {
+            glow,
+            effect_pipelines: Vec::new(),
+            grids: Vec::new(),
+            blank_grid,
+            effect_numbers,
+            effect_draws: Vec::new(),
+            glow_count: 0,
             view_group: device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("flat view"),
                 layout: &view_layout,
@@ -592,6 +762,8 @@ impl FlatRenderer {
                 view: RawView::zeroed(),
             },
             targets: None,
+            view_layout,
+            effect_layout,
         }
     }
 
@@ -606,13 +778,20 @@ impl FlatRenderer {
                 &self.sampler,
             );
         }
-        self.raw.clear();
-        self.raw.extend(flat.sprites.iter().map(|s| RawSprite {
+        // Sprites that are lit come first and those that glow after them, each in their order.
+        let raw = |s: &Sprite| RawSprite {
             corners: s.corners.map(Into::into),
             part: self.sheet.place(s.picture, s.part),
             tint: s.tint.extend(s.alpha).into(),
             kind: u32::from(s.edges) | u32::from(s.bumps) << 1 | u32::from(s.shadow) << 2,
-        }));
+        };
+        let mut raw_sprites: Vec<RawSprite> =
+            flat.sprites.iter().filter(|s| !s.glow).map(raw).collect();
+        let lit = raw_sprites.len() as u32;
+        raw_sprites.extend(flat.sprites.iter().filter(|s| s.glow).map(raw));
+        self.glow_count = raw_sprites.len() as u32 - lit;
+        self.raw = raw_sprites;
+        self.update_effects(gpu, flat);
         let bytes: &[u8] = cast_slice(&self.raw);
         if self.instances.size() < bytes.len() as u64 {
             self.instances = instance_buffer(gpu, bytes.len() * 2);
@@ -669,6 +848,79 @@ impl FlatRenderer {
         };
     }
 
+    /// Compiles shaders seen for the first time, sends grids that were replaced, and works out
+    /// where among the sprites each effect goes.
+    fn update_effects(&mut self, gpu: &Gpu, flat: &Flat) {
+        while self.effect_pipelines.len() < flat.shaders.len() {
+            let source = &flat.shaders[self.effect_pipelines.len()];
+            let pipelines = effect_pipelines(gpu, &self.view_layout, &self.effect_layout, source);
+            self.effect_pipelines.push(pipelines);
+        }
+        for (i, grid) in flat.grids.iter().enumerate() {
+            match self.grids.get_mut(i) {
+                Some(held) if Arc::ptr_eq(&held.source, grid) => {}
+                Some(held) if held.fits(grid) => held.refill(gpu, grid.clone()),
+                _ => {
+                    let made = GpuGrid::new(
+                        gpu,
+                        &self.effect_layout,
+                        &self.sampler,
+                        &self.effect_numbers,
+                        grid.clone(),
+                    );
+                    if i < self.grids.len() {
+                        self.grids[i] = made;
+                    } else {
+                        self.grids.push(made);
+                    }
+                }
+            }
+        }
+        // How many lit sprites come before each of the first n sprites.
+        let mut lit_before = Vec::with_capacity(flat.sprites.len() + 1);
+        let mut count = 0;
+        lit_before.push(0);
+        for s in &flat.sprites {
+            count += u32::from(!s.glow);
+            lit_before.push(count);
+        }
+        let mut glows_before = 0;
+        self.effect_draws.clear();
+        let mut numbers = Vec::new();
+        for (i, e) in flat.effects.iter().take(MAX_EFFECTS).enumerate() {
+            let after = e.after.min(flat.sprites.len());
+            let before = if e.glow {
+                // Glowing effects are drawn after the glowing sprites that came before them.
+                let lit = lit_before[after];
+                (after as u32 - lit).max(glows_before)
+            } else {
+                lit_before[after]
+            };
+            if e.glow {
+                glows_before = before;
+            }
+            self.effect_draws.push(EffectDraw {
+                shader: e.shader.0 as usize,
+                grid: e.grid.map(|g| g.0 as usize),
+                offset: (i as u64 * STRIDE) as u32,
+                before,
+                glow: e.glow,
+            });
+            let raw = RawEffect {
+                low: e.low.into(),
+                high: e.high.into(),
+                numbers: e.numbers.map(Into::into),
+            };
+            numbers.resize(i * STRIDE as usize, 0u8);
+            numbers.extend_from_slice(bytes_of(&raw));
+        }
+        // Lit ones keep their place among the sprites, so they are drawn in order of it.
+        self.effect_draws.sort_by_key(|d| (d.glow, d.before));
+        if !numbers.is_empty() {
+            gpu.queue.write_buffer(&self.effect_numbers, 0, &numbers);
+        }
+    }
+
     pub fn draw(&mut self, gpu: &Gpu, output: &wgpu::TextureView, size: (u32, u32)) {
         let shown = &mut self.shown;
         let height = shown.height as f32;
@@ -715,11 +967,10 @@ impl FlatRenderer {
                 ],
                 ..Default::default()
             });
-            pass.set_pipeline(&self.sprite_pipeline);
             pass.set_bind_group(0, &self.view_group, &[]);
-            pass.set_bind_group(1, &self.sheet.group, &[]);
             pass.set_vertex_buffer(0, self.instances.slice(..));
-            pass.draw(0..4, 0..self.count);
+            let lit = self.count - self.glow_count;
+            draw_among(self, &mut pass, &self.sprite_pipeline, 0..lit, false);
         }
         // Only what may be seen is lit. The rest is there for its shadows.
         let seen = [
@@ -727,7 +978,12 @@ impl FlatRenderer {
             own.0 - 2 * (margin - MARGIN),
             own.1 - 2 * (margin - MARGIN),
         ];
-        let mut screen = |pipeline, group, offsets: &[u32], target, seen: Option<[u32; 3]>| {
+        let screen = |encoder: &mut wgpu::CommandEncoder,
+                      pipeline,
+                      group,
+                      offsets: &[u32],
+                      target,
+                      seen: Option<[u32; 3]>| {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("flat"),
                 color_attachments: &[attachment(target, wgpu::Color::BLACK)],
@@ -742,10 +998,11 @@ impl FlatRenderer {
             pass.draw(0..3, 0..1);
         };
         // Nothing casts a shadow unless there is a lamp to cast it.
-        let lamps = &shown.view.lamp[..shown.view.lamps as usize];
+        let lamps = &self.shown.view.lamp[..self.shown.view.lamps as usize];
         let mut last = 0;
         if lamps.iter().any(|l| l.radius >= 0.0) {
             screen(
+                &mut encoder,
                 &self.seed,
                 &targets.seed_group,
                 &[],
@@ -757,6 +1014,7 @@ impl FlatRenderer {
                 let offset = step * STRIDE as u32;
                 let next = 1 - last;
                 screen(
+                    &mut encoder,
                     &self.flood,
                     &targets.flood_groups[last],
                     &[offset],
@@ -766,16 +1024,50 @@ impl FlatRenderer {
                 last = next;
             }
             let group = &targets.distance_groups[last];
-            screen(&self.distance, group, &[], &targets.field, None);
+            screen(
+                &mut encoder,
+                &self.distance,
+                group,
+                &[],
+                &targets.field,
+                None,
+            );
         }
         screen(
+            &mut encoder,
             &self.light,
             &targets.light_group,
             &[],
             &targets.lit,
             Some(seen),
         );
-        screen(&self.enlarge, &targets.enlarge_group, &[], output, None);
+        if self.glow_count > 0 || self.effect_draws.iter().any(|d| d.glow) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("glowing"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &targets.lit,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_bind_group(0, &self.view_group, &[]);
+            pass.set_vertex_buffer(0, self.instances.slice(..));
+            let lit = self.count - self.glow_count;
+            draw_among(self, &mut pass, &self.glow, lit..self.count, true);
+        }
+        screen(
+            &mut encoder,
+            &self.enlarge,
+            &targets.enlarge_group,
+            &[],
+            output,
+            None,
+        );
         if self.over_count > 0 {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("over everything"),
@@ -1003,4 +1295,187 @@ fn texture(
         view_formats: &[],
         texture_binding_view_dimension: None,
     })
+}
+
+impl GpuGrid {
+    fn new(
+        gpu: &Gpu,
+        layout: &wgpu::BindGroupLayout,
+        sampler: &wgpu::Sampler,
+        numbers: &wgpu::Buffer,
+        source: Arc<Grid>,
+    ) -> Self {
+        let usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
+        let size = (source.width.max(1), source.height.max(1));
+        let texture = texture(gpu, "flat grid", size, GRID, usage);
+        let view = texture.create_view(&Default::default());
+        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("flat grid"),
+            layout,
+            entries: &[
+                view_entry(0, &view),
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: numbers,
+                        offset: 0,
+                        size: NonZeroU64::new(size_of::<RawEffect>() as u64),
+                    }),
+                },
+            ],
+        });
+        let mut grid = Self {
+            source: source.clone(),
+            texture,
+            group,
+        };
+        grid.refill(gpu, source);
+        grid
+    }
+
+    fn fits(&self, grid: &Grid) -> bool {
+        let size = self.texture.size();
+        (size.width, size.height) == (grid.width.max(1), grid.height.max(1))
+    }
+
+    fn refill(&mut self, gpu: &Gpu, source: Arc<Grid>) {
+        if source.width > 0 && source.height > 0 {
+            gpu.queue.write_texture(
+                self.texture.as_image_copy(),
+                &source.cells,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(source.width * 4),
+                    rows_per_image: None,
+                },
+                self.texture.size(),
+            );
+        }
+        self.source = source;
+    }
+}
+
+/// A game's shader, put together with what every flat shader knows, as one that is lit with
+/// the sprites and one that glows.
+fn effect_pipelines(
+    gpu: &Gpu,
+    view_layout: &wgpu::BindGroupLayout,
+    effect_layout: &wgpu::BindGroupLayout,
+    game: &str,
+) -> [wgpu::RenderPipeline; 2] {
+    let device = &gpu.device;
+    let around = include_str!("flat_effect.wgsl");
+    let source = format!(
+        "{}\n{}",
+        include_str!("flat_view.wgsl"),
+        around.replacen("// GAME", game, 1)
+    );
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("flat effect"),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("flat effect"),
+        bind_group_layouts: &[Some(view_layout), Some(effect_layout)],
+        immediate_size: 0,
+    });
+    let alpha = Some(wgpu::BlendState::ALPHA_BLENDING);
+    let most = wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::One,
+        dst_factor: wgpu::BlendFactor::One,
+        operation: wgpu::BlendOperation::Max,
+    };
+    let adding = wgpu::BlendState {
+        color: wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::SrcAlpha,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        },
+        alpha: wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::Zero,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        },
+    };
+    let target = |format, blend| {
+        Some(wgpu::ColorTargetState {
+            format,
+            blend,
+            write_mask: wgpu::ColorWrites::ALL,
+        })
+    };
+    let make = |fragment: &str, targets: &[Option<wgpu::ColorTargetState>]| {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(fragment),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_effect"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some(fragment),
+                compilation_options: Default::default(),
+                targets,
+            }),
+            multiview_mask: None,
+            cache: None,
+        })
+    };
+    let caster = wgpu::BlendState {
+        color: most,
+        alpha: most,
+    };
+    [
+        make(
+            "fs_effect_lit",
+            &[
+                target(COLOR, alpha),
+                target(NORMAL, alpha),
+                target(CASTER, Some(caster)),
+            ],
+        ),
+        make("fs_effect_glow", &[target(COLOR, Some(adding))]),
+    ]
+}
+
+/// Draws sprites from one to another, with each effect of the same kind at its place among them.
+fn draw_among<'a>(
+    all: &'a FlatRenderer,
+    pass: &mut wgpu::RenderPass<'a>,
+    sprites: &'a wgpu::RenderPipeline,
+    range: std::ops::Range<u32>,
+    glow: bool,
+) {
+    let mut next = range.start;
+    for d in all.effect_draws.iter().filter(|d| d.glow == glow) {
+        let until = range.start + d.before.min(range.end - range.start);
+        if until > next {
+            pass.set_pipeline(sprites);
+            pass.set_bind_group(1, &all.sheet.group, &[]);
+            pass.draw(0..4, next..until);
+            next = until;
+        }
+        let grid = (d.grid.and_then(|g| all.grids.get(g))).unwrap_or(&all.blank_grid);
+        pass.set_pipeline(&all.effect_pipelines[d.shader][usize::from(glow)]);
+        pass.set_bind_group(1, &grid.group, &[d.offset]);
+        pass.draw(0..4, 0..1);
+    }
+    if range.end > next {
+        pass.set_pipeline(sprites);
+        pass.set_bind_group(1, &all.sheet.group, &[]);
+        pass.draw(0..4, next..range.end);
+    }
 }
