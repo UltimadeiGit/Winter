@@ -165,7 +165,7 @@ sym: /// Applies a rule. Says
 kind: usage pitfall
 concepts: winter:rule-parameters
 hash: f6d747c44784
-up: a25678f6
+up: 608804fd
 
 The one way the game changes the graph. `false` means that the rule found no match, which is often an answer: "these colours don't mix", "this shape wants another".
 

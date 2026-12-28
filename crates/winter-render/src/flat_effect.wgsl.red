@@ -3,7 +3,7 @@ at: file
 kind: overview invariant usage
 concepts: flat-picture
 hash: b36ea82d96fd
-up: fd1604e2
+up: 0fdffd4d
 
 What is put around a game's shader ([[crates/winter-render/src/flat.rs#effect-pipelines]]): its bindings and helpers before, and the vertex and fragment stages after. The game's code replaces the line `// GAME`, so it can use the helpers and the stages can call its `effect`.
 

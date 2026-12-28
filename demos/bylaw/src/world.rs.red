@@ -122,7 +122,7 @@ kind: purpose rationale
 concepts: snapshot proof
 ask: activity:predict-proof
 hash: 713c6d4dcd3d
-up: 6d67ba92
+up: 3dbe61d8
 
 One function serves for both proofs and undoing. The graph is a snapshot, which shares its pages until one side writes ([[winter:crates/winter-graph/src/graph.rs#snapshot]]). As the laws are in the graph, they come along. `cells` is the one part that is really copied, all 731.
 

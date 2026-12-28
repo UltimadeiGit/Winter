@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3};
 use winter_render::{
-    Camera, Gpu, Instance, Media, Medium, Mesh, Motion, Patch, Renderer, Scene, Settings,
+    Camera, Flat, Gpu, Instance, Media, Medium, Mesh, Motion, Over, Patch, Picture, Renderer,
+    Scene, Settings, Sprite,
 };
 
 const SIZE: (u32, u32) = (320, 180);
@@ -222,4 +223,60 @@ fn washes_darken_what_is_behind_them_in_the_order_they_are_listed() {
     let pixels = renderer.capture(&gpu, &camera, SIZE).unwrap().pixels;
     let at = (SIZE.1 / 2 * SIZE.0 + SIZE.0 / 2) as usize * 4;
     assert!(pixels[at] > 100 && pixels[at + 1] < 20 && pixels[at + 2] > 100);
+}
+
+#[test]
+fn an_overlay_lies_over_the_world_where_the_camera_projects_it() {
+    let gpu = Gpu::headless().unwrap();
+    let mut scene = Scene::default();
+    scene.background = Vec3::ZERO;
+    let cube = scene.add_mesh(Mesh::cube());
+    let place = Vec3::new(0.3, 0.2, -0.1);
+    let transform = Mat4::from_translation(place) * Mat4::from_scale(Vec3::splat(0.1));
+    scene.instances = vec![Instance {
+        color: Vec3::Z,
+        glow: 1.0,
+        ..Instance::new(cube, transform, 1)
+    }];
+    let mut renderer = Renderer::for_images(&gpu, &scene);
+    let mut draw = |scene: &Scene| {
+        renderer.update(&gpu, scene);
+        renderer.capture(&gpu, &camera(), SIZE).unwrap().pixels
+    };
+    let at = |i: usize| Vec2::new((i % SIZE.0 as usize) as f32, (i / SIZE.0 as usize) as f32);
+    // The middle of the pixels for which `which` holds, and how many there are.
+    let middle = |pixels: &[u8], which: &dyn Fn(usize, [u8; 4]) -> bool| {
+        let found = pixels.as_chunks::<4>().0.iter().enumerate();
+        let found: Vec<_> = found
+            .filter(|(i, p)| which(*i, **p))
+            .map(|(i, _)| at(i))
+            .collect();
+        let count = found.len() as f32;
+        (found.into_iter().sum::<Vec2>() / count, count)
+    };
+    let world = draw(&scene);
+    let (blue, _) = middle(&world, &|_, p| p[2] > 60 && p[0] < 60);
+
+    // One unit of the overlay is one pixel.
+    let mut overlay = Flat::default();
+    overlay.over_height = SIZE.1 as f32;
+    let white = overlay.add_picture(Picture::white());
+    let whole = [0, 0, 1, 1];
+    let seen = camera().project(place).unwrap() * overlay.over_height * 0.5;
+    let label = Sprite::new(white, whole, seen, Vec2::splat(6.0), 0.0);
+    let line = [Vec2::new(-150.0, -80.0), Vec2::new(-100.0, -80.0)];
+    overlay.over = vec![
+        Over::new(label, Vec2::ZERO),
+        Over::line(white, whole, Vec2::ZERO, line, 4.0),
+    ];
+    scene.overlay = Some(Box::new(overlay));
+    let both = draw(&scene);
+    let white = |p: [u8; 4]| p[0] > 200 && p[1] > 200;
+    let (label, count) = middle(&both, &|i, p| white(p) && at(i).distance(blue) < 20.0);
+    assert!(count >= 25.0, "the label covers the cube ({count} pixels)");
+    assert!(label.distance(blue) < 1.5, "{label} is not over {blue}");
+    let pixel = |x: usize, y: usize| both.as_chunks::<4>().0[y * SIZE.0 as usize + x];
+    assert!(white(pixel(35, 170)), "the line");
+    scene.overlay = None;
+    assert!(draw(&scene) == world, "without the overlay, only the world");
 }

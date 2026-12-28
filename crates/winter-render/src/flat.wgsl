@@ -16,6 +16,7 @@ struct Corner {
     @location(3) @interpolate(flat) right: vec2f,
     @location(4) @interpolate(flat) up: vec2f,
     @location(5) @interpolate(flat) kind: u32,
+    @location(6) @interpolate(flat) shade: vec3f,
 }
 
 @vertex
@@ -26,7 +27,8 @@ fn vs_sprite(
     @location(1) top: vec4f,
     @location(2) part: vec4f,
     @location(3) tint: vec4f,
-    @location(4) kind: u32,
+    @location(4) shade: vec4f,
+    @location(5) kind: u32,
 ) -> Corner {
     var corners = array(bottom.xy, bottom.zw, top.xy, top.zw);
     let p = pixel_of(corners[v]) / view.size;
@@ -38,6 +40,7 @@ fn vs_sprite(
     out.right = normalize(bottom.zw - bottom.xy + vec2f(1e-9, 0.0));
     out.up = normalize(top.xy - bottom.xy + vec2f(0.0, 1e-9));
     out.kind = kind;
+    out.shade = shade.rgb;
     return out;
 }
 
@@ -50,6 +53,7 @@ struct Painted {
 const EDGES = 1u;
 const BUMPS = 2u;
 const CASTS = 4u;
+const UNLIT = 8u;
 
 fn texel(part: vec4f, at: vec2f) -> vec4f {
     if any(at < vec2f(0.0)) || any(at >= part.zw) {
@@ -65,18 +69,20 @@ fn fs_sprite(in: Corner) -> Painted {
     if own.a == 0.0 {
         discard;
     }
-    var rgb = own.rgb;
+    var rgb = own.rgb * in.shade;
     var normal = vec2f(0.0);
     if (in.kind & BUMPS) != 0u {
         let n = textureLoad(normals, vec2i(in.part.xy + at), 0).xy * 2.0 - 1.0;
         normal = n.x * in.right + n.y * in.up;
     }
     if (in.kind & EDGES) != 0u {
-        rgb = edges(in, at, own);
+        rgb = edges(in, at, vec4f(rgb, own.a));
     }
     var out: Painted;
     out.color = vec4f(rgb + in.tint.rgb, own.a * in.tint.a);
-    out.normal = vec4f(saturate(normal * 0.5 + 0.5), 0.0, own.a * in.tint.a);
+    // Blue marks what the light pass leaves as it is painted.
+    let unlit = select(0.0, 1.0, (in.kind & UNLIT) != 0u);
+    out.normal = vec4f(saturate(normal * 0.5 + 0.5), unlit, own.a * in.tint.a);
     out.caster = vec4f(select(0.0, own.a, (in.kind & CASTS) != 0u));
     return out;
 }
@@ -90,7 +96,7 @@ fn fs_glow(in: Corner) -> @location(0) vec4f {
     if own.a == 0.0 {
         discard;
     }
-    return vec4f(own.rgb + in.tint.rgb, own.a * in.tint.a);
+    return vec4f(own.rgb * in.shade + in.tint.rgb, own.a * in.tint.a);
 }
 
 // A rim of light on the side of a sprite that faces a lamp.
@@ -287,7 +293,13 @@ fn fs_light(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let p = vec2i(at.xy);
     let place = world_of(at.xy);
     let own = saturate(textureLoad(painted, p, 0).rgb);
-    let normal = textureLoad(bumps, p, 0).xy * 2.0 - 1.0;
+    let bump = textureLoad(bumps, p, 0);
+    let normal = bump.xy * 2.0 - 1.0;
+    let power = vec3f(1.0 / (1.0 - view.contrast));
+    if bump.z > 0.5 {
+        let high = pow(own * 0.5, power);
+        return vec4f(high / (high + pow((1.0 - own) * 0.5, power)), 1.0);
+    }
 
     var lit = vec3f(0.0);
     var facets = vec3f(0.0);
@@ -321,7 +333,6 @@ fn fs_light(@builtin(position) at: vec4f) -> @location(0) vec4f {
     bright += smoothstep(0.495, 0.5, saturate(bright.x)) * hue * view.glare;
 
     let x = saturate(of_lab(bright));
-    let power = vec3f(1.0 / (1.0 - view.contrast));
     let high = pow(x * 0.5, power);
     return vec4f(high / (high + pow((1.0 - x) * 0.5, power)), 1.0);
 }

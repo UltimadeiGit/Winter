@@ -70,6 +70,9 @@ pub struct Sprite {
     pub corners: [Vec2; 4],
     /// Linear RGB added to its own colours.
     pub tint: Vec3,
+    /// Linear RGB its own colours are multiplied by, before `tint` is added. Black stays
+    /// black, so an outline survives a change of colour.
+    pub shade: Vec3,
     /// At 0 it is not seen, but can still cast a shadow.
     pub alpha: f32,
     /// Lamps light its edges.
@@ -80,6 +83,9 @@ pub struct Sprite {
     /// Added to the picture after lamps have lit it, so it shines in the dark and adds to
     /// what is behind it. Lamps don't light it and it casts no shadow.
     pub glow: bool,
+    /// Shown in its own colours whatever the light, yet covering what is behind it as
+    /// other sprites do. Only the view's contrast still applies.
+    pub unlit: bool,
 }
 
 impl Sprite {
@@ -97,11 +103,13 @@ impl Sprite {
                 corner(1.0, 1.0),
             ],
             tint: Vec3::ZERO,
+            shade: Vec3::ONE,
             alpha: 1.0,
             edges: false,
             bumps: false,
             shadow: false,
             glow: false,
+            unlit: false,
         }
     }
 
@@ -162,6 +170,21 @@ impl Over {
             smooth: false,
             mask: None,
         }
+    }
+
+    /// A straight stroke `width` thick from one place to another, measured like `corners`,
+    /// with part of a picture stretched along it. Of [`Picture::white`], a plain line.
+    pub fn line(
+        picture: PictureId,
+        part: [u16; 4],
+        anchor: Vec2,
+        [start, end]: [Vec2; 2],
+        width: f32,
+    ) -> Self {
+        let side = (end - start).perp().normalize_or_zero() * width * 0.5;
+        let mut over = Self::new(Sprite::new(picture, part, start, Vec2::ZERO, 0.0), anchor);
+        over.corners = [start + side, end + side, start - side, end - side];
+        over
     }
 }
 
@@ -387,6 +410,7 @@ struct RawSprite {
     corners: [[f32; 2]; 4],
     part: [f32; 4],
     tint: [f32; 4],
+    shade: [f32; 4],
     kind: u32,
 }
 
@@ -639,7 +663,8 @@ impl FlatRenderer {
             array_stride: size_of::<RawSprite>() as u64,
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &wgpu::vertex_attr_array![
-                0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Uint32
+                0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4,
+                5 => Uint32
             ],
         })];
         let blend = over(alpha.color, alpha.alpha);
@@ -768,22 +793,17 @@ impl FlatRenderer {
     }
 
     pub fn update(&mut self, gpu: &Gpu, flat: &Flat) {
-        let same = self.sheet.pictures.len() == flat.pictures.len()
-            && (self.sheet.pictures.iter().zip(&flat.pictures)).all(|(a, b)| Arc::ptr_eq(a, b));
-        if !same {
-            self.sheet = Sheet::new(
-                gpu,
-                flat.pictures.clone(),
-                [&self.sprite_pipeline, &self.over],
-                &self.sampler,
-            );
-        }
+        self.update_over(gpu, flat);
         // Sprites that are lit come first and those that glow after them, each in their order.
         let raw = |s: &Sprite| RawSprite {
             corners: s.corners.map(Into::into),
             part: self.sheet.place(s.picture, s.part),
             tint: s.tint.extend(s.alpha).into(),
-            kind: u32::from(s.edges) | u32::from(s.bumps) << 1 | u32::from(s.shadow) << 2,
+            shade: s.shade.extend(1.0).into(),
+            kind: u32::from(s.edges)
+                | u32::from(s.bumps) << 1
+                | u32::from(s.shadow) << 2
+                | u32::from(s.unlit) << 3,
         };
         let mut raw_sprites: Vec<RawSprite> =
             flat.sprites.iter().filter(|s| !s.glow).map(raw).collect();
@@ -798,26 +818,6 @@ impl FlatRenderer {
         }
         gpu.queue.write_buffer(&self.instances, 0, bytes);
         self.count = self.raw.len() as u32;
-        let overs = flat.over.iter().map(|o| RawOver {
-            corners: o.corners.map(Into::into),
-            part: self.sheet.place(o.picture, o.part),
-            color: o.color.into(),
-            anchor: [
-                o.anchor.x,
-                o.anchor.y,
-                f32::from(o.smooth),
-                f32::from(o.mask.is_some()),
-            ],
-            mask: (o.mask).map_or([0.0; 4], |m| self.sheet.place(m.picture, m.part)),
-            place: (o.mask).map_or([0.0; 4], |m| [m.low.x, m.low.y, m.high.x, m.high.y]),
-        });
-        let overs: Vec<_> = overs.collect();
-        let bytes: &[u8] = cast_slice(&overs);
-        if self.overs.size() < bytes.len() as u64 {
-            self.overs = instance_buffer(gpu, bytes.len() * 2);
-        }
-        gpu.queue.write_buffer(&self.overs, 0, bytes);
-        self.over_count = overs.len() as u32;
 
         let mut view = RawView::zeroed();
         view.lamps = flat.lamps.len().min(MAX_FLAT_LAMPS) as f32;
@@ -846,6 +846,42 @@ impl FlatRenderer {
             over_height: flat.over_height,
             view,
         };
+    }
+
+    /// Only what lies over everything: the pictures and the `over` list. This is all an
+    /// overlay on a 3D scene uses.
+    pub fn update_over(&mut self, gpu: &Gpu, flat: &Flat) {
+        let same = self.sheet.pictures.len() == flat.pictures.len()
+            && (self.sheet.pictures.iter().zip(&flat.pictures)).all(|(a, b)| Arc::ptr_eq(a, b));
+        if !same {
+            self.sheet = Sheet::new(
+                gpu,
+                flat.pictures.clone(),
+                [&self.sprite_pipeline, &self.over],
+                &self.sampler,
+            );
+        }
+        let overs = flat.over.iter().map(|o| RawOver {
+            corners: o.corners.map(Into::into),
+            part: self.sheet.place(o.picture, o.part),
+            color: o.color.into(),
+            anchor: [
+                o.anchor.x,
+                o.anchor.y,
+                f32::from(o.smooth),
+                f32::from(o.mask.is_some()),
+            ],
+            mask: (o.mask).map_or([0.0; 4], |m| self.sheet.place(m.picture, m.part)),
+            place: (o.mask).map_or([0.0; 4], |m| [m.low.x, m.low.y, m.high.x, m.high.y]),
+        });
+        let overs: Vec<_> = overs.collect();
+        let bytes: &[u8] = cast_slice(&overs);
+        if self.overs.size() < bytes.len() as u64 {
+            self.overs = instance_buffer(gpu, bytes.len() * 2);
+        }
+        gpu.queue.write_buffer(&self.overs, 0, bytes);
+        self.over_count = overs.len() as u32;
+        self.shown.over_height = flat.over_height;
     }
 
     /// Compiles shaders seen for the first time, sends grids that were replaced, and works out
@@ -1068,27 +1104,47 @@ impl FlatRenderer {
             output,
             None,
         );
-        if self.over_count > 0 {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("over everything"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: output,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            pass.set_pipeline(&self.over);
-            pass.set_bind_group(0, &self.view_group, &[]);
-            pass.set_bind_group(1, &self.sheet.over_group, &[]);
-            pass.set_vertex_buffer(0, self.overs.slice(..));
-            pass.draw(0..4, 0..self.over_count);
-        }
+        self.draw_over(&mut encoder, output);
         gpu.queue.submit([encoder.finish()]);
+    }
+
+    /// Draws only what lies over everything, over what `output` already shows.
+    pub fn draw_overlay(&mut self, gpu: &Gpu, output: &wgpu::TextureView, size: (u32, u32)) {
+        if self.over_count == 0 {
+            return;
+        }
+        let up = self.shown.over_height * 0.5;
+        self.shown.view.half = [up * size.0 as f32 / size.1 as f32, up];
+        gpu.queue
+            .write_buffer(&self.view, 0, bytes_of(&self.shown.view));
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        self.draw_over(&mut encoder, output);
+        gpu.queue.submit([encoder.finish()]);
+    }
+
+    /// The last pass, which reads only `half` of the view.
+    fn draw_over(&self, encoder: &mut wgpu::CommandEncoder, output: &wgpu::TextureView) {
+        if self.over_count == 0 {
+            return;
+        }
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("over everything"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: output,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(&self.over);
+        pass.set_bind_group(0, &self.view_group, &[]);
+        pass.set_bind_group(1, &self.sheet.over_group, &[]);
+        pass.set_vertex_buffer(0, self.overs.slice(..));
+        pass.draw(0..4, 0..self.over_count);
     }
 }
 

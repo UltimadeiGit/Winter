@@ -3,7 +3,7 @@ Concepts of Winter and of GrGen, the graph rewriting language it runs. Each note
 ## host-graph
 kind: concept
 needs: concept:graph-model concept:rule
-up: a25678f6
+up: 608804fd
 
 **A Winter game keeps its world's state in a graph and changes it with rules.** The game (the *host*, in GrGen's terms) holds a `Graph`, a `Program` of rules, and an `Engine` that applies them ([[crates/winter-graph/src/lib.rs#file]]). The game's Rust code:
 - **builds** the starting graph directly: `add_node`, `add_edge`, setting attributes;
@@ -50,7 +50,7 @@ needs: concept:node-class
 ## rule
 kind: concept
 needs: concept:pattern
-up: a25678f6
+up: 608804fd
 
 A **rule** has a *pattern* (what to find) and a *rewrite* (what to change it into). Written in `.grg` files:
 
@@ -141,7 +141,7 @@ They appear in `exec` ([[concept:exec]]), and can also be run from the host.
 ## all-bracket
 kind: concept
 needs: concept:sequence concept:pattern
-up: a25678f6
+up: 608804fd
 
 `[A]` finds **every** match of A first, and only then rewrites each one. That's very different from `A*`, which rewrites one match, searches again, and repeats, so each step sees the previous one's changes. With `[A]`, no rewrite in the pass can create or remove a match for the same pass. It's the natural way to update many things "simultaneously", as in a cellular automaton ([[redraw:concept:double-buffer]]).
 
@@ -243,11 +243,13 @@ What you get are *places*, not ids: a place may have held one node before and an
 ## recorded-causes
 kind: concept
 needs: concept:rule concept:exec
-up: 231f4b7f
+up: 6fbe8039
 
 **An engine can write down why everything happened.** After `engine.record(true)`, each time a rule is applied it keeps a `Firing`: the rule's name, what it matched and what it made. `take_history()` hands the list over. Follow an element back to the firing that made it, then to what *that* matched, and you have a chain of causes.
 
 [[because:src/story.rs#file]] is a whole game made from this: what made each event is its cause. [[bylaw:src/world.rs#file]] counts how often each law was obeyed, and [[redraw:red/demos/stepper.rs#file]] shows which rules a tick ran. The order of the list, and what is left out of it, is in [[crates/winter-graph/src/engine.rs#history]].
+
+To watch a program work rather than to ask why, `engine.trace(true)` keeps the same firings inside steps, one per rule applied, even where nothing happened, with which graph each was in and a callback for keyframes: [[crates/winter-graph/src/engine.rs#trace]].
 
 ## alternative
 kind: concept

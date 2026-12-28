@@ -7,7 +7,7 @@ There is no sandbox for these, as copying the whole repository is slow and rarel
 ## trace-order
 kind: activity trace
 about: [[crates/winter-graph/src/engine.rs#apply]]
-up: 7354c62f
+up: d66119e0
 
 There are three balls, made in the order 1, 2, 3. `Pick` and `Other` both match any ball and print its number. `Every` runs `[Pick]`. Here is what is applied:
 
@@ -231,7 +231,7 @@ Other ways are to look for doubles after each merge, or to let only one side bui
 ## modify-link
 kind: activity modify
 about: [[crates/winter-graph/src/rewrite.rs#sequences]]
-up: e9692bd7
+up: 72514bb4
 
 **Make this end.** Ten balls are numbered 1 to 10. `Go` should tie each to the next with one rope, nine in all, and do nothing if it is applied again.
 

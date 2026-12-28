@@ -20,10 +20,28 @@ is close to what you want:
 - **`winter::render`**: `Scene` holds meshes, instances of them, light, lamps, windows
   and media. Read `scene.rs` and `mesh.rs` in `crates/winter-render/src`. The look is flat
   tones, ink lines where `object`, `surface` or normals change, and optional `Media`.
-- **`winter::app`**: the `Game` trait, input for keyboard, mouse and gamepad, and scripts.
+- **`winter::app`**: the `Game` trait, input for keyboard, mouse, mouse wheel and gamepad, and
+  scripts. The wheel is a motion: `MotionSource::Wheel(scale)` gives `scale` per notch, y when
+  rolled away from you and x to the right, and a script plays it like any motion
+  (`motion zoom 0 1`).
 - **`winter::physics`**: shapes to walk on and slide along.
 
 There is no sound yet. `Scene::text` is up to three lines along the bottom of the screen.
+
+## Labels and UI over a 3D scene
+`Scene::overlay` takes a `Flat` of which only the pictures and `over` list are used. They are
+drawn last, over the finished picture (3D or flat, text included), as sharp as the screen and
+unlit. Each `Over` is part of a picture placed at `anchor` (−1 to 1 across the screen) plus
+`corners` in units of which `over_height` fit the screen's height. Text is an `Over` for each
+letter, from a picture of letters of the game's own. `Over::line` stretches part of a picture
+between two places, so of `Picture::white()` it is a plain line; a rectangle is
+`Over::new(Sprite::new(white, [0, 0, 1, 1], middle, size, 0.0), anchor)`.
+
+To pin a label to a place in the world, `Camera::project(place)` says where it is seen: from
+the middle of the screen, in halves of the screen's height, so the same on any shape of
+window. Scale that by `over_height / 2` and use it as the place of an `Over` anchored at
+`Vec2::ZERO`. It is `None` behind the camera. Nothing hides a label, not even a wall in front
+of what it names. `Camera::view_projection(aspect)` is the whole matrix the renderer uses.
 
 ## A look of its own
 `Settings::finish` takes WGSL with a function `finish(pixel: vec2i) -> vec3f`, which makes

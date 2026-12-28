@@ -119,7 +119,7 @@ sym: /// Applies a rule. Gives back
 kind: usage
 concepts: rule-parameters
 hash: 30cd4c2fec43
-up: a25678f6
+up: 608804fd
 
 Every change goes through here. There are two ways to fail and they are kept apart. **An error** (no such rule, wrong arguments) is a mistake in the program, and panics. **No match** is `None` and is ordinary: this end can't be pulled, this pattern reaches no further. The engine side is [[winter:crates/winter-graph/src/engine.rs#apply]].
 

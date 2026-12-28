@@ -12,6 +12,6 @@ at: 4-37
 sym: struct Lamp {
 kind: invariant
 hash: d437ff83f6b3
-up: ed7ffd61
+up: 05335765
 
 `RawView` and `RawLamp` in [[crates/winter-render/src/flat.rs#raw]], number for number. `lamps` is a count kept as `f32` only so that the numbers line up. `shown` is the part of `size` that reaches the screen, without the margin.

@@ -4,7 +4,7 @@ Notes on the renderer: from a scene to a picture.
 at: file
 kind: overview subgoals
 concepts: window media-rendering finish-shader
-hash: 42e43da97a29
+hash: afd7ca1e69a9
 
 Draws a scene in three passes:
 1. **Shadow**: the scene as the light sees it, depth only.
@@ -17,7 +17,7 @@ Keeping four maps instead of one colour is the design decision that all else fol
 
 The file has three parts. [[#new]] and the functions near the end make pipelines, once. [[#scene-update]] and [[#batch-update]] bring the GPU's copy of the scene up to date. [[#draw]] draws. To change how things *look*, you rarely need to touch any of it: see [[concept:finish-shader]].
 
-A scene with `flat` set goes to [[crates/winter-render/src/flat.rs]] instead.
+A scene with `flat` set goes to [[crates/winter-render/src/flat.rs]] instead. Whichever was drawn, `Scene::overlay` is drawn over it last ([[#overlay]]).
 
 ## formats
 at: 25-33
@@ -94,10 +94,10 @@ A mesh and *which part of the instance list* is its. All copies of a mesh are dr
 Every pipeline exists twice, for ordinary views and for mirror images, whose triangles go round the other way.
 
 ## new
-at: 239-415
+at: 241-417
 sym: impl Renderer {
 kind: runtime
-hash: 9648fd70eecd
+hash: 76264e9bf299
 
 Long, but there's only one idea in it: telling wgpu beforehand what each shader will be given. Which group holds what:
 
@@ -112,16 +112,16 @@ They are written out by hand for surfaces and shadows. The ink pass lets wgpu wo
 It makes the engine's own look first, and a game's own shaders replace it when the first frame is drawn, since `settings` are only set after this returns.
 
 ## update
-at: 417-439
+at: 420-442
 sym: /// Takes in changes to the scene.
 kind: runtime
 concepts: flat-picture
-hash: d2d99606ff4c
+hash: 106d372e32cb
 
-Call it whenever the scene may have changed; it's cheap if it hasn't. A flat scene has a renderer of its own, made when it's first needed and *thrown away* as soon as a scene comes that isn't flat. So don't switch between the two every few frames.
+Call it whenever the scene may have changed; it's cheap if it hasn't. The overlay is brought up to date first, for flat and 3D scenes alike, and is dropped, like a flat renderer, when a scene comes without one ([[#overlay]]). A flat scene has a renderer of its own, made when it's first needed and *thrown away* as soon as a scene comes that isn't flat. So don't switch between the two every few frames.
 
 ## time-frames
-at: 453-473
+at: 466-486
 sym: /// Times frames one by one
 kind: usage
 hash: 24dead264ad4
@@ -130,25 +130,28 @@ up: c90d6112
 For `winter bench` ([[crates/winter-cli/src/main.rs#bench]]). The first frame isn't counted, as it also makes textures.
 
 ## draw
-at: 475-518
+at: 488-531
 sym: pub(crate) fn draw(
 kind: runtime subgoals
 concepts: finish-shader window
-hash: 09aee8d9f794
+hash: 8b8d49b24d0e
+up: 6504136b
 
 The first part of a frame gets everything ready:
 1. **New looks**: if `finish` or `surface` isn't what the pipelines were made for, make them again. That takes long enough to miss a frame or more, so change `tune` during play, not these.
 2. **Projection**: with no far limit, and depth *reversed*: 1 is near, 0 infinitely far. See [[#surface-pipelines]].
 3. **Textures** of the right size, for the main view and each window. After a resize all of them are made anew.
 
-Then come [[#views]], the shadows ([[#shadow-pass]]) and the passes ([[#passes]]).
+Then come [[#views]], the shadows ([[#shadow-pass]]) and the passes ([[#passes]]). All that is `draw_world`; `draw` itself only chooses between it and the flat renderer, and then adds the overlay ([[#overlay]]).
+
+The projection is `Camera::view_projection`, the same that games use to pin labels to the world ([[crates/winter-render/src/scene.rs#project]]).
 
 ## views
-at: 520-603
+at: 545-628
 sym: // The main view first, then the windows.
 kind: runtime
 concepts: window
-hash: fdeb916d5b5f
+hash: 7d7b6f28b690
 up: 0df008b1
 
 One list for the main view and the windows, so that the rest treats them alike. A window's view is the same camera with `through` put in between: `projection × camera × through`. That's the trick of it. No second camera has to be worked out, and the point that a window's surface shows at a pixel is at *the same pixel* in the window's picture ([[crates/winter-render/src/scene.wgsl#seen-through]]).
@@ -160,7 +163,7 @@ A window with `beyond` set falls back on this scene if there's no scene beyond.
 `MEDIA` is added to `sky` when there's media, so that 0 can tell the shader that there's none, and a plain sky is still possible ([[crates/winter-render/src/media.rs#media-struct]]).
 
 ## shadow-pass
-at: 614-626
+at: 639-651
 sym: let mut encoder = gpu.device
 kind: runtime
 hash: bb54ae946364
@@ -170,7 +173,7 @@ One shadow map for each *scene*, not each view, since shadows fall the same way 
 How large an area the map covers is decided in [[#shadow-fit]].
 
 ## passes
-at: 627-682
+at: 652-707
 sym: // Windows before the view that shows them.
 kind: runtime
 concepts: window
@@ -182,7 +185,7 @@ Goes through the views backwards, so the main one, which shows the others, comes
 A window's picture goes through the ink pass, or the game's finish, by itself. Then it's a colour on a surface in the main view, and goes through again. See the pitfall in [[crates/winter-render/src/scene.rs#window]].
 
 ## scene-update
-at: 724-775
+at: 749-800
 sym: fn update(&mut self, gpu: &Gpu, scene: &Scene)
 kind: runtime subgoals
 concepts: wash
@@ -196,18 +199,18 @@ hash: 6a3c2aae661a
 Sorting solids by mesh is safe because depth decides which is in front. It does mean that the order of the list has no effect on them.
 
 ## shadow-fit
-at: 776-797
+at: 801-822
 sym: let to_light = -scene.light.normalize();
 kind: rationale
 hash: d3ce1425789e
-up: 5cb08933
+up: f48b4a42
 
 The shadow map is a square of 4096 dots that must cover a ball. Fitting it afresh each frame would shift the dots over the ground, and shadow edges would crawl. So it's fitted with a tenth to spare, and only again when something leaves that ball, the light turns, or the ball is more than twice as large as it need be. The last is for when something far away has gone. A sun that moves refits it every frame.
 
 **With `Scene::shadows` set it never shrinks**, until the light next turns. A game that asks for a wide area and later for a small one keeps the wide one. Keepsake does that: when you reach into a globe it asks for 2.6 instead of 18, and fitting just that takes away the large shadows round it (tried). One that doesn't change is fitted once, as long as the light stands still ([[crates/winter-render/src/scene.rs#scene-struct]]).
 
 ## draw-scene
-at: 804-838
+at: 829-863
 sym: /// Without pipelines, only what casts shadows.
 kind: runtime
 hash: 24d62e2b2056
@@ -217,7 +220,7 @@ Used for both the shadow pass and the surfaces: given no pipelines, it draws onl
 [[#scene-update]] put the instances in the order that this relies on.
 
 ## batch-new
-at: 840-873
+at: 865-898
 sym: impl Batch {
 kind: runtime
 hash: 8b6c42c7694b
@@ -229,7 +232,7 @@ Sends a whole mesh. One that has been patched before gets half as much room agai
 See [[#shadow-fit]].
 
 ## batch-update
-at: 875-921
+at: 900-946
 sym: /// Brings the copy on the GPU up to date
 kind: runtime
 concepts: skin
@@ -241,7 +244,7 @@ If the version is the same there's nothing to do. Otherwise it looks for the pat
 It costs what changed, not what there is: that's the third step in [[docs/meshes.md]]. Bounds only ever grow under patches. They're exact again after the next full send.
 
 ## vertex-buffers
-at: 933-954
+at: 958-979
 sym: const VERTEX_BUFFERS
 kind: invariant
 hash: 0cd9c8d5d85c
@@ -252,7 +255,7 @@ Which bytes go to which `@location` of the shader: a vertex (0, 1, 8), an instan
 wgpu checks that every location is there and of the right type. It can't check that the *right* field is behind it.
 
 ## with-own
-at: 956-978
+at: 981-1003
 sym: /// The shader for surfaces
 kind: runtime invariant
 concepts: finish-shader
@@ -265,7 +268,7 @@ How a game's shader gets into the engine's: plain cutting and pasting of text. W
 Your text may hold helper functions and constants besides the one function. Names must not clash with those in the file it goes into. Many short ones are taken, such as `shade`, `stroke`, `random`, `pixel` and `media`.
 
 ## surface-pipelines
-at: 980-1062
+at: 1005-1087
 sym: /// How surfaces are drawn, then the same
 kind: rationale
 concepts: wash
@@ -276,7 +279,7 @@ Two things are unusual:
 - **Washes** draw to the same maps with writing switched off for normal, id and depth. Their colour is blended over what's there, and the alpha is left alone, since that's the light which finishes read. They pass the depth test when *equal*, so paint can lie exactly on paper.
 
 ## ink-pipeline
-at: 1064-1100
+at: 1089-1125
 sym: /// The pass that makes the final picture
 kind: runtime
 hash: 2ced49867f52
@@ -286,7 +289,7 @@ Made twice, as a window's picture is always `COLOR` while a screen may want anot
 The layout is worked out from the shader (`layout: None`), and that leaves out any binding which nothing reads, while [[#targets]] always supplies all six. A finish that ignores the maps works all the same, because `fs_main` also calls `media`, and that reads every one of them. Take the call to `media` out of `fs_main` and such games would fail at their first frame (by reading, not tried).
 
 ## to-raw
-at: 1110-1124
+at: 1135-1149
 sym: impl From<&Instance> for RawInstance
 kind: invariant
 hash: 06a51b8e2e57
@@ -295,7 +298,7 @@ up: 4dd76f43
 Where `object << 8 | surface` is put together. [[crates/winter-render/src/ink.wgsl#media]] takes it apart again. A wash's strength travels in the place of the glow.
 
 ## targets
-at: 1135-1184
+at: 1160-1209
 sym: impl Targets {
 kind: runtime
 hash: ace20c117fa2
@@ -303,3 +306,17 @@ hash: ace20c117fa2
 The four maps at `supersample` times the picture's size, and what the ink pass reads them through. At 1600 × 900 and 2 samples that is 5.76 million samples of 20 bytes, about 115 MB, and as much again for each window. That's why there's a limit on windows.
 
 [[#formats]] says what each holds.
+
+## overlay
+at: 488-503
+sym: pub(crate) fn draw(
+kind: runtime rationale
+concepts: flat-picture
+hash: a48a298fcb4e
+up: 1710568f
+
+The order of a frame: the world (or a flat picture), then the overlay, each submitted by itself. The overlay is a second `FlatRenderer` that only ever runs its last pass ([[crates/winter-render/src/flat.rs#draw-overlay]]), drawn straight onto `output` at the screen's size, after the ink and `text`. So supersampling, ink and a finish never touch it, and it covers what `text` put there.
+
+One more submit a frame was preferred to handing the 3D renderer's encoder over, which would have meant the flat renderer taking encoders in every pass. Tried by reading, not measured: one command buffer more is far below anything that shows in `winter bench`.
+
+The overlay's pipelines are made for `output`'s format, as the 3D ink pipeline's are, so it works on a window and in `capture` alike.

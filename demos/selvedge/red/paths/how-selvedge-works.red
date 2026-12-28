@@ -104,7 +104,7 @@ up: cee1d483
 ## step-make
 kind: step
 visit: [[activity:make-garter]]
-up: a25678f6
+up: 608804fd
 
 **12. Make a pattern.** Two languages, six files, and a compiler that notices little of it. Make your list of places first, then compare it with [[concept:pattern-number]]. When it works, take a picture of it.
 

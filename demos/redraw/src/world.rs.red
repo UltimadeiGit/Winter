@@ -5,7 +5,7 @@ at: file
 kind: overview subgoals
 concepts: graph-is-truth host-graph
 hash: b2e9c449ab0f
-up: 496300da
+up: af32a2c9
 
 `World` owns four things: the graph, the compiled rules ([[winter:crates/winter-graph/src/lib.rs#file|Program]]), an [[winter:crates/winter-graph/src/engine.rs#engine-struct|Engine]] to run them, and `cells`, a Rust `Vec` that mirrors what each plot currently is.
 
@@ -132,7 +132,7 @@ kind: purpose rationale
 concepts: snapshot
 ask: activity:predict-split
 hash: b86a2840f16c
-up: 063e17d1
+up: e9abf91f
 
 A copy of the world to try things on, used by the lens ([[src/game.rs#lens]]). `graph.snapshot()` is cheap no matter how big the graph is, because pages are shared until either side writes ([[winter:crates/winter-graph/src/graph.rs#snapshot]]).
 
@@ -144,7 +144,7 @@ sym: pub fn apply
 kind: usage pitfall
 concepts: host-graph
 hash: 9e9f68d44f00
-up: a25678f6
+up: 608804fd
 
 The one way the game changes the world: apply a rule once, then [[#read]] the result back into `cells`.
 

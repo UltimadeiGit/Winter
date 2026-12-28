@@ -228,6 +228,8 @@ pub struct Renderer {
     targets: Option<Targets>,
     window_targets: Vec<WindowTargets>,
     flat: Option<FlatRenderer>,
+    /// Draws `Scene::overlay`, last.
+    overlay: Option<FlatRenderer>,
 }
 
 /// What a scene needs to make a shadow map that can be read.
@@ -409,6 +411,7 @@ impl Renderer {
             targets: None,
             window_targets: Vec::new(),
             flat: None,
+            overlay: None,
         };
         renderer.update(gpu, scene);
         renderer
@@ -417,6 +420,16 @@ impl Renderer {
     /// Takes in changes to the scene. Only meshes that are new or have changed
     /// are uploaded.
     pub fn update(&mut self, gpu: &Gpu, scene: &Scene) {
+        match &scene.overlay {
+            Some(overlay) => {
+                let output = self.output;
+                let renderer = self
+                    .overlay
+                    .get_or_insert_with(|| FlatRenderer::new(gpu, output));
+                renderer.update_over(gpu, overlay);
+            }
+            None => self.overlay = None,
+        }
         if let Some(flat) = &scene.flat {
             let output = self.output;
             let renderer = self
@@ -481,8 +494,21 @@ impl Renderer {
     ) {
         if let Some(flat) = &mut self.flat {
             flat.draw(gpu, output, size);
-            return;
+        } else {
+            self.draw_world(gpu, camera, output, size);
         }
+        if let Some(overlay) = &mut self.overlay {
+            overlay.draw_overlay(gpu, output, size);
+        }
+    }
+
+    fn draw_world(
+        &mut self,
+        gpu: &Gpu,
+        camera: &Camera,
+        output: &wgpu::TextureView,
+        size: (u32, u32),
+    ) {
         let settings = self.settings;
         if settings.finish != self.finish {
             self.finish = settings.finish;
@@ -500,8 +526,7 @@ impl Renderer {
         }
         let supersample = settings.supersample.max(1);
         let aspect = size.0 as f32 / size.1 as f32;
-        let projection = proj::perspective_infinite_reverse(camera.fov, aspect, camera.near);
-        let world_to_view = view::look_at_mat4(camera.eye, camera.target, camera.up);
+        let view_projection = camera.view_projection(aspect);
         let windows = self.scene.windows.len().min(MAX_WINDOWS);
 
         let fits = |t: &Targets| t.output == size && t.supersample == supersample;
@@ -537,7 +562,7 @@ impl Renderer {
         let samples = Vec2::new(size.0 as f32, size.1 as f32) * supersample as f32;
         let on_screen = |hole: Option<Hole>| {
             let Some(hole) = hole else { return [0.0; 4] };
-            let at = projection * world_to_view * hole.position.extend(1.0);
+            let at = view_projection * hole.position.extend(1.0);
             if at.w < camera.near {
                 return [0.0; 4];
             }
@@ -547,7 +572,7 @@ impl Renderer {
         };
         for (i, (scene, through, clip, targets)) in views.iter().enumerate() {
             let globals = Globals {
-                view_proj: projection * world_to_view * *through,
+                view_proj: view_projection * *through,
                 light_view_proj: scene.light_view_proj,
                 to_light: scene.to_light.extend(through.determinant().signum()).into(),
                 clip: (*clip).into(),

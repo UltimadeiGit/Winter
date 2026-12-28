@@ -106,11 +106,11 @@ The formula is written twice, in Rust and in WGSL, and the two must agree ([[cra
 
 ## flat-picture
 kind: concept
-up: 9085a43e
+up: 3672773b
 
 **A scene can be a flat picture instead of a 3D world.** Put a `Flat` in `Scene::flat` and the renderer draws its sprites and lamps and nothing else: no meshes, no camera, no ink, no finish ([[crates/winter-render/src/flat.rs#file]]).
 
-It draws in two sizes. Sprites are first painted at the size of their own pixels (270 high by default), lit there, and then enlarged to the screen. So light and shadow have the same grain as the art, and pixels stay square. What must be sharp, such as hearts and letters, goes in `Flat::over` and is drawn at the screen's size, unlit.
+It draws in two sizes. Sprites are first painted at the size of their own pixels (270 high by default), lit there, and then enlarged to the screen. So light and shadow have the same grain as the art, and pixels stay square. What must be sharp, such as hearts and letters, goes in `Flat::over` and is drawn at the screen's size, unlit. That last pass can also be laid over a 3D scene, as `Scene::overlay` ([[crates/winter-render/src/scene.rs#overlay]]).
 
 Lamps cast soft shadows. Each sprite can say that it casts one, all casters are turned into a **distance field** (for every pixel, how far the nearest edge is), and each pixel then walks towards each lamp in strides as long as that distance ([[crates/winter-render/src/flat.wgsl#reaches]]). The cost depends on pixels and lamps, not on how many things cast shadows. At most 32 lamps count.
 

@@ -62,7 +62,7 @@ at: 99-105
 sym: fn lit(world: vec3f
 kind: runtime
 hash: 7744d89c61b4
-up: 5cb08933
+up: f48b4a42
 
 Is this point in the sun: 1 or 0, never between, as soft edges would spoil the flat tones. The point is first moved 3 cm along its normal. Otherwise a surface would shade itself in stripes, because each dot of the shadow map covers more than a point. The price is that something thinner than about 3 cm may not shade what it lies on.
 
@@ -86,7 +86,7 @@ sym: // What a window shows here.
 kind: rationale
 concepts: window
 hash: 9139ac1a5f31
-up: 0577601a
+up: 91f302ad
 
 The view through the window was drawn as big as the screen, from the matching place ([[crates/winter-render/src/renderer.rs#views]]). So a window looks its picture up at *its own pixel*. There are no texture coordinates, and the window's mesh may have any shape: a round lens is just a round mesh.
 

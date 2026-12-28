@@ -4,7 +4,8 @@ Notes on flat pictures: sprites, lamps, and what is over them.
 at: file
 kind: overview subgoals
 concepts: flat-picture
-hash: cbc2717c2426
+hash: 344ce8f05b4b
+up: 11b43e2b
 
 A second renderer, for 2D. None of the demos is drawn with it. The first quarter of the file is what a game fills in: `Flat`, with its [[#picture|pictures]], [[#sprite|sprites]], [[#flat-lamp|lamps]], [[#over|things on top]] and [[#effects|shaders of its own]]. The rest is about the GPU.
 
@@ -15,6 +16,8 @@ A frame, in [[#passes]]:
 4. add what glows, sprites and effects, to the lit picture;
 5. enlarge it to the screen;
 6. draw what lies over everything, at full sharpness.
+
+Step 6 is also all of an *overlay* on a 3D scene: `update_over` and `draw_overlay` run it alone ([[#update-over]], [[crates/winter-render/src/scene.rs#overlay]]).
 
 The renderer's own shaders are in [[crates/winter-render/src/flat.wgsl]]; a game's come in through [[#effects]]. Nothing is shared with the 3D side except the `Gpu` and the output, so `Settings`, `text`, `tune` and a finish do nothing here: an effect is the flat renderer's way to a shader of your own.
 
@@ -46,11 +49,13 @@ at: 63-118
 sym: /// Part of a picture, somewhere in the world.
 kind: usage pitfall
 concepts: flat-picture
-hash: 9e486b6d7c2a
+hash: a9be92cc40b4
+up: 082593a8
 
 Four corners in world units, so a sprite can be turned, squashed or leaned at will. `Flat::sprite` makes one at its natural size.
 
 - **`tint` is added, not multiplied**, unlike in most engines. `Vec3::ZERO` changes nothing, `splat(1.0)` is a white flash, and `splat(-1.0)` makes a black silhouette. To dim something use light, or `alpha`.
+- **`shade` is multiplied**, before `tint` is added. `Vec3::ONE` changes nothing. It is the way to recolour pixel art: black outlines stay black, where any `tint` above 0 turns them grey (tried, when a game wanted a kind of enemy a little yellower than another).
 - `edges` gives a rim of light on the side towards a lamp, and darkens the rest to three quarters, even when there's no lamp near.
 - `bumps` lights it by its normals.
 - `shadow` makes it cast one. With `alpha` 0 it does so unseen, which is how a wall can have a shadow of another shape than its picture.
@@ -61,21 +66,27 @@ The order in the list is the order of painting. Nothing sorts them for you.
 
 `glow` takes a sprite out of the painting and adds it after lighting ([[#passes]]): lamps don't touch it, darkness doesn't hide it, and it adds to what is behind it instead of covering it. Glowing sprites keep their order among themselves, but all of them come after every lit one.
 
+`unlit` is the other way out of the light: the sprite is painted among the others and covers what is behind it, but the light pass leaves its pixels in their own colours, with only the view's contrast ([[crates/winter-render/src/flat.wgsl#light]]). Reach for it when a small thing must read the same in any room, such as a pickup; `glow` would lose its dark outline, since it only adds. Whatever is painted over it later is lit again, because it writes its own mark.
+
 ## over
-at: 124-166
+at: 132-174
 sym: /// Part of a picture that lies over
 kind: usage
 concepts: flat-picture
-hash: d4183f50fabe
+hash: 2e7eee066463
+up: 11b43e2b
 
 Hearts, letters, menus. It isn't lit, isn't in the small picture, and doesn't move with the camera. The place is `anchor` (−1 to 1 over the screen) plus `corners` in units of which `over_height` fit the screen's height. So something anchored at (−1, 1) stays in the top left corner on any shape of screen.
 
 - `color` is *multiplied* here, unlike a sprite's `tint`. `Over::new` takes the sprite's picture, part and corners, and drops its tint and alpha.
 - `smooth: false` keeps art pixels square; `true` is for pictures that are shown smaller than they are.
 - `mask` shows it only where another picture is solid, for a bar that empties inside a frame of odd shape.
+- `Over::line` makes a stroke: the corners of a quad `width` wide round the segment, with the picture's part stretched from `start` to `end`. Of a 1 × 1 white picture that's a plain line, and a rectangle is simply `Over::new` of a sprite of it. There is no smoothing at the edges of a quad, so thin slanted lines have steps, about as much as the 3D side's without supersampling (seen in the test's picture, not measured).
+
+The same `Over`s go over a 3D scene through `Scene::overlay` ([[crates/winter-render/src/scene.rs#overlay]]).
 
 ## vignette
-at: 168-180
+at: 191-203
 sym: /// A colour that comes in
 kind: usage
 hash: 920f6f57c2ec
@@ -86,7 +97,7 @@ up: 4ca112ee
 It's drawn in [[crates/winter-render/src/flat.wgsl#enlarge]].
 
 ## flat-lamp
-at: 182-192
+at: 205-215
 sym: #[derive(Clone, Copy, Debug)]
 kind: usage rationale
 concepts: flat-picture
@@ -98,14 +109,14 @@ Light falls off as the square of what is left of the range, so at half of `range
 **Walls off the screen cast shadows too.** Shadows are worked out from the small picture, so it's painted wider while a lamp past its edge lights what is seen: `beyond` finds how far off the furthest such lamp is, as whatever is in the way lies between it and the screen. Only the part that may be seen is then lit. With all lamps on the screen, or none that casts shadows, it costs nothing. In a crowded scene (400 walls, 8 lamps, 480 × 270) a frame took 0.50 ms, 0.69 with lamps 120 pixels off and 0.96 with 250. Past 256 pixels a wall isn't looked for, so a lamp whose `range` is longer than that can still shine through one far off the screen.
 
 ## flat-struct
-at: 247-292
+at: 270-315
 sym: #[derive(Clone, Debug)]
 kind: usage pitfall
 hash: 0ec05363f5b6
-up: b4bbc6fe
+up: 082593a8
 
 `height` and `pixels_per_unit` say how fine the picture is: at 270 and 100 the screen is 2.7 units high. Colours aren't shown quite as painted:
-- **strong colours are toned down**, and faint ones made a little stronger, even in plain full light ([[crates/winter-render/src/flat.wgsl#light]]);
+- **strong colours are toned down**, and faint ones made a little stronger, even in plain full light ([[crates/winter-render/src/flat.wgsl#light]]), except on an `unlit` sprite;
 - the default `contrast` of 0.1 makes dark things darker (128 becomes 121), and must stay below 1.
 
 `zoom` enlarges the finished small picture and shows less of it. Values under 1 count as 1, as there's nothing painted further out (tried with 0.5). To see more, raise `height`.
@@ -115,7 +126,7 @@ up: b4bbc6fe
 `effects` is filled in each frame, like `sprites`; the shaders and grids it names are kept from frame to frame, like pictures ([[#effects]]).
 
 ## pictures
-at: 301-323
+at: 324-346
 sym: impl Flat {
 kind: usage pitfall
 concepts: flat-picture
@@ -126,19 +137,19 @@ Pictures are added once and kept from frame to frame, as meshes are in a scene. 
 **Pitfall:** adding or replacing *one* sends *all* of them again ([[#sheet]]). Do it when a level loads, not every frame. For something that changes every frame, use a [[#effects|grid]]: replacing one sends only its own cells.
 
 ## raw
-at: 351-403
+at: 374-426
 sym: struct RawLamp {
 kind: invariant
-hash: 4a1a4329e1ca
-up: 72514c6f
+hash: 8aec8648f6f2
+up: 0e7951bb
 
-The structs of [[crates/winter-render/src/flat_view.wgsl#view]] in Rust. As everywhere in this crate, only care keeps them the same. A `vec3f` is followed by one number each time because WGSL would leave a gap there otherwise.
+The structs of [[crates/winter-render/src/flat_view.wgsl#view]] in Rust. As everywhere in this crate, only care keeps them the same. A `vec3f` is followed by one number each time because WGSL would leave a gap there otherwise. `RawSprite` is read by `vs_sprite` as instance attributes in the order of its fields (locations 0 to 5 in [[crates/winter-render/src/flat.wgsl#sprites]]), so a new field goes in all three places: the struct, `vertex_attr_array` in [[#new]], and the shader.
 
 ## new
-at: 514-724
+at: 538-748
 sym: impl FlatRenderer {
 kind: runtime
-hash: 8411ca9497a7
+hash: 9d444631e727
 up: 9bb33855
 
 Eight pipelines from one shader file, and two more for each of the game's shaders as they first appear ([[#effect-pipelines]]). Unlike in [[crates/winter-render/src/renderer.rs#ink-pipeline]], every layout is written out by hand, because it matters which textures may be *filtered*: `SEED` has 32-bit floats, which many cards can't smooth.
@@ -148,16 +159,16 @@ Sprites are painted into three pictures at once. Colour and normal are blended b
 The steps of the flood never change, so they are written once, here.
 
 ## update
-at: 770-842
+at: 795-867
 sym: pub fn update(&mut self
 kind: runtime
-hash: 9d4d2b1f4fed
-up: 66aebb4a
+hash: 39c874e718a0
+up: f4ee6c5b
 
-Every sprite is sent again each frame, which for a few thousand is nothing. Lit sprites go first in the buffer and glowing ones after, so each pass draws one range of it. The three switches of a sprite go into one number, bits 1, 2 and 4, which are `EDGES`, `BUMPS` and `CASTS` in [[crates/winter-render/src/flat.wgsl#sprites]].
+Pictures and `Over`s are brought up to date first, by [[#update-over]]. Every sprite is sent again each frame, which for a few thousand is nothing. Lit sprites go first in the buffer and glowing ones after, so each pass draws one range of it. `shade` travels as a fifth vector of four, the last of which is unused. The four switches of a sprite go into one number, bits 1, 2, 4 and 8, which are `EDGES`, `BUMPS`, `CASTS` and `UNLIT` in [[crates/winter-render/src/flat.wgsl#sprites]].
 
 ## whole-pixels
-at: 924-949
+at: 960-985
 sym: pub fn draw(&mut self
 kind: rationale invariant
 hash: 753e987a72d0
@@ -170,7 +181,7 @@ A *sprite* that moves by part of a pixel does still snap from pixel to pixel, as
 The shift is undone in [[crates/winter-render/src/flat.wgsl#enlarge]].
 
 ## passes
-at: 952-1030
+at: 988-1066
 sym: let mut encoder = gpu.device
 kind: runtime subgoals
 hash: 3fa1854d6787
@@ -182,7 +193,7 @@ The sprites' pass and the glowing pass both go through `draw_among`, which break
 The pictures are larger than what is shown when walls stand just outside: `beyond` says by how much, so that those throw their shadows in. Only the part that may be seen is lit (`seen`).
 
 ## sheet
-at: 1095-1175
+at: 1151-1231
 sym: impl Sheet {
 kind: runtime
 hash: efdfb6990133
@@ -196,7 +207,7 @@ There's no gap between neighbours. The shader takes care never to read past a pa
 What sends it all again is in [[#pictures]].
 
 ## effects
-at: 194-245
+at: 217-268
 sym: pub struct ShaderId(u32);
 kind: usage pitfall rationale
 concepts: flat-picture
@@ -220,7 +231,7 @@ flat.effects.push(e);
 - The effect covers only its rectangle, and every pixel of it runs the shader, so keep rectangles to what's needed.
 
 ## effect-pipelines
-at: 1364-1452
+at: 1420-1508
 sym: fn effect_pipelines(
 kind: runtime invariant
 hash: 769b91519f9f
@@ -230,9 +241,32 @@ A game's code is put between [[crates/winter-render/src/flat_view.wgsl]] and [[c
 The grids' bind groups each hold the one buffer of effect numbers, at a dynamic offset of 256 bytes per effect, so that buffer is made at its full size (`MAX_EFFECTS`) once and never replaced. Replacing it would mean making every grid's group again.
 
 ## draw-among
-at: 1455-1481
+at: 1511-1537
 sym: fn draw_among<
 kind: runtime
 hash: 82a60fb1ca77
 
 Sprites are one instanced draw; effects need their own pipelines. So a pass draws the sprites up to each effect's place, the effect, and on. `before` counts only sprites of the same kind (lit or glowing) as the effect, worked out in `update_effects` from `after`, which counts all of them. With no effects it's the one draw it always was.
+
+## update-over
+at: 851-885
+sym: /// Only what lies over everything
+kind: runtime rationale
+concepts: flat-picture
+hash: 917d3d597afe
+up: 68adab25
+
+The part of [[#update]] that the last pass needs: the sheet of pictures and the `Over`s. It was split out so that an overlay on a 3D scene can use it without a single sprite, lamp or effect being looked at ([[crates/winter-render/src/renderer.rs#overlay]]). It also sets `over_height`, which is all of [[#update]]'s `Shown` that [[#draw-overlay]] reads.
+
+An overlay's `FlatRenderer` still makes all its pipelines in [[#new]], which costs a little once, when the first scene with an overlay comes.
+
+## draw-overlay
+at: 1111-1149
+sym: /// Draws only what lies over everything
+kind: runtime invariant
+concepts: flat-picture
+hash: ef101d57deb1
+
+`draw_over` is the one pass, shared by a flat scene's own frame ([[#passes]]) and an overlay. It loads what `output` holds and blends on top, so it must come after the picture under it has been submitted, or in the same encoder after it.
+
+`draw_overlay` runs it alone with a command buffer of its own, after the 3D renderer has submitted its frame. `vs_over` reads nothing of the view but `half`, half the screen in `over_height` units ([[crates/winter-render/src/flat.wgsl]]), so that is all it sets; the rest of the view buffer stays zero and is never read. It does nothing when there are no `Over`s.

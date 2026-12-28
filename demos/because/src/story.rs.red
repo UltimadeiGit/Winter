@@ -89,7 +89,7 @@ sym: pub struct Teller {
 kind: purpose
 concepts: host-graph
 hash: a1478ef9ceee
-up: 496300da
+up: af32a2c9
 
 The parsed and checked rules, shared by all the stories. Reading them takes about 2.5 ms, which is more than telling pages one to three (1.4 ms), so it's done once. A mistake in the rules comes out here, as an error and before any window opens.
 

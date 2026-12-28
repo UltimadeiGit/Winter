@@ -8,7 +8,10 @@ use std::{
     },
 };
 
-use glam::{Mat4, Vec3, Vec4};
+use glam::{
+    Mat4, Vec2, Vec3, Vec4,
+    camera::rh::{proj::directx as proj, view},
+};
 
 use crate::{Flat, Media, Mesh, Patch};
 
@@ -144,6 +147,9 @@ pub struct Scene {
     /// A flat picture to show in place of everything else. It says for itself what
     /// part of it is seen, so the camera does not matter.
     pub flat: Option<Box<Flat>>,
+    /// Drawn over the finished picture, 3D or flat: only its `over` list, sharp and unlit.
+    /// [`Camera::project`] says where a place in the world is seen.
+    pub overlay: Option<Box<Flat>>,
 }
 
 impl Default for Scene {
@@ -167,6 +173,7 @@ impl Default for Scene {
             time: 0.0,
             shadows: None,
             flat: None,
+            overlay: None,
         }
     }
 }
@@ -262,5 +269,19 @@ impl Camera {
             near: 0.05,
             up: Vec3::Y,
         }
+    }
+
+    /// Takes the world to the screen, whose width is `aspect` times its height: x and y
+    /// from -1 to 1 across it, and depth from 1 near to 0 infinitely far.
+    pub fn view_projection(&self, aspect: f32) -> Mat4 {
+        let projection = proj::perspective_infinite_reverse(self.fov, aspect, self.near);
+        projection * view::look_at_mat4(self.eye, self.target, self.up)
+    }
+
+    /// Where a place in the world is seen, from the middle of the screen in halves of its
+    /// height, up positive, on a screen of any shape. `None` if it is behind the camera.
+    pub fn project(&self, world: Vec3) -> Option<Vec2> {
+        let at = self.view_projection(1.0) * world.extend(1.0);
+        (at.w >= self.near).then(|| at.truncate().truncate() / at.w)
     }
 }

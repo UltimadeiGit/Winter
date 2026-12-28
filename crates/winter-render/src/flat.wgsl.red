@@ -4,7 +4,7 @@ Notes on the shaders for flat pictures.
 at: file
 kind: overview subgoals
 concepts: flat-picture
-hash: 8e1d517cd606
+hash: b612a666b63b
 up: d5ff8844
 
 Six stages in one file, in the order they run: [[#sprites]], [[#seed]] and [[#flood]], [[#distance]], [[#light]] with [[#reaches]], [[#enlarge]], [[#over]]. [[crates/winter-render/src/flat.rs#passes]] calls them.
@@ -14,23 +14,23 @@ Each has bindings of its own in group 1, so the same numbers appear several time
 Three kinds of coordinates are about: the *world* (y up), *pixels* of the small picture (y down, from the top left), and *uv* (0 to 1). `world_of` and `pixel_of` go between the first two. They and the `View` are in [[crates/winter-render/src/flat_view.wgsl]], which is put before this file, and before each of a game's shaders, when they are compiled.
 
 ## sprites
-at: 21-82
+at: 22-83
 sym: @vertex
 kind: runtime
-hash: d7c83eb24ebd
+hash: 6ef1a7ed84c4
 
 `floor` in `fs_sprite` picks one texel, with no smoothing, so a turned sprite has the ragged edge of pixel art. A pixel with alpha 0 is dropped; any other counts as covered, and as a caster if its own alpha is above a half ([[#seed]]).
 
 A picture's normals are measured along its own right and up, so they turn with the sprite, and `flip` mirrors them as well.
 
-`tint` is added after `edges`, so a white flash is white in the dark of the rim too, though [[#light]] still darkens it. Something that must be bright in the dark goes in `over`, or gets a lamp.
+`shade` multiplies the texel first, and `edges` is given the shaded colour, so a rim keeps it. `tint` is added after `edges`, so a white flash is white in the dark of the rim too, though [[#light]] still darkens it. Something that must be bright in the dark goes in `over`, gets a lamp, or is `unlit`, which sets the blue of its normal so that [[#light]] passes it by.
 
 ## edges
-at: 96-124
+at: 102-130
 sym: // A rim of light on the side
 kind: runtime
 hash: 5d13b2d3c23a
-up: c9219294
+up: 64946847
 
 Two effects in one: a soft gradient over the *whole sprite's rectangle*, by whether that part of it faces the lamp, and a thin line where the picture itself ends towards the strongest lamp. The first knows nothing of the picture's outline, so it suits things that nearly fill their rectangle.
 
@@ -39,7 +39,7 @@ It takes no notice of shadows: a rim shows even if a wall is between.
 It's switched on by `Sprite::edges` ([[crates/winter-render/src/flat.rs#sprite]]).
 
 ## seed
-at: 126-153
+at: 132-159
 sym: // ---- How far it is
 kind: runtime
 hash: a1b7069be294
@@ -51,11 +51,11 @@ Only the rim, because then the distance is right inside a caster too.
 [[#flood]] spreads these places over the whole picture.
 
 ## flood
-at: 155-171
+at: 161-177
 sym: @fragment
 kind: runtime
 hash: 3b925b324d16
-up: d5ceb632
+up: 2b1e88ec
 
 Each pixel asks nine others, itself and eight at some distance: "which edge is the nearest you know of?", and keeps the best answer. The distance starts at about half the picture and halves each time, down to 1. So 512 pixels take 9 passes, where asking everybody would take 262,144 reads for each pixel.
 
@@ -64,7 +64,7 @@ It is now and then wrong by a pixel, which nobody sees in a shadow.
 The distances are written into a buffer once, in [[crates/winter-render/src/flat.rs#new]].
 
 ## distance
-at: 173-181
+at: 179-187
 sym: @group(1) @binding(2) var casters
 kind: runtime
 hash: 4110c8364a9a
@@ -74,7 +74,7 @@ Turns "where is the nearest edge" into "how far is it", in world units, negative
 [[#reaches]] is what uses it.
 
 ## reaches
-at: 190-259
+at: 196-265
 sym: // Casters are made smaller
 kind: runtime subgoals rationale
 concepts: flat-picture
@@ -92,23 +92,26 @@ How much of a lamp can be seen from a place, by walking towards it:
 This is the expensive part: pixels × lamps with shadows × strides, at most 256.
 
 ## light
-at: 261-327
+at: 267-333
 sym: fn to_lab(c: vec3f)
 kind: runtime subgoals pitfall
 concepts: flat-picture
-hash: 6db112dfcad6
+hash: ab2cc9ef6600
+up: 64946847
 
 1. **Add up** all lamps in range, with their shadows. Normals add *facets*, rounded to whole steps, so bumps catch the light in flat patches and not in smooth shades.
 2. **Change the colour in Oklab**, a colour space where lightness is apart from hue. Light changes the lightness, and then tints the result.
 3. **Glare**: whatever is lighter than about a half takes on some of the lamps' colour.
 4. **Contrast**: an S-curve that does nothing at 0 and divides by zero at 1.
 
-**Pitfall: colours don't come out as painted.** In step 2 each colour's strength is pulled 40% of the way to a fixed, rather low one: strong colours get paler, and faint ones a little stronger. That ties art from many sources together, but it also happens in plain white light with no lamps. Tried with contrast and glare at 0: pure red (255, 0, 0) is shown as (222, 85, 69), a warm grey (140, 130, 120) as (145, 129, 112), and true greys don't change. If a colour must be exact, draw it as an `Over`.
+A pixel whose normal has blue above a half skips 1 to 3 and only gets the contrast: that is an `unlit` sprite, which writes 1 there where every other sprite and lit effect writes 0 ([[crates/winter-render/src/flat.rs#sprite]]). The normals target blends like the colours, so the mark survives exactly as long as nothing opaque is painted over it.
+
+**Pitfall: colours don't come out as painted.** In step 2 each colour's strength is pulled 40% of the way to a fixed, rather low one: strong colours get paler, and faint ones a little stronger. That ties art from many sources together, but it also happens in plain white light with no lamps. Tried with contrast and glare at 0: pure red (255, 0, 0) is shown as (222, 85, 69), a warm grey (140, 130, 120) as (145, 129, 112), and true greys don't change. If a colour must be exact, draw it as an `Over`, or as an `unlit` sprite.
 
 The many digits are Oklab's published matrices.
 
 ## enlarge
-at: 329-366
+at: 340-377
 sym: // ---- Enlargement
 kind: runtime rationale
 hash: e76009746529
@@ -121,7 +124,7 @@ The vignette is laid on here. Its grain is as large as a pixel of the picture, a
 The odd part of a pixel that it shifts by comes from [[crates/winter-render/src/flat.rs#whole-pixels]].
 
 ## over
-at: 368-444
+at: 379-455
 sym: // ---- What lies over everything
 kind: runtime
 hash: b397b6846ad6
@@ -131,10 +134,10 @@ For what is in `Flat::over`. It's drawn straight onto the screen, after light an
 `sheet` keeps every reading inside the picture's own part, so neighbours on the sheet never bleed in.
 
 ## glow
-at: 85-94
+at: 93-102
 sym: fn fs_glow(
 kind: runtime
-hash: a7bbaf299027
-up: c9219294
+hash: 3d139da92d7e
+up: 64946847
 
 The same sprite as [[#sprites]], but drawn into the lit picture after [[#light]], and added, not blended over: what is behind shows through and gets brighter. So it needs no normal, casts nothing, and is never darkened. Used for a sprite with `glow` ([[crates/winter-render/src/flat.rs#sprite]]).

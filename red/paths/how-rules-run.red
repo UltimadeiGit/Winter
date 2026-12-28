@@ -77,7 +77,7 @@ Take redraw's `Take(w:You, t:Thing) { t -o:On-> p:Plot; ... }`. Where would you 
 ## step-search
 kind: step
 visit: [[crates/winter-graph/src/engine.rs#run]]
-up: 7141dde0
+up: c0352126
 
 **8. The search.** Follow [[crates/winter-graph/src/engine.rs#apply]], [[crates/winter-graph/src/engine.rs#matches]] and then `run`, which walks the plan forwards, and backwards when something does not fit.
 
@@ -113,7 +113,7 @@ up: ab1c10df
 kind: step
 visit: [[crates/winter-graph/src/rewrite.rs#sequences]]
 ask: activity:predict-endless
-up: e9692bd7
+up: 72514bb4
 
 **12. Rules in a row.** How `exec` runs a sequence, and what ends a `*`. After the prediction, do [[activity:modify-link]]: a rule that never ends, for you to end, with an automatic check.
 

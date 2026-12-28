@@ -5,7 +5,7 @@ at: file
 kind: overview usage
 concepts: host-graph snapshot
 hash: 26aeda4b386e
-up: 715f4d56
+up: 72c87d1e
 
 This is RED's doorway into redraw, and a compact example of driving Winter's graph engine from outside a game. It reads one command per line and answers with one line of JSON, so any tool can drive the world.
 

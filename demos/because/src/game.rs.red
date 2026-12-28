@@ -394,7 +394,7 @@ at: 1172-1206
 sym: pub fn bindings() -> Bindings {
 kind: usage
 hash: 6d772a89e15e
-up: 7a722782
+up: 5263a611
 
 Three buttons and two directions. The names (`pull`, `back`, `again`, `move`, `look`) are what scripts use. A test makes sure that nothing needs more than a gamepad has ([[winter:crates/winter-app/src/input.rs#beyond-gamepads]]).
 
