@@ -394,3 +394,13 @@ needs: concept:rule
 **Advice on rules that are allowed but probably wrong.** The checker refuses what cannot run: unknown names, wrong types. The linter goes on to things such as a condition that is never true, a loop that never ends, a name nothing uses. It has three strengths: *warning* (probably a mistake), *information* (Winter takes it, GrGen would not) and *hint* (unused).
 
 Run it with `cargo run -p winter-lint -- FILE...`, or see it as you type with the VS Code extension ([[editors/vscode/extension.js#file]]). It also reports **every** error, where `winter check` stops at the first. The advice is made in [[crates/winter-lint/src/lints.rs#file]].
+
+## audio-as-graph
+kind: concept
+needs: concept:host-graph concept:graph-model
+
+**Sound is a graph that rules rewrite.** Buses, effects, stems of music, sections and pools of sound effects are nodes ([[crates/winter-audio/src/audio.gm#file]]), and sound follows their `Feeds` edges. A rule that splices in a filter or queues a section changes what is heard.
+
+Once a tick [[crates/winter-audio/src/conductor.rs#file]] copies the graph to the mixer and writes beats, levels and landed sections back. The mixer keeps the musical time by itself, on the audio thread ([[crates/winter-audio/src/core.rs#file]]): a tick is far too coarse to change on the beat. So the graph says *what* should happen and at which kind of moment, and the mixer says *when* it did.
+
+How to use it and how to make music for it: [[docs/audio.md]]. An example: [[cadence:src/game.rs#file]].

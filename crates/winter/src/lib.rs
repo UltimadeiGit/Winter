@@ -4,6 +4,7 @@
 //! concepts that belong to any particular game.
 
 pub use winter_app as app;
+pub use winter_audio as audio;
 pub use winter_graph as graph;
 pub use winter_mesh as mesh;
 pub use winter_physics as physics;

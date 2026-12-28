@@ -9,6 +9,7 @@ overview = ["docs/making-a-game.md", "docs/graph-engine.md"]
 # Games that show this engine in use. Engine notes may link to them.
 because = "demos/because"
 bylaw = "demos/bylaw"
+cadence = "demos/cadence"
 crease = "demos/crease"
 downstroke = "demos/downstroke"
 horizon = "demos/horizon"

@@ -1,0 +1,12 @@
+[package]
+name = "winter-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+cpal = "0.15"
+glam.workspace = true
+symphonia = { version = "0.5", default-features = false, features = ["wav", "ogg", "vorbis", "mp3", "flac", "pcm"] }
+winter-graph = { version = "0.1.0", path = "../winter-graph" }

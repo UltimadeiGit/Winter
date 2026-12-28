@@ -108,11 +108,11 @@ Ten small games made with Winter. Each takes a few minutes.
 You need a recent stable [Rust](https://rustup.rs) and a graphics card that supports Vulkan,
 Direct3D 12 or Metal.
 
-On Linux you also need a C compiler, `pkg-config`, the headers of libudev, and a Vulkan driver.
+On Linux you also need a C compiler, `pkg-config`, the headers of libudev and ALSA, and a Vulkan driver.
 On Debian and Ubuntu:
 
 ```sh
-sudo apt install build-essential pkg-config libudev-dev mesa-vulkan-drivers
+sudo apt install build-essential pkg-config libudev-dev libasound2-dev mesa-vulkan-drivers
 ```
 
 ```sh
@@ -205,6 +205,7 @@ physics.
 | [`crates/winter-mesh`](crates/winter-mesh) | Meshes made of points and faces in a graph |
 | [`crates/winter-render`](crates/winter-render) | The renderer |
 | [`crates/winter-physics`](crates/winter-physics) | Shapes to walk on and slide along |
+| [`crates/winter-audio`](crates/winter-audio) | Playback and graph-grammar dynamic music & mixing |
 | [`crates/winter-app`](crates/winter-app) | Windows, input, and playing from scripts |
 | [`crates/winter-lint`](crates/winter-lint) | Checks rule files |
 | [`crates/winter-cli`](crates/winter-cli) | The `winter` command, to try rules and a test room |
@@ -216,14 +217,15 @@ physics.
 - [How the graph engine works](docs/graph-engine.md)
 - [How much of GrGen's language it covers](docs/graph-language-coverage.md)
 - [Meshes](docs/meshes.md)
+- [Audio](docs/audio.md)
 
 The code itself is explained in [RED](https://github.com/UltimadeiGit/RED) notes: `x.rs.red`
 beside `x.rs` says why it is the way it is.
 
 ## Status
 
-Winter is young, at version 0.1. Its API will change without notice, it is not on crates.io,
-and it has no sound yet.
+Winter is young, at version 0.1. Its API will change without notice and it is not on
+crates.io.
 
 ## Working on Winter
 

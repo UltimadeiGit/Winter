@@ -29,10 +29,10 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component rustfmt && rustup default stable
       - run: cargo fmt --all --check
       - uses: Swatinem/rust-cache@v2
-      - run: sudo apt-get update && sudo apt-get install -y pkg-config libudev-dev
+      - run: sudo apt-get update && sudo apt-get install -y pkg-config libudev-dev libasound2-dev
       # Fails on errors and warnings. Information and hints are only shown.
       - name: Check the rule files
-        run: cargo run --release --locked -p winter-lint -- crates/winter-mesh/src/*.gm demos/*/rules/*.gm demos/*/rules/*.grg
+        run: cargo run --release --locked -p winter-lint -- crates/winter-mesh/src/*.gm crates/winter-audio/src/*.gm demos/*/rules/*.gm demos/*/rules/*.grg
       - name: Build the docs
         run: cargo doc --release --locked --workspace --no-deps --lib
         env:
@@ -53,7 +53,7 @@ jobs:
       # These machines have no GPU. Mesa brings a Vulkan driver that draws on the processor,
       # and Windows has one for Direct3D 12 already.
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y pkg-config libudev-dev mesa-vulkan-drivers
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libudev-dev libasound2-dev mesa-vulkan-drivers
       - name: Clippy
         run: cargo clippy --release --locked --workspace --all-targets -- -D warnings
       - name: Test

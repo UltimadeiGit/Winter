@@ -25,8 +25,11 @@ is close to what you want:
   rolled away from you and x to the right, and a script plays it like any motion
   (`motion zoom 0 1`).
 - **`winter::physics`**: shapes to walk on and slide along.
+- **`winter::audio`**: clip/bus playback plus graph-grammar mixing, live DSP effects,
+  sample-locked vertical stems, and bar-quantized horizontal music transitions. See
+  [audio.md](audio.md) and `demos/cadence`.
 
-There is no sound yet. `Scene::text` is up to three lines along the bottom of the screen.
+`Scene::text` is up to three lines along the bottom of the screen.
 
 ## Labels and UI over a 3D scene
 `Scene::overlay` takes a `Flat` of which only the pictures and `over` list are used. They are

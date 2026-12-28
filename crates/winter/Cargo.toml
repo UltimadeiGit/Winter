@@ -7,6 +7,7 @@ repository.workspace = true
 
 [dependencies]
 winter-app = { version = "0.1.0", path = "../winter-app" }
+winter-audio = { version = "0.1.0", path = "../winter-audio" }
 winter-graph = { version = "0.1.0", path = "../winter-graph" }
 winter-mesh = { version = "0.1.0", path = "../winter-mesh" }
 winter-physics = { version = "0.1.0", path = "../winter-physics" }

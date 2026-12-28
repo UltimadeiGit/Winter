@@ -1,0 +1,323 @@
+#using "cadence.gm"
+
+// Builds the initial audio graph: Master, Music/SFX/Ambience buses, Sidechain Ducking,
+// SyncGroup, 5 horizontal Sections with quantized Transition edges, and 22 sample-locked Stems.
+rule SetupSynthSuite {
+    modify {
+        dir:Director;
+        m:Master;
+        music:Bus;
+        sfx:Bus;
+        amb:Bus;
+        clk:SyncGroup;
+
+        // Horizontal sections
+        s_exp:Section;
+        s_bat:Section;
+        s_boss:Section;
+        s_shop:Section;
+        s_vic:Section;
+
+        // Legal musical transitions with bar quantization and stinger fills
+        s_exp  -t_eb:Transition-> s_bat;
+        s_exp  -t_eo:Transition-> s_boss;
+        s_exp  -t_es:Transition-> s_shop;
+        s_exp  -t_ev:Transition-> s_vic;
+
+        s_bat  -t_be:Transition-> s_exp;
+        s_bat  -t_bo:Transition-> s_boss;
+        s_bat  -t_bs:Transition-> s_shop;
+        s_bat  -t_bv:Transition-> s_vic;
+
+        s_boss -t_oe:Transition-> s_exp;
+        s_boss -t_ob:Transition-> s_bat;
+        s_boss -t_os:Transition-> s_shop;
+        s_boss -t_ov:Transition-> s_vic;
+
+        s_shop -t_se:Transition-> s_exp;
+        s_shop -t_sb:Transition-> s_bat;
+        s_shop -t_so:Transition-> s_boss;
+        s_shop -t_sv:Transition-> s_vic;
+
+        s_vic  -t_ve:Transition-> s_exp;
+        s_vic  -t_vb:Transition-> s_bat;
+        s_vic  -t_vo:Transition-> s_boss;
+        s_vic  -t_vs:Transition-> s_shop;
+
+        clk -:Playing-> s_exp;
+
+        // Explore stems (5)
+        e_bed:Stem; e_bass:Stem; e_arp:Stem; e_perc:Stem; e_lead:Stem;
+        e_bed  -:SyncedTo-> clk; e_bed  -:InSection-> s_exp; e_bed  -:Feeds-> music;
+        e_bass -:SyncedTo-> clk; e_bass -:InSection-> s_exp; e_bass -:Feeds-> music;
+        e_arp  -:SyncedTo-> clk; e_arp  -:InSection-> s_exp; e_arp  -:Feeds-> music;
+        e_perc -:SyncedTo-> clk; e_perc -:InSection-> s_exp; e_perc -:Feeds-> music;
+        e_lead -:SyncedTo-> clk; e_lead -:InSection-> s_exp; e_lead -:Feeds-> music;
+
+        // Battle stems (5)
+        b_bed:Stem; b_bass:Stem; b_arp:Stem; b_drums:Stem; b_lead:Stem;
+        b_bed   -:SyncedTo-> clk; b_bed   -:InSection-> s_bat; b_bed   -:Feeds-> music;
+        b_bass  -:SyncedTo-> clk; b_bass  -:InSection-> s_bat; b_bass  -:Feeds-> music;
+        b_arp   -:SyncedTo-> clk; b_arp   -:InSection-> s_bat; b_arp   -:Feeds-> music;
+        b_drums -:SyncedTo-> clk; b_drums -:InSection-> s_bat; b_drums -:Feeds-> music;
+        b_lead  -:SyncedTo-> clk; b_lead  -:InSection-> s_bat; b_lead  -:Feeds-> music;
+
+        // Boss stems (5)
+        o_bed:Stem; o_bass:Stem; o_arp:Stem; o_drums:Stem; o_lead:Stem;
+        o_bed   -:SyncedTo-> clk; o_bed   -:InSection-> s_boss; o_bed   -:Feeds-> music;
+        o_bass  -:SyncedTo-> clk; o_bass  -:InSection-> s_boss; o_bass  -:Feeds-> music;
+        o_arp   -:SyncedTo-> clk; o_arp   -:InSection-> s_boss; o_arp   -:Feeds-> music;
+        o_drums -:SyncedTo-> clk; o_drums -:InSection-> s_boss; o_drums -:Feeds-> music;
+        o_lead  -:SyncedTo-> clk; o_lead  -:InSection-> s_boss; o_lead  -:Feeds-> music;
+
+        // Shop stems (4)
+        p_bed:Stem; p_bass:Stem; p_mel:Stem; p_perc:Stem;
+        p_bed  -:SyncedTo-> clk; p_bed  -:InSection-> s_shop; p_bed  -:Feeds-> music;
+        p_bass -:SyncedTo-> clk; p_bass -:InSection-> s_shop; p_bass -:Feeds-> music;
+        p_mel  -:SyncedTo-> clk; p_mel  -:InSection-> s_shop; p_mel  -:Feeds-> music;
+        p_perc -:SyncedTo-> clk; p_perc -:InSection-> s_shop; p_perc -:Feeds-> music;
+
+        // Victory stems (3)
+        v_bed:Stem; v_arp:Stem; v_drums:Stem;
+        v_bed   -:SyncedTo-> clk; v_bed   -:InSection-> s_vic; v_bed   -:Feeds-> music;
+        v_arp   -:SyncedTo-> clk; v_arp   -:InSection-> s_vic; v_arp   -:Feeds-> music;
+        v_drums -:SyncedTo-> clk; v_drums -:InSection-> s_vic; v_drums -:Feeds-> music;
+
+        // SFX Pools wired into sfx bus (with sidechain ducking onto music!)
+        p_axe:CuePool; a1:Variant; a2:Variant; a3:Variant;
+        p_axe -:HasVariant-> a1; p_axe -:HasVariant-> a2; p_axe -:HasVariant-> a3;
+        p_axe -:Feeds-> sfx;
+
+        p_ice:CuePool; i1:Variant; i2:Variant;
+        p_ice -:HasVariant-> i1; p_ice -:HasVariant-> i2;
+        p_ice -:Feeds-> sfx;
+
+        p_fire:CuePool; f1:Variant; f2:Variant;
+        p_fire -:HasVariant-> f1; p_fire -:HasVariant-> f2;
+        p_fire -:Feeds-> sfx;
+
+        p_zap:CuePool; z1:Variant; z2:Variant;
+        p_zap -:HasVariant-> z1; p_zap -:HasVariant-> z2;
+        p_zap -:Feeds-> sfx;
+
+        p_chime:CuePool; c1:Variant;
+        p_chime -:HasVariant-> c1;
+        p_chime -:Feeds-> sfx;
+
+        // Ambient fire crackling bed
+        fire_amb:Ambience;
+        fire_amb -:Feeds-> amb;
+
+        // Bus routing to Master + Sidechain Ducks
+        music -:Feeds-> m;
+        sfx -:Feeds-> m;
+        amb -:Feeds-> m;
+        sfx -dk:Ducks-> music;
+
+        eval {
+            dir.mood = Mood::CALM; dir.tension = 0.2;
+            m.gain = 0.88;
+            music.name = "music"; music.target = 0.82; music.fade = 0.12;
+            sfx.name = "sfx"; sfx.target = 0.95; sfx.fade = 0.05;
+            amb.name = "ambience"; amb.target = 0.24; amb.fade = 0.4;
+            dk.amount = 0.42; dk.attack = 0.015; dk.release = 0.38; dk.threshold = 0.06;
+
+            clk.name = "score"; clk.bpm = 124.0; clk.beats_per_bar = 4; clk.playing = true;
+            s_exp.name = "Explore"; s_exp.bars = 8; s_exp.bpm = 124.0;
+            s_bat.name = "Battle";  s_bat.bars = 8; s_bat.bpm = 124.0;
+            s_boss.name = "Boss";   s_boss.bars = 8; s_boss.bpm = 136.0;
+            s_shop.name = "Shop";   s_shop.bars = 4; s_shop.bpm = 108.0;
+            s_vic.name = "Victory"; s_vic.bars = 4; s_vic.bpm = 124.0;
+
+            t_eb.quantize = Quantize::HALF_BAR; t_eb.crossfade = 0.22; t_eb.stinger = "fill_to_battle"; t_eb.stinger_gain = 0.85;
+            t_eo.quantize = Quantize::BAR;      t_eo.crossfade = 0.28; t_eo.stinger = "fill_to_boss";   t_eo.stinger_gain = 0.95;
+            t_es.quantize = Quantize::BAR;      t_es.crossfade = 0.35; t_es.stinger = "fill_to_calm";   t_es.stinger_gain = 0.65;
+            t_ev.quantize = Quantize::BEAT;     t_ev.crossfade = 0.25; t_ev.stinger = "fill_victory";   t_ev.stinger_gain = 0.90;
+
+            t_be.quantize = Quantize::BAR;      t_be.crossfade = 0.45; t_be.stinger = "fill_to_calm";   t_be.stinger_gain = 0.75;
+            t_bo.quantize = Quantize::HALF_BAR; t_bo.crossfade = 0.22; t_bo.stinger = "fill_to_boss";   t_bo.stinger_gain = 0.95;
+            t_bs.quantize = Quantize::BAR;      t_bs.crossfade = 0.40; t_bs.stinger = "fill_to_calm";   t_bs.stinger_gain = 0.70;
+            t_bv.quantize = Quantize::BEAT;     t_bv.crossfade = 0.25; t_bv.stinger = "fill_victory";   t_bv.stinger_gain = 0.90;
+
+            t_oe.quantize = Quantize::BAR;      t_oe.crossfade = 0.50; t_oe.stinger = "fill_to_calm";   t_oe.stinger_gain = 0.80;
+            t_ob.quantize = Quantize::BAR;      t_ob.crossfade = 0.30; t_ob.stinger = "fill_to_battle"; t_ob.stinger_gain = 0.80;
+            t_os.quantize = Quantize::BAR;      t_os.crossfade = 0.45; t_os.stinger = "fill_to_calm";   t_os.stinger_gain = 0.75;
+            t_ov.quantize = Quantize::BEAT;     t_ov.crossfade = 0.25; t_ov.stinger = "fill_victory";   t_ov.stinger_gain = 0.95;
+
+            t_se.quantize = Quantize::BAR;      t_se.crossfade = 0.35; t_se.stinger = "fill_to_calm";   t_se.stinger_gain = 0.60;
+            t_sb.quantize = Quantize::HALF_BAR; t_sb.crossfade = 0.22; t_sb.stinger = "fill_to_battle"; t_sb.stinger_gain = 0.85;
+            t_so.quantize = Quantize::BAR;      t_so.crossfade = 0.25; t_so.stinger = "fill_to_boss";   t_so.stinger_gain = 0.95;
+            t_sv.quantize = Quantize::BEAT;     t_sv.crossfade = 0.25; t_sv.stinger = "fill_victory";   t_sv.stinger_gain = 0.90;
+
+            t_ve.quantize = Quantize::BAR;      t_ve.crossfade = 0.40; t_ve.stinger = "fill_to_calm";   t_ve.stinger_gain = 0.65;
+            t_vb.quantize = Quantize::HALF_BAR; t_vb.crossfade = 0.22; t_vb.stinger = "fill_to_battle"; t_vb.stinger_gain = 0.85;
+            t_vo.quantize = Quantize::BAR;      t_vo.crossfade = 0.25; t_vo.stinger = "fill_to_boss";   t_vo.stinger_gain = 0.95;
+            t_vs.quantize = Quantize::BAR;      t_vs.crossfade = 0.35; t_vs.stinger = "fill_to_calm";   t_vs.stinger_gain = 0.65;
+
+            e_bed.clip = "explore_bed";   e_bed.tag = "bed";   e_bed.target = 0.85; e_bed.fade = 0.45;
+            e_bass.clip = "explore_bass"; e_bass.tag = "bass"; e_bass.target = 0.65; e_bass.fade = 0.45;
+            e_arp.clip = "explore_arp";   e_arp.tag = "arp";   e_arp.target = 0.72; e_arp.fade = 0.45;
+            e_perc.clip = "explore_perc"; e_perc.tag = "drums"; e_perc.target = 0.0; e_perc.fade = 0.45;
+            e_lead.clip = "explore_lead"; e_lead.tag = "lead"; e_lead.target = 0.0; e_lead.fade = 0.55;
+
+            b_bed.clip = "battle_bed";     b_bed.tag = "bed";     b_bed.target = 0.75; b_bed.fade = 0.35;
+            b_bass.clip = "battle_bass";   b_bass.tag = "bass";   b_bass.target = 0.85; b_bass.fade = 0.35;
+            b_arp.clip = "battle_arp";     b_arp.tag = "arp";     b_arp.target = 0.70; b_arp.fade = 0.35;
+            b_drums.clip = "battle_drums"; b_drums.tag = "drums"; b_drums.target = 0.95; b_drums.fade = 0.25;
+            b_lead.clip = "battle_lead";   b_lead.tag = "lead";   b_lead.target = 0.85; b_lead.fade = 0.40;
+
+            o_bed.clip = "boss_bed";     o_bed.tag = "bed";     o_bed.target = 0.85; o_bed.fade = 0.35;
+            o_bass.clip = "boss_bass";   o_bass.tag = "bass";   o_bass.target = 0.90; o_bass.fade = 0.35;
+            o_arp.clip = "boss_arp";     o_arp.tag = "arp";     o_arp.target = 0.72; o_arp.fade = 0.35;
+            o_drums.clip = "boss_drums"; o_drums.tag = "drums"; o_drums.target = 1.00; o_drums.fade = 0.25;
+            o_lead.clip = "boss_lead";   o_lead.tag = "lead";   o_lead.target = 0.92; o_lead.fade = 0.35;
+
+            p_bed.clip = "shop_bed";     p_bed.tag = "bed";   p_bed.target = 0.80; p_bed.fade = 0.40;
+            p_bass.clip = "shop_bass";   p_bass.tag = "bass"; p_bass.target = 0.78; p_bass.fade = 0.40;
+            p_mel.clip = "shop_melody";  p_mel.tag = "lead";  p_mel.target = 0.85; p_mel.fade = 0.40;
+            p_perc.clip = "shop_perc";   p_perc.tag = "drums"; p_perc.target = 0.65; p_perc.fade = 0.40;
+
+            v_bed.clip = "victory_bed";     v_bed.tag = "bed";   v_bed.target = 0.85; v_bed.fade = 0.35;
+            v_arp.clip = "victory_arp";     v_arp.tag = "arp";   v_arp.target = 0.80; v_arp.fade = 0.35;
+            v_drums.clip = "victory_drums"; v_drums.tag = "drums"; v_drums.target = 0.75; v_drums.fade = 0.35;
+
+            p_axe.name = "axe"; p_axe.cooldown = 0.08; p_axe.max_voices = 4; p_axe.pitch_jitter = 0.07;
+            a1.clip = "sfx_axe_1"; a2.clip = "sfx_axe_2"; a3.clip = "sfx_axe_3";
+
+            p_ice.name = "ice"; p_ice.cooldown = 0.08; p_ice.max_voices = 4; p_ice.pitch_jitter = 0.06;
+            i1.clip = "sfx_ice_1"; i2.clip = "sfx_ice_2";
+
+            p_fire.name = "fire"; p_fire.cooldown = 0.12; p_fire.max_voices = 3; p_fire.pitch_jitter = 0.05;
+            f1.clip = "sfx_fire_1"; f2.clip = "sfx_fire_2";
+
+            p_zap.name = "lightning"; p_zap.cooldown = 0.08; p_zap.max_voices = 4; p_zap.pitch_jitter = 0.08;
+            z1.clip = "sfx_zap_1"; z2.clip = "sfx_zap_2";
+
+            p_chime.name = "chime"; p_chime.cooldown = 0.10; p_chime.max_voices = 3; p_chime.pitch_jitter = 0.03;
+            c1.clip = "sfx_chest";
+
+            fire_amb.clip = "amb_fire"; fire_amb.target = 0.75; fire_amb.fade = 0.6; fire_amb.playing = true;
+        }
+    }
+}
+
+// ---- Horizontal Section Selection Rules (react to Director.mood) ----
+
+rule QueueSection {
+    dir:Director;
+    clk:SyncGroup -:Playing-> cur:Section;
+    dest:Section;
+    if {
+        (dir.mood == Mood::CALM && dest.name == "Explore")
+        || (dir.mood == Mood::SKIRMISH && dest.name == "Explore")
+        || (dir.mood == Mood::BATTLE && dest.name == "Battle")
+        || (dir.mood == Mood::BOSS && dest.name == "Boss")
+        || (dir.mood == Mood::SHOP && dest.name == "Shop")
+        || (dir.mood == Mood::VICTORY && dest.name == "Victory");
+    }
+    if { cur.name != dest.name; }
+    negative { clk -:Queued-> dest; }
+    modify {
+        clk -:Queued-> dest;
+    }
+}
+
+rule ClearStaleQueue {
+    dir:Director;
+    clk:SyncGroup -q:Queued-> dest:Section;
+    if {
+        !((dir.mood == Mood::CALM && dest.name == "Explore")
+        || (dir.mood == Mood::SKIRMISH && dest.name == "Explore")
+        || (dir.mood == Mood::BATTLE && dest.name == "Battle")
+        || (dir.mood == Mood::BOSS && dest.name == "Boss")
+        || (dir.mood == Mood::SHOP && dest.name == "Shop")
+        || (dir.mood == Mood::VICTORY && dest.name == "Victory"));
+    }
+    modify { delete(q); }
+}
+
+// ---- Vertical Stem Re-orchestration Rules (Calm vs Skirmish tension within Explore) ----
+
+rule ExploreCalmStems {
+    dir:Director;
+    clk:SyncGroup -:Playing-> sec:Section;
+    s:Stem -:InSection-> sec;
+    if { sec.name == "Explore" && dir.mood == Mood::CALM && (s.tag == "drums" || s.tag == "lead") && s.target > 0.01; }
+    modify { eval { s.target = 0.0; s.fade = 0.55; } }
+}
+
+rule ExploreSkirmishStems {
+    dir:Director;
+    clk:SyncGroup -:Playing-> sec:Section;
+    s:Stem -:InSection-> sec;
+    if { sec.name == "Explore" && dir.mood == Mood::SKIRMISH && (s.tag == "drums" || s.tag == "lead") && s.target < 0.80; }
+    modify { eval { s.target = 0.88; s.fade = 0.40; } }
+}
+
+// ---- Live DSP Graph Rewriting Rules (Splice & Remove LowPass, Reverb, Delay!) ----
+
+rule SpliceMuffle {
+    dir:Director;
+    b:Bus -e:Feeds-> dst:AudioNode;
+    if { dir.muffled && b.name == "music"; }
+    negative { b -:Feeds-> :LowPass; }
+    modify {
+        delete(e);
+        b -:Feeds-> lp:LowPass -:Feeds-> dst;
+        eval { lp.cutoff = 620.0; lp.q = 0.9; lp.fade = 0.22; }
+    }
+}
+
+rule RemoveMuffle {
+    dir:Director;
+    src:AudioNode -:Feeds-> lp:LowPass -:Feeds-> dst:AudioNode;
+    if { !dir.muffled; }
+    modify {
+        delete(lp);
+        src -:Feeds-> dst;
+    }
+}
+
+rule SpliceCavernReverb {
+    dir:Director;
+    b:Bus -e:Feeds-> dst:AudioNode;
+    if { dir.cavern && b.name == "sfx"; }
+    negative { b -:Feeds-> :Reverb; }
+    modify {
+        delete(e);
+        b -:Feeds-> rev:Reverb -:Feeds-> dst;
+        eval { rev.room = 0.84; rev.damping = 0.28; rev.wet = 0.52; rev.fade = 0.20; }
+    }
+}
+
+rule RemoveCavernReverb {
+    dir:Director;
+    src:AudioNode -:Feeds-> rev:Reverb -:Feeds-> dst:AudioNode;
+    if { !dir.cavern; }
+    modify {
+        delete(rev);
+        src -:Feeds-> dst;
+    }
+}
+
+rule SpliceEchoDelay {
+    dir:Director;
+    src:AudioNode -e:Feeds-> m:Master;
+    if { dir.echo; }
+    negative { :Delay; }
+    modify {
+        delete(e);
+        src -:Feeds-> del:Delay -:Feeds-> m;
+        eval { del.time = 0.242; del.feedback = 0.42; del.wet = 0.34; del.fade = 0.15; }
+    }
+}
+
+rule RemoveEchoDelay {
+    dir:Director;
+    src:AudioNode -:Feeds-> del:Delay -:Feeds-> dst:AudioNode;
+    if { !dir.echo; }
+    modify {
+        delete(del);
+        src -:Feeds-> dst;
+    }
+}

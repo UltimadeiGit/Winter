@@ -1,0 +1,12 @@
+// Cadence: interactive adaptive audio driven completely by graph rewriting.
+#include "../../../crates/winter-audio/src/audio.gm"
+
+enum Mood { CALM, SKIRMISH, BATTLE, BOSS, SHOP, VICTORY }
+
+node class Director {
+    mood:Mood = Mood::CALM;
+    muffled:boolean;
+    cavern:boolean;
+    echo:boolean;
+    tension:double;                     // 0..1 continuous vertical intensity
+}

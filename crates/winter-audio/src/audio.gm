@@ -1,0 +1,178 @@
+// Audio as a graph: signal routing, DSP effects, sample-locked vertical stems,
+// bar-quantized horizontal musical sections, and rule-driven SFX cues.
+// Rule files that drive audio include this model with #using ".../audio.gm"
+// (or load winter::audio::SCHEMA alongside their own rules).
+
+// Any node that can participate in the live audio routing DAG.
+abstract node class AudioNode {
+    gain:double = 1.0;
+    muted:boolean;
+    rms:double;                         // written back by the mixer each tick (0..1+)
+}
+
+// The final stereo output. Every audible path leads here along Feeds edges.
+node class Master extends AudioNode;
+
+// A mixing group (music, sfx, ambience, voice, ...).
+node class Bus extends AudioNode {
+    name:string;
+    target:double = 1.0;                // gain ramps smoothly toward this
+    fade:double = 0.06;                 // seconds for the ramp
+}
+
+// Audio signal flow from source, effect or bus to destination effect, bus or master.
+edge class Feeds {
+    gain:double = 1.0;
+}
+
+// Sidechain ducking: while the source node's peaks exceed threshold, the target
+// is turned down toward (1 - amount).
+edge class Ducks {
+    amount:double = 0.5;
+    attack:double = 0.03;
+    release:double = 0.35;
+    threshold:double = 0.02;            // of full scale
+}
+
+// ---- Live DSP effect nodes (splice onto Feeds edges to reshape the mix) ----
+
+node class LowPass extends AudioNode {
+    cutoff:double = 18000.0;            // Hz
+    q:double = 0.707;
+    fade:double = 0.08;
+}
+
+node class HighPass extends AudioNode {
+    cutoff:double = 20.0;               // Hz
+    q:double = 0.707;
+    fade:double = 0.08;
+}
+
+node class BandPass extends AudioNode {
+    cutoff:double = 1000.0;             // Hz
+    q:double = 1.0;
+    fade:double = 0.08;
+}
+
+node class Reverb extends AudioNode {
+    room:double = 0.65;                 // 0..0.95 decay size
+    damping:double = 0.35;              // 0..0.9 high-frequency absorption
+    wet:double = 0.28;                  // 0..1 wet mix
+    fade:double = 0.12;
+}
+
+node class Delay extends AudioNode {
+    time:double = 0.28;                 // seconds (up to 2.0)
+    feedback:double = 0.35;             // 0..0.92
+    wet:double = 0.25;                  // 0..1
+    fade:double = 0.10;
+}
+
+// ---- Vertical stems & musical clock ----
+
+// Sample-accurate musical clock shared by synced stems and horizontal sections.
+// The mixer writes bar, beat, beat_phase, beat_tick and bar_tick back each tick.
+node class SyncGroup {
+    name:string;
+    bpm:double = 120.0;                 // for sections that have no bpm of their own
+    beats_per_bar:int = 4;
+    playing:boolean = true;             // false fades the stems out and holds the clock
+    tempo:double;                       // the bpm now, written back like all that follows
+    bar:int;                            // within the section, from 0
+    beat:int;
+    beat_phase:double;                  // 0..1 within the current beat
+    beat_tick:boolean;                  // true on the tick a new beat began
+    bar_tick:boolean;                   // true on the tick a new bar began
+}
+
+// One synced musical layer (drums, bass, pad, lead, ...).
+node class Stem extends AudioNode {
+    clip:string;
+    tag:string;                         // role name matched by rules
+    target:double = 0.0;                // smoothly ramped target gain
+    fade:double = 0.45;                 // ramp time in seconds
+    quantize:Quantize = Quantize::IMMEDIATE;    // when a new target begins to count
+    pitch:double = 1.0;                 // also the clip's speed: at 1.2, a clip at 100 bpm is at 120
+    pan:double = 0.0;                   // -1 left .. +1 right
+    loop_bars:int = 0;                  // bars until it starts again; 0 finds out by the clip's length
+}
+
+edge class SyncedTo;                    // Stem or Trigger -> SyncGroup
+
+// ---- Horizontal musical form (sections & quantized transitions) ----
+
+enum Quantize { IMMEDIATE, BEAT, HALF_BAR, BAR, END }
+
+// A musical section (Explore, Battle, Boss, Shop, Victory, ...).
+node class Section {
+    name:string;
+    bars:int = 8;
+    bpm:double = 0.0;                   // >0 is the tempo while this section plays
+}
+
+edge class InSection;                   // Stem -> Section
+edge class Playing;                     // SyncGroup -> active Section; moved when a queued one lands
+edge class Queued;                      // SyncGroup -> requested next Section, at most one
+
+// Legal musical transition from one Section to another.
+edge class Transition {
+    quantize:Quantize = Quantize::BAR;
+    crossfade:double = 0.18;            // seconds of outgoing ring/fade
+    stinger:string = "";                // optional fill or transition clip fired at the boundary
+    stinger_gain:double = 1.0;
+    weight:double = 1.0;                // available to grammar rules choosing among paths
+}
+
+// ---- Looping ambience, SFX pools, spatial listener & one-shot triggers ----
+
+node class Listener {
+    x:double; y:double; z:double;
+    fx:double; fy:double; fz:double = -1.0;
+    rx:double = 1.0; ry:double; rz:double;
+}
+
+// A looping non-quantized sound bed (fire crackling, stream, dungeon wind).
+node class Ambience extends AudioNode {
+    clip:string;
+    target:double = 1.0;
+    fade:double = 0.5;
+    pitch:double = 1.0;
+    pan:double = 0.0;
+    spatial:boolean;
+    x:double; y:double; z:double;
+    ref_dist:double = 1.5;
+    max_dist:double = 18.0;
+    playing:boolean = true;
+}
+
+// A declarative SFX pool with cooldown, voice cap, and random pitch/gain variation.
+node class CuePool extends AudioNode {
+    name:string;
+    cooldown:double = 0.04;
+    max_voices:int = 4;                 // one more fades out the oldest
+    pitch_jitter:double = 0.04;
+    gain_jitter:double = 0.05;
+}
+
+node class Variant {
+    clip:string;
+    weight:double = 1.0;
+}
+
+edge class HasVariant;                  // CuePool -> Variant
+
+// A one-shot sound request created by a rule. Conductor plays it and deletes the node.
+node class Trigger {
+    clip:string;                        // used directly if Fires points to a Bus/AudioNode instead of CuePool
+    gain:double = 1.0;
+    pitch:double = 1.0;
+    pan:double = 0.0;
+    delay:double = 0.0;                 // seconds, after the wait for quantize
+    quantize:Quantize = Quantize::IMMEDIATE;    // by its SyncedTo group, or else the first one
+    spatial:boolean;
+    x:double; y:double; z:double;
+    ref_dist:double = 1.0;
+    max_dist:double = 20.0;
+}
+
+edge class Fires;                       // Trigger -> CuePool or AudioNode (target bus)
