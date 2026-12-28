@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::{
     Engine, Graph, NodeId, Program, TypeId, Value,
     code::*,
-    engine::{Parts, found_at},
+    engine::{Applied, Parts, found_at},
     graph::NONE,
     syntax::ast::{Apply, Join},
 };
@@ -229,7 +229,7 @@ impl Engine {
 
     /// Remembers something just made, if anyone wants to know.
     fn note(&mut self, element: Value) {
-        if self.history.is_some() {
+        if self.recording() {
             self.made.push(element);
         }
     }
@@ -593,18 +593,21 @@ impl Engine {
                 how,
             } => {
                 let arguments = self.all(program, graph, arguments);
+                let start = self.traced();
+                let found = |count| Applied {
+                    count,
+                    returned: Vec::new(),
+                };
                 let applied = match how {
                     Apply::First => self.apply_rule(program, graph, *rule, &arguments, 1),
                     Apply::All => self.apply_rule(program, graph, *rule, &arguments, usize::MAX),
                     Apply::TestOnly => {
-                        return self.matches(program, graph, *rule, &arguments, 1).count > 0;
+                        found(self.matches(program, graph, *rule, &arguments, 1).count)
                     }
-                    Apply::TestAll => {
-                        return self
-                            .matches(program, graph, *rule, &arguments, usize::MAX)
-                            .count
-                            > 0;
-                    }
+                    Apply::TestAll => found(
+                        self.matches(program, graph, *rule, &arguments, usize::MAX)
+                            .count,
+                    ),
                     Apply::Random(count) => {
                         let mut matches =
                             self.matches(program, graph, *rule, &arguments, usize::MAX);
@@ -619,8 +622,17 @@ impl Engine {
                         self.apply_matches(program, graph, *rule, &mut matches, order.into_iter())
                     }
                 };
-                if applied.count == 0 {
-                    return false;
+                self.stepped(
+                    program,
+                    graph,
+                    *rule,
+                    &arguments,
+                    *how,
+                    applied.count,
+                    start,
+                );
+                if applied.count == 0 || matches!(how, Apply::TestOnly | Apply::TestAll) {
+                    return applied.count > 0;
                 }
                 let many = matches!(how, Apply::All | Apply::Random(_));
                 for (i, place) in outputs.iter().enumerate() {
@@ -746,7 +758,13 @@ impl Engine {
                     self.error = None;
                     self.keep(graph, &of, *slot);
                 }
-                match graph.within(id, |inner| self.sequence(program, inner, body)) {
+                let work = |inner: &mut Graph| {
+                    let outer = self.enter(id);
+                    let result = self.sequence(program, inner, body);
+                    self.leave(outer);
+                    result
+                };
+                match graph.within(id, work) {
                     Some(result) => result,
                     None => {
                         self.fail("a graph is already being worked in");

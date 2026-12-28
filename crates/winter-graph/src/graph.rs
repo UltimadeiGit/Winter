@@ -119,6 +119,34 @@ pub struct Changed {
     pub edges: Vec<u32>,
 }
 
+macro_rules! numbers {
+    ($name:ident) => {
+        impl $name {
+            /// How many elements have had this place before it.
+            pub fn generation(self) -> u32 {
+                self.generation
+            }
+
+            /// Place and generation in one number, to write down and read back with
+            /// [`Self::from_bits`]. The place is the low half.
+            pub fn to_bits(self) -> u64 {
+                u64::from(self.generation) << 32 | u64::from(self.index)
+            }
+
+            /// An id from [`Self::to_bits`]. It means an element only in a graph that has
+            /// one with that place and generation.
+            pub fn from_bits(bits: u64) -> Self {
+                Self {
+                    index: bits as u32,
+                    generation: (bits >> 32) as u32,
+                }
+            }
+        }
+    };
+}
+numbers!(NodeId);
+numbers!(EdgeId);
+
 impl NodeId {
     /// Where the node is kept. No two living nodes share a place, and places are
     /// used again, so this suits tables with an entry for each node.
@@ -131,6 +159,28 @@ impl EdgeId {
     /// As [`NodeId::place`].
     pub fn place(self) -> u32 {
         self.index
+    }
+}
+
+impl ObjectId {
+    /// Its number in the graph, from 0 in the order they were made.
+    pub fn number(self) -> u32 {
+        self.0
+    }
+
+    pub fn from_number(number: u32) -> Self {
+        Self(number)
+    }
+}
+
+impl GraphId {
+    /// Its number in the graph that holds it, from 0 in the order they were put there.
+    pub fn number(self) -> u32 {
+        self.0
+    }
+
+    pub fn from_number(number: u32) -> Self {
+        Self(number)
     }
 }
 

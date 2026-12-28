@@ -39,6 +39,31 @@ from changing, or check again after merging.
 `engine.record(true)` keeps which rule fired, what it matched and what it made, for
 `engine.take_history()`. It is off unless asked for.
 
+## Traces
+For watching a program work, step by step. `engine.trace(true)` keeps a list of
+`Event`s for `engine.take_trace()`:
+
+- `Step { rule, arguments, how, count, inside, events }` each time a sequence, or
+  `apply`/`apply_all`, applies a rule, **also when nothing matched or changed**. So a
+  rule that does nothing, such as `rule Stage(var name:string) { modify { } }`, marks
+  where one stage of a program ends: `Stage("rivers") ;> ...`. A step comes *after*
+  what it caused, which is at `events` in the same list: its firings and the steps
+  of what it `exec`s.
+- `Fired(Firing)`, the same as in the history above.
+- `Entered(g)` and `Left` around `in g { ... }`. Firings and steps say which graphs
+  they were in, as a path of ids from the one the engine was given; `[]` is that one.
+  `engine.within(&mut graph, g, ...)` does the same for work started from Rust.
+
+`engine.on_step(Some(Box::new(|event, graph| ...)))` is called after each step, with
+the graph it was in. Keep `graph.snapshot()` there, and `changes_since` between two
+of them tells everything that changed, attributes and deletions included, which
+firings do not. Inside an `in`, that is the inner graph: the outer one is not there
+to be seen until it ends.
+
+Neither changes what rules do: the same seed gives the same graph either way. Off,
+they cost next to nothing. A trace costs what `record` does, plus a step per rule
+applied.
+
 ## Which match comes first
 GrGen promises no order, but rules come to rely on the one it has, so Winter
 follows it. This was found by experiment, against GrGen 8.6:

@@ -4,7 +4,7 @@ Notes on the graph: nodes, edges, attributes, and cheap copies.
 at: file
 kind: overview
 concepts: graph-model snapshot
-hash: 6226845483da
+hash: d589f0e8d188
 
 A `Graph` is typed nodes and edges, each with attribute values, stored in pages that copies share until written ([[docs/graph-engine.md]]). Games mostly use it to build the starting world, read attributes, follow edges, and take [[#snapshot]]s. Rules do the changing.
 
@@ -13,11 +13,12 @@ From Rust, in the order you are likely to need them:
 - look: [[#lists-by-class]], [[#edges]], `global`;
 - copy and compare: [[#snapshot]], [[#changes]];
 - graphs in graphs: [[#within]].
+- keep ids elsewhere, as numbers: [[#id-numbers]].
 
 Inside: [[#ids]] and [[#slots]] say what is stored, [[#storage]] where. [[#lists]] and [[#class-list]] keep the *order* that rules rely on, and [[#resume]] changes it.
 
 ## snapshot
-at: 189-199
+at: 239-249
 sym: /// A copy that neither sees
 kind: usage runtime rationale
 concepts: snapshot random
@@ -30,7 +31,7 @@ Uses: undo (keep a stack of snapshots), forecasting (apply rules to a copy: [[re
 `seed` sets the generator behind `random()` in rules. The generator's state lives *in the graph*, so a snapshot carries on with the same sequence of random numbers as the original would ([[concept:random]]).
 
 ## values
-at: 483-497
+at: 533-547
 sym: /// The slot comes from
 kind: usage pitfall
 concepts: attribute
@@ -57,6 +58,15 @@ A `NodeId` is a place (`index`) and a `generation`. When a node is deleted, its 
 
 `ObjectId` and `GraphId` have no generation, because objects and inner graphs are **never removed**. A rule that does `x.inside = copy(...)` every tick makes the outer graph bigger every tick.
 
+## id-numbers
+sym: macro_rules! numbers {
+kind: usage rationale
+up: 65353d5e
+
+The numbers inside the ids, for a program that keeps what a graph was like somewhere else: a recording of it, a file, a viewer. Before these, such a program had to read them from what `Debug` prints. `to_bits` is the one stable way to write an element's id down: place in the low 32 bits, generation in the high, which `from_bits` reads back. `number` of a `GraphId` or `ObjectId` is all there is to those, since they are never reused ([[#ids]]). A `TypeId`'s number is in [[crates/winter-graph/src/model.rs#type-id]].
+
+**An id made from numbers is only as good as the graph it is used in.** `from_bits` can make an id that no graph has, or one that meant something else in another graph; `has_node` tells. Nothing here makes ids comparable across graphs that were not copied from each other.
+
 ## slots
 at: 49-109
 sym: pub(crate) struct NodeSlot {
@@ -75,19 +85,19 @@ at: 114-137
 sym: pub struct Changed {
 kind: usage
 concepts: changes-since
-hash: b95695bf0402
+hash: d5cd01ec23f4
 
 `place()` is the number to use for a table with an entry per node, as in the mesh code ([[crates/winter-mesh/src/skin.rs#file]]). Places are small and used again, so the table stays as small as the graph has ever been.
 
 "Gaining or losing an edge does not alter a node." If what you keep for a node depends on its edges, look at `edges` too, and mark the nodes at both ends, in the old graph and the new one.
 
 ## storage
-at: 139-183
+at: 189-233
 sym: pub struct Graph {
 kind: purpose invariant
 concepts: paged-storage
 hash: 7336a62a5520
-up: 407390b3
+up: 43375f51
 
 Everything a world is. Cloning copies this struct, which is lists of pointers ([[crates/winter-graph/src/paged.rs#file]]). What is in here goes with a snapshot, and what is not, does not. So the state of the random numbers and the global variables are part of the world, while an engine's recorded history is not.
 
@@ -96,7 +106,7 @@ Everything a world is. Cloning copies this struct, which is lists of pointers ([
 `deletions` counts every element ever deleted. Its only use is to see quickly whether any has been, in [[crates/winter-graph/src/engine.rs#apply-matches]].
 
 ## last-values
-at: 210-224
+at: 260-274
 sym: /// Attribute values, including those of an element
 kind: invariant
 concepts: delete
@@ -105,7 +115,7 @@ hash: 8cdfdcee69a4
 Lets a rewrite read what it has just deleted. The place is dead and its generation one higher, but the values are still there until a new node takes the place. So reading a deleted node in an `emit` after `---` works, *unless* an `exec` before it has made a new node. Then it is an error.
 
 ## nodes
-at: 226-257
+at: 276-307
 sym: // Nodes
 kind: usage
 concepts: node-class
@@ -118,7 +128,7 @@ It panics for an abstract class. Classes come from `model.nodes.find("Name")`.
 The place of the node deleted **last** is used first. Places say nothing about age.
 
 ## delete-node
-at: 259-280
+at: 309-330
 sym: /// Deletes a node and every edge touching it.
 kind: runtime pitfall
 concepts: delete
@@ -127,7 +137,7 @@ hash: 246e1d0a158a
 Takes the node's edges with it, one by one. Deleting something that is gone already does nothing, so code can be careless about it. Other methods are not so kind: `node_class`, `outgoing` and `source` panic with "is gone".
 
 ## retype-node
-at: 296-315
+at: 346-365
 sym: pub fn retype_node(
 kind: runtime
 concepts: retype
@@ -139,7 +149,7 @@ Changes the class in place. The id, the place and the edges stay. New values are
 The node is put where the next search of its new class will begin, so it is looked at first, as if it were new. If a search has stopped partway through that list, this is not its end.
 
 ## lists-by-class
-at: 321-353
+at: 371-403
 sym: pub(crate) fn list(
 kind: usage
 concepts: inheritance match-order
@@ -150,7 +160,7 @@ hash: 80bc203e61df
 **The order of `nodes_of` is not the order a search uses**: it goes through the list from the front, and a search from the end. Do not take it for the order in which nodes were made either: deleting moves others about, and so can adding ([[#class-list]]).
 
 ## edges
-at: 355-382
+at: 405-432
 sym: pub fn add_edge(
 kind: usage
 concepts: edge-class
@@ -161,7 +171,7 @@ hash: b8b189b26257
 To follow edges: `outgoing(node)` and `incoming(node)` give directed edges, `incident(node)` gives all, with a loop once. Then `source(edge)` and `target(edge)`. `incident` gives those that leave and then those that arrive. Within each list they go from the oldest to the newest, unless a search has turned the list ([[#resume]]). An edge that was moved counts as new.
 
 ## within
-at: 552-585
+at: 602-635
 sym: /// Puts a graph inside this one.
 kind: usage runtime pitfall
 concepts: subgraph
@@ -177,7 +187,7 @@ up: 151988d6
 - Entering a graph gives it memory of its own if a snapshot shares it, even if nothing in it changes. For a merge that is no change ([[crates/winter-graph/src/job.rs#same]]).
 
 ## changes
-at: 603-638
+at: 653-688
 sym: pub fn changes_since(
 kind: runtime usage pitfall
 concepts: changes-since
@@ -193,7 +203,7 @@ Both lists have places, sorted. For each, `node_at(place)` in the old and the ne
 **The order matters.** Call it on the newer graph: `now.changes_since(&before)`. Places past the end of the graph it is called on are not looked at. In a test, 600 nodes were added after a snapshot: the graph reported 600 changes since the snapshot, and the snapshot reported none since the graph.
 
 ## lists
-at: 687-739
+at: 737-789
 sym: /// The edges with one particular end
 kind: invariant
 concepts: match-order
@@ -204,7 +214,7 @@ Adding an edge at the end, taking one out, and moving an end. **New edges go las
 If you change this, the comparison with GrGen fails ([[crates/winter-graph/tests/rules.rs#file]]).
 
 ## resume
-at: 773-787
+at: 823-837
 sym: /// Makes the next search of a node's edges
 kind: runtime rationale
 concepts: match-order
@@ -220,7 +230,7 @@ So a search *writes* to the graph, even one by a `test`. Three results:
 Why at all: a rule applied again and again would otherwise go through everything that did not fit each time. It also spreads rules about: a rule that takes one thing per tick takes another thing next tick.
 
 ## class-list
-at: 790-879
+at: 840-929
 sym: pub(crate) struct ClassList {
 kind: runtime invariant
 concepts: match-order
@@ -233,7 +243,7 @@ A new element must be the next one looked at, and nothing may be looked at twice
 [[crates/winter-graph/tests/storage.rs#file]] tries this with thousands of random changes.
 
 ## defaults
-at: 881-905
+at: 931-955
 sym: fn defaults<C: ClassTable>
 kind: runtime
 hash: 02aabd9fcd8d

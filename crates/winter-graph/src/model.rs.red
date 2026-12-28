@@ -4,14 +4,14 @@ Notes on the model: classes and their attributes.
 at: file
 kind: overview
 concepts: graph-model node-class inheritance
-hash: 48dc097b47de
+hash: 0a3b374d702f
 
 The model is the compiled form of a `.gm` file: node classes, edge classes, enums, and which attributes each class has. Games use it to turn names into IDs once: `model.nodes.find("Plot")` gives a `TypeId`, and [[#slot]] gives where an attribute lives.
 
 Making it has three stages: name every class ([[#names]]), lay each kind out ([[#lay-out]]), and turn types and defaults from text into values ([[#types]]). A mistake in a model stops at the first one, unlike in rules.
 
 ## slot
-at: 74-77
+at: 80-83
 sym: /// Where an attribute is kept.
 kind: usage invariant
 concepts: attribute inheritance
@@ -26,14 +26,14 @@ at: 13-45
 sym: pub struct TypeId
 kind: invariant pitfall
 concepts: node-class edge-class
-hash: 9ea51a225693
+hash: da18f49edf4a
 
 A class as a number. **Node classes and edge classes are numbered apart**, so `TypeId(1)` can be a node class and an edge class. Nothing in the type stops you from asking `model.nodes` about an edge's class. You get a wrong answer or a panic.
 
-Numbers follow the order in the file. They are the same in every run with the same model, and shift when a class is added. Do not store them in a save.
+Numbers follow the order in the file. They are the same in every run with the same model, and shift when a class is added. Do not store them in a save. `number()` gives it, which is also the class's place in `model.nodes` or `model.edges` ([[crates/winter-graph/src/graph.rs#id-numbers]]).
 
 ## ancestors
-at: 86-144
+at: 92-150
 sym: pub struct Classes {
 kind: runtime
 concepts: inheritance
@@ -42,7 +42,7 @@ hash: a5840a2b279d
 Whether one class derives from another is one look at a table of bits: a row for each class, a bit for each ancestor. Multiple inheritance therefore costs nothing when running. `subclasses` leaves out abstract classes, as nothing can be of exactly that class.
 
 ## names
-at: 162-231
+at: 168-237
 sym: pub fn new(source: &ast::Model)
 kind: invariant
 concepts: inheritance
@@ -54,7 +54,7 @@ Classes are all named before anything is worked out, as a class may use one furt
 **The built-in roots come first and have fixed numbers**: `Node` is 0. Among edges `AEdge` (any edge) is 0, `Edge` (directed) is 1 and `UEdge` (undirected) is 2. The checker writes these as plain numbers when an edge is drawn without a class ([[crates/winter-graph/src/check.rs#path]]). Changing the order here breaks `-->` and `--` there, and no test of types would notice.
 
 ## lay-out
-at: 266-397
+at: 272-403
 sym: fn lay_out(
 kind: runtime subgoals
 concepts: inheritance attribute
@@ -71,7 +71,7 @@ Slots leave gaps. A class may have attributes in slots 0 and 2 only, and its val
 An experiment: with `P { a; b; }` and `Q { c; }`, `c` is in slot 0. Add `class R extends P, Q`, and it moves to slot 2.
 
 ## types
-at: 439-508
+at: 445-514
 sym: pub(crate) fn value_type(
 kind: usage
 concepts: attribute

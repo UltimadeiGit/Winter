@@ -5,8 +5,8 @@ at: file
 kind: overview usage
 concepts: host-graph rule graph-model
 ask: activity:parsons-embed
-hash: e7a07d650b28
-up: ca153f7c
+hash: b358fe75c476
+up: 9183b71a
 
 This is everything a game can use from the graph engine, in one list of `pub use`s. Three types do almost all the work:
 - **`Program`**: a checked rule file (model and rules), made once at start. Load with `syntax::load(path)`, then check with `Program::new` ([[crates/winter-graph/src/check.rs#program-new]]).
@@ -15,6 +15,6 @@ This is everything a game can use from the graph engine, in one list of `pub use
 
 To change the engine rather than use it, follow [[path:how-rules-run]]. The files, in the order that rules pass through them: `syntax/` reads ([[crates/winter-graph/src/syntax/mod.rs#file]]), `model` and `check` make sense of it ([[crates/winter-graph/src/check.rs#file]]), `code` is the result ([[crates/winter-graph/src/code.rs#file]]), `plan` decides how to search ([[crates/winter-graph/src/plan.rs#file]]), `engine` searches ([[crates/winter-graph/src/engine.rs#file]]) and `rewrite` changes the graph ([[crates/winter-graph/src/rewrite.rs#file]]). The graph itself is `graph`, `paged` and `job`.
 
-The rest supports them: IDs (`NodeId`, `EdgeId`, `TypeId`), `Value` (what an attribute or argument holds), `Match` (a match seen from outside), and `Job` (rules run on another thread, merged back later: see [[docs/graph-engine.md]]).
+The rest supports them: IDs (`NodeId`, `EdgeId`, `TypeId`), `Value` (what an attribute or argument holds), `Match` (a match seen from outside), `Firing`, `Event` and `OnStep` (what rules did, for [[crates/winter-graph/src/engine.rs#trace]]), and `Job` (rules run on another thread, merged back later: see [[docs/graph-engine.md]]).
 
 For the ideas behind all this, start at [[concept:host-graph]].

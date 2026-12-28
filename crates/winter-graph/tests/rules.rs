@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use winter_graph::{Engine, Program, Value, syntax};
+use winter_graph::{Engine, Event, Graph, Program, Value, syntax};
 
 fn program(name: &str) -> Arc<Program> {
     let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -458,4 +458,150 @@ fn an_attribute_lost_to_an_earlier_match_is_an_error() {
         let error = engine.apply_all(&mut graph, "Bare", &[]).unwrap_err();
         assert!(error.to_string().contains("another class"), "{error}");
     }
+}
+
+/// A trace changes nothing, and says what happened step by step.
+#[test]
+fn a_trace_tells_the_steps_and_changes_nothing() {
+    let model = "node class Dot { n:int; } node class Box { inside:graph; } edge class Next;";
+    let rules = "#using \"trace.gm\"
+        rule Stage(var name:string) { modify { } }
+        rule Seed { modify { :Dot; :Dot; :Dot; } }
+        rule Spawn { d:Dot; modify { d -:Next-> :Dot@(n = random(100)); } }
+        rule Grow { d:Dot; modify { eval { d.n = d.n + 1; } } }
+        rule Cull { d:Dot; if { d.n > 20; } replace { } }
+        rule Never { d:Dot; if { d.n < 0; } modify { } }
+        rule Make { modify { :Box; } }
+        rule Pack { b:Box; modify { eval { b.inside = copy(this); } } }
+        rule Into { b:Box; modify { --- exec(in b.inside { Stage(\"inner\") ;> [Grow] }); } }
+        rule Main { modify { --- exec(Stage(\"seed\") ;> Seed ;> $2[Spawn] ;> Stage(\"grow\")
+            ;> [Grow] ;> [Cull] ;> Never ;> Make ;> Pack ;> Into); } }";
+    let source = syntax::parse(&[("trace.grg", rules), ("trace.gm", model)]).unwrap();
+    let program = Arc::new(Program::new(&source).unwrap());
+    let run = |tracing: bool| {
+        let mut engine = Engine::new(program.clone());
+        let mut graph = program.new_graph();
+        graph.seed(7);
+        engine.trace(tracing);
+        let steps = Arc::new(std::sync::Mutex::new(0));
+        let seen = steps.clone();
+        engine.on_step(tracing.then(|| -> winter_graph::OnStep {
+            Box::new(move |_, _: &Graph| *seen.lock().unwrap() += 1)
+        }));
+        engine.apply(&mut graph, "Main", &[]).unwrap();
+        (
+            engine.take_trace(),
+            describe(&program, &graph),
+            *steps.lock().unwrap(),
+        )
+    };
+    let (none, plain, _) = run(false);
+    let (trace, traced, called) = run(true);
+    assert!(none.is_empty());
+    assert_eq!(plain, traced);
+
+    let mut said = Vec::new();
+    for (at, event) in trace.iter().enumerate() {
+        said.push(match event {
+            Event::Step {
+                rule,
+                arguments,
+                how,
+                count,
+                inside,
+                events,
+            } => {
+                assert!(events.end == at && events.start <= at);
+                let arguments: Vec<String> = arguments.iter().map(|a| format!("{a:?}")).collect();
+                format!(
+                    "step {rule}({}) {how:?} {count} in {} after {}",
+                    arguments.join(","),
+                    inside.len(),
+                    events.len()
+                )
+            }
+            Event::Fired(firing) => format!("fired {} in {}", firing.rule, firing.inside.len()),
+            Event::Entered(_) => "entered".into(),
+            Event::Left => "left".into(),
+        });
+    }
+    let steps = trace.iter().filter(|e| matches!(e, Event::Step { .. }));
+    assert_eq!(called, steps.count());
+    // Main's own firing comes first: the rest is its `exec`, done after it.
+    // Cull deletes one dot; Never and nothing else leave a step without firings.
+    let expected = r#"
+        fired Main in 0
+        fired Stage in 0
+        step Stage(String("seed")) First 1 in 0 after 1
+        fired Seed in 0
+        step Seed() First 1 in 0 after 1
+        fired Spawn in 0
+        fired Spawn in 0
+        step Spawn() Random(2) 2 in 0 after 2
+        fired Stage in 0
+        step Stage(String("grow")) First 1 in 0 after 1
+        fired Grow in 0
+        fired Grow in 0
+        fired Grow in 0
+        fired Grow in 0
+        fired Grow in 0
+        step Grow() All 5 in 0 after 5
+        fired Cull in 0
+        step Cull() All 1 in 0 after 1
+        step Never() First 0 in 0 after 0
+        fired Make in 0
+        step Make() First 1 in 0 after 1
+        fired Pack in 0
+        step Pack() First 1 in 0 after 1
+        fired Into in 0
+        entered
+        fired Stage in 1
+        step Stage(String("inner")) First 1 in 1 after 1
+        fired Grow in 1
+        fired Grow in 1
+        fired Grow in 1
+        fired Grow in 1
+        step Grow() All 4 in 1 after 4
+        left
+        step Into() First 1 in 0 after 10
+        step Main() First 1 in 0 after 34
+    "#;
+    let expected: Vec<&str> = expected
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    assert_eq!(said, expected);
+}
+
+/// Every node and edge with its class and attributes, graphs inside included.
+fn describe(program: &Program, graph: &Graph) -> Vec<String> {
+    let nodes = &program.model().nodes;
+    let mut all = Vec::new();
+    for (class, name) in [
+        (nodes.find("Dot").unwrap(), "n"),
+        (nodes.find("Box").unwrap(), "inside"),
+    ] {
+        let slot = nodes[class].slot(name).unwrap();
+        for node in graph.nodes_of(class) {
+            let value = graph.node_value(node, slot);
+            all.push(format!("{node:?} {value:?}"));
+            if let Value::Graph(inner) = value {
+                all.extend(
+                    describe(program, graph.graph(*inner))
+                        .iter()
+                        .map(|d| format!("  {d}")),
+                );
+            }
+        }
+    }
+    let next = program.model().edges.find("Next").unwrap();
+    for edge in graph.edges_of(next) {
+        all.push(format!(
+            "{edge:?} {:?}->{:?}",
+            graph.source(edge),
+            graph.target(edge)
+        ));
+    }
+    all
 }

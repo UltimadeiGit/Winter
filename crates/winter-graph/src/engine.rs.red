@@ -4,9 +4,9 @@ Notes on the engine: finding matches and applying rules.
 at: file
 kind: overview
 concepts: rule pattern match-order
-hash: d7ca7a397c41
+hash: 1ce479f4c9d6
 
-The engine finds where a rule's pattern occurs in a graph and applies the rule's changes there. The public surface is small: [[#apply]], [[#find]] and [[#history]]. Everything below `fn outside` is how matching works, which you don't need in order to use it.
+The engine finds where a rule's pattern occurs in a graph and applies the rule's changes there. The public surface is small: [[#apply]], [[#find]], [[#history]], and [[#trace]] for watching a program step by step. Everything below `fn outside` is how matching works, which you don't need in order to use it.
 
 To change the engine, read in this order:
 1. [[#outside]]: from a name and arguments to a rule's number, and how errors come back.
@@ -18,11 +18,11 @@ To change the engine, read in this order:
 How matches are ordered, and why, is in [[docs/graph-engine.md]] and [[concept:match-order]].
 
 ## engine-struct
-at: 34-64
+at: 65-95
 sym: /// Runs a program on graphs.
 kind: purpose invariant pitfall
 concepts: match-order
-hash: 527d8c8bcf43
+hash: 36ec408b090e
 up: f483c5b8
 
 An `Engine` holds *working state* for running one program: variables, which elements the current search has used (`stamps`, to keep matching isomorphic: [[concept:isomorphic]]), and plans for each rule ([[#planned]]).
@@ -31,10 +31,10 @@ An `Engine` holds *working state* for running one program: variables, which elem
 
 **The plans do make an engine depend on its past.** They are made from the size of the graph at the time and kept for a while, so an old engine and a new one can find a different match first in the same graph. Two engines on two copies are safest when the copies must agree exactly. An engine must not be shared between threads that work at once, so give each independent graph its own. redraw's lens does this for its copy ([[redraw:src/world.rs#split]]).
 
-`output` collects what rules `emit`, and `history` is the record kept when [[#history]] is switched on.
+`output` collects what rules `emit`, and `history` is the record kept when [[#history]] is switched on. `trace`, `on_step` and `inside` belong to [[#trace]]; all three are empty unless asked for, and [[#watching]] says how they are kept.
 
 ## history
-at: 174-185
+at: 211-222
 sym: /// Starts or stops keeping a record
 kind: usage
 concepts: rule
@@ -44,23 +44,25 @@ hash: 5bd9c2129877
 
 Three things to know when reading the list ([[concept:recorded-causes]]):
 - **A rule comes before what it `exec`s**, because its `Firing` is added after its own changes and before the deferred work. But a rule run by an `exec` *inside an* `eval` comes before the rule around it.
-- **Rules that change nothing leave no trace**: a `test` without `return` is passed over.
+- **Rules that change nothing leave no firing**: a `test` without `return` is passed over. A [[#trace]] still has a `Step` for them.
 - `matched` has nested patterns and element parameters in it, but not what a `negative` looked at. `made` has new and retyped elements, so an element can be "made" more than once.
 
 Elements in the list may have been deleted since. Look with `has_node` before reading them. redraw's stepper uses it to show which rules a `Tick` really ran ([[redraw:red/demos/stepper.rs#file]]).
 
 ## apply
-at: 187-214
+at: 340-367
 sym: /// Applies a rule to the first match found
 kind: usage runtime
 concepts: rule-parameters all-bracket
 ask: activity:trace-order
-hash: 1e7b4fafeea4
+hash: 5c5b5f0f28d2
 up: f3b4cc2e
 
 The two ways to run a rule from Rust:
 - `apply(graph, "Rule", &args)` rewrites the **first** match found. It returns `Ok(None)` if there was none, or `Ok(Some(values))` with what the rule `return`s. "No match" is a normal result, not an error.
 - `apply_all` finds **every** match first and then rewrites each: the Rust equivalent of `[Rule]` in a sequence ([[concept:all-bracket]]). It returns how many there were.
+
+With a [[#trace]] on, each call also adds a `Step` (`how` is `First` or `All`), even when nothing matched. `find` adds none.
 
 `args` must match the rule's parameters in number and type: nodes as `Value::Node`, made with `node_id.into()`. A wrong count is a `RuntimeError`, not a panic. So is a missing rule name. Runtime errors from inside a rule, such as reading an attribute of null, also come back as `RuntimeError`.
 
@@ -71,7 +73,7 @@ A node that has been deleted, is null, or has the wrong class for its parameter 
 Example: [[redraw:src/world.rs#apply]].
 
 ## find
-at: 216-235
+at: 388-407
 sym: /// Finds every match of a rule without applying it.
 kind: usage
 hash: 158b99bc4634
@@ -83,16 +85,21 @@ A rule with an empty pattern has one match, with nothing in it. That is why `fra
 Good for questions ("what could happen?") and for tools. [[redraw:demo:stepper]] draws Spread's matches from this.
 
 ## firing
-at: 26-33
+at: 27-34
 sym: pub struct Firing
 kind: purpose
 concepts: recorded-causes
-hash: 6058db57c59a
+hash: dfcbcb86dc18
+up: 1aeadb2c
 
-One use of a rule, as kept by [[#history]]. `matched` and `made` are lists without names. To know which element is which, look at its class, as [[because:src/story.rs#file]] does.
+One use of a rule, as kept by [[#history]] and as `Event::Fired` in a [[#trace]]. `matched` and `made` are lists without names.
+
+`inside` says which graph the ids are of: the path of `in`s from the graph the engine was given, empty for that one. Inside `in g { ... }` node 3 is node 3 of `g`, not of the outer graph ([[crates/winter-graph/src/rewrite.rs#inside]]). It is an `Arc<[GraphId]>` so that all the firings of one `in` share one list: cloning it is a count, not a copy. A `GraphId` is only a place in the graph it belongs to, so a path is what makes an id mean one graph.
+
+ To know which element is which, look at its class, as [[because:src/story.rs#file]] does.
 
 ## found
-at: 66-94
+at: 100-128
 sym: pub(crate) type Parts
 kind: purpose
 concepts: iterated subpattern
@@ -104,7 +111,7 @@ How a match with nested patterns is kept. The outer pattern's values sit in `Mat
 An `alternative` has no site. Its values are in the outer frame, and a slot says which case it was.
 
 ## match-names
-at: 96-113
+at: 130-147
 sym: pub struct Match {
 kind: pitfall
 concepts: pattern
@@ -115,7 +122,7 @@ What [[#find]] gives. It holds a copy of the values, so it stays valid while the
 Only names of the rule's own pattern can be asked for. Names inside a `negative`, `iterated` or `alternative` make `get` panic.
 
 ## planned
-at: 123-146
+at: 157-180
 sym: struct Planned {
 kind: rationale runtime pitfall
 concepts: search-plan match-order
@@ -126,7 +133,7 @@ The plan for one rule, kept between uses. Comparing a plan with the graph takes 
 **What this can do to you:** in an experiment, a rule was used once on a graph of 6 nodes. Three nodes were then added. That engine found one match first, a new engine found another. Both matches were right. Code that needs the *same* first match on two engines should make both at the same moment, or make the match unique.
 
 ## outside
-at: 237-266
+at: 409-438
 sym: fn outside<T>
 kind: runtime invariant
 concepts: rule-parameters
@@ -137,7 +144,7 @@ The one way in from Rust. It looks the rule up by name (a hash of a string on ev
 **Errors are state, not return values.** Deep inside, a problem calls `fail`, which keeps the *first* one and returns a harmless value such as null. Everything that loops or recurses looks at `self.error` and stops. If you add a loop to the engine, it must do so too, or a broken rule may run for ever. Taking the error at the end is also what makes the engine fit for use again.
 
 ## frames
-at: 277-313
+at: 449-485
 sym: // Frames
 kind: runtime invariant
 concepts: rule
@@ -150,7 +157,7 @@ All variables of everything in progress are in one long `Vec<Value>`. Each rule,
 `index` gives `u32::MAX` for a slot with no element in it. That is the number you will see in a panic if a step runs before what it needs has been found.
 
 ## accepts
-at: 317-333
+at: 489-505
 sym: fn accepts(
 kind: pitfall
 concepts: rule-parameters
@@ -162,7 +169,7 @@ Whether the arguments suit the parameters. If not, there is no match and no erro
 A value for a `var` parameter is not checked at all. The comment says the checker has made sure of it, which is true for calls between rules. **From Rust nothing has**: `Value::Int` for a `double` parameter gets in, and is found out later, if a rule does arithmetic with it ([[crates/winter-graph/src/rewrite.rs#arithmetic]]).
 
 ## matches
-at: 335-396
+at: 507-568
 sym: pub(crate) fn matches(
 kind: runtime subgoals
 concepts: pattern isomorphic
@@ -180,7 +187,7 @@ One search, start to end:
 Only a search that stops because it has *enough* sets `resume`, and only then is the place remembered ([[crates/winter-graph/src/graph.rs#resume]]). So `apply` moves the starting place. `apply_all` and `find`, which have no limit, do not. That is why the methods take `&mut Graph` even for a `test`.
 
 ## lock
-at: 398-427
+at: 570-599
 sym: fn enter_scope
 kind: rationale invariant
 concepts: isomorphic hom
@@ -194,7 +201,7 @@ How two parts of a pattern are kept from matching the same thing, without cleari
 A `negative` begins a scope of its own, in which only what it mentions is locked. **So an unmentioned outer element is free, and a `negative` can match it:** `a:A; negative { b:A; }` never matches, as `b` can always be `a` ([[activity:investigate-lonely]]).
 
 ## run
-at: 449-582
+at: 621-754
 sym: /// Goes through every way
 kind: runtime rationale
 concepts: search-plan pattern
@@ -215,7 +222,7 @@ The steps, in the words of [[crates/winter-graph/src/plan.rs#steps]]:
 Values are not cleared on the way back, only overwritten. Slots can hold leftovers from choices that were given up, which is why [[#intact]] has to be careful.
 
 ## stack
-at: 584-595
+at: 756-767
 sym: /// The less common steps
 kind: rationale pitfall
 concepts: subpattern
@@ -231,7 +238,7 @@ The error is there because a stack overflow cannot be caught and ends the progra
 Long *sequences* had the same trouble until the checker began to flatten them ([[crates/winter-graph/src/check.rs#sequences]]).
 
 ## nested
-at: 596-780
+at: 768-952
 sym: match step {
 kind: runtime subgoals pitfall
 concepts: alternative iterated subpattern negative
@@ -248,7 +255,7 @@ The steps for nested patterns. They differ in who decides what comes next:
 Elements of nested patterns are looked for after everything in the outer pattern, wherever they are written ([[crates/winter-graph/src/plan.rs#plan]]).
 
 ## absence-panic
-at: 652-671
+at: 824-843
 sym: Step::Absence {
 kind: runtime invariant
 concepts: negative
@@ -266,7 +273,7 @@ This is all that naming `a` by itself does. In a condition it would not be locke
 **Each must have been found by now.** The loop does not check: an empty slot would give `u32::MAX` as an index, and a panic. The planner sees to it ([[crates/winter-graph/src/plan.rs#absence-ready]]).
 
 ## yields
-at: 778-781
+at: 950-953
 sym: Step::Yield(body)
 kind: runtime
 concepts: yield-def
@@ -278,17 +285,17 @@ A `yield { }` block in a pattern runs as the last step of its own pattern, while
 So it may set variables and `emit`, and nothing else. The checker refuses `yield { a.v = 3; }`, `yield { rem(a); }`, global variables, procedures and `exec`: a search must leave the graph as it was. A function called from it could still change something, which the linter warns of. A `yield` in a nested `modify` runs once per match, much later ([[crates/winter-graph/src/rewrite.rs#phases]]).
 
 ## apply-matches
-at: 808-887
+at: 980-1059
 sym: pub(crate) fn apply_matches(
 kind: runtime invariant subgoals
 concepts: all-bracket exec
-hash: 1bbda0aa8a03
+hash: d5ae31dc5f10
 up: ab1c10df
 
 From matches to changes, one match after another:
 1. If anything has been deleted since the matches were found, see whether this one is still whole ([[#intact]]), and pass over it if not. The test is one comparison of `graph.deletions` in the usual case.
 2. Copy the match into a new frame and carry out the rewrite ([[crates/winter-graph/src/rewrite.rs#phases]]).
-3. Add to the history.
+3. Add to the history and the trace ([[#watching]]).
 4. Do what was put off: `exec` and `emit` after `---`, each in a *copy* of the frame as it was at the end of the rewrite.
 
 So with `[R]`, the `exec` of the first match runs before the rewrite of the second. `count`, and what `apply_all` returns, is how many were applied, which can be fewer than were found.
@@ -298,7 +305,7 @@ So with `[R]`, the `exec` of the first match runs before the rewrite of the seco
 A class can change too, by retyping, and the match is applied all the same. If it then uses an attribute that the new class does not have, that is an error, unless the new class has another attribute in the same slot: then it gets that one.
 
 ## evaluate-matches
-at: 892-925
+at: 1065-1098
 sym: /// For rules that change no structure.
 kind: rationale
 concepts: eval
@@ -307,10 +314,10 @@ up: 947292b2
 
 A fast way for the most common kind of rule, those that only have an `eval`: work directly in the packed list of matches instead of copying each into a frame. `only_evaluates` is worked out by the checker, and must be false if the rewrite has anything else ([[crates/winter-graph/src/check.rs#patterns]]). If you add a kind of rewrite, add it to that list, or it will be left out in silence.
 
-It is not used while recording, since `Firing`s need the rest.
+It is not used while recording or tracing, since `Firing`s need the rest. `on_step` by itself keeps it: steps need no firings.
 
 ## intact
-at: 944-975
+at: 1117-1148
 sym: /// Whether everything a pattern matched
 kind: invariant
 concepts: all-bracket
@@ -321,3 +328,67 @@ Is everything in this match still there? It follows the pattern and not simply t
 Subpatterns are not looked into. Rewrites pass over elements that are gone, so nothing breaks, but a rule may be applied where part of its subpattern has been deleted by an earlier match.
 
 [[#history]] uses `note_matched` just below, which walks the same tree. Change one, and look at the other.
+
+## event
+at: 39-63
+sym: /// What a trace is made of
+kind: purpose invariant rationale
+concepts: recorded-causes
+hash: 6aec38e7b7d3
+up: 167b5d81
+
+One entry of a [[#trace]]. The shape is for a viewer that replays a program at a human pace: rule by rule, with what each matched and made, and stage by stage.
+
+**A `Step` comes after what it caused.** Its `events` range points back at its own `Fired`s, and at the steps, `Entered` and `Left` of any `exec` it ran, since all of them are pushed before the step is known to be over. So `Main` with `exec(A ;> B)` gives `Fired(Main)`, A's events, `Step A`, B's events, `Step B`, `Step Main` with `events` covering all of it. The test in [[crates/winter-graph/tests/rules.rs#trace]] shows a whole one. I put the step last rather than first because its `count` is only known at the end, and a step event that had to be patched later could not be handed to `on_step` as it is.
+
+**The ranges are places in the list that `take_trace` returns.** That holds because nothing can take the trace while a rule is running: the engine is borrowed. With only `on_step` and no trace, `events` is `0..0`.
+
+`how` is the language's own `syntax::ast::Apply`: `First` for `R`, `All` for `[R]`, `Random(n)` for `$n[R]` (and `$[R]`), and `TestOnly`/`TestAll` for `?R`/`[?R]`, whose `count` is how many matches were found, as they apply none. A rule with no matches is a `Step` with `count: 0`, and a rule like `Stage(var s:string) { modify { } }` is one with `count: 1` and its argument: that is how a program marks its stages.
+
+What a trace does not have: deleted elements and attributes written. Those are what snapshots and `changes_since` tell ([[crates/winter-graph/src/graph.rs#changes]]), and `on_step` is the moment to take one.
+
+## trace
+at: 224-256
+sym: /// Starts or stops keeping a trace
+kind: usage pitfall
+concepts: recorded-causes subgraph snapshot
+hash: 09d6ae8726bb
+up: 8268c79a
+
+How to watch a program work:
+
+```rust
+engine.trace(true);
+engine.on_step(Some(Box::new(move |event, graph| {
+    frames.lock().unwrap().push(graph.snapshot()); // one keyframe per step
+})));
+engine.apply(&mut graph, "Generate", &[])?;
+let events = engine.take_trace();
+```
+
+Then `later.changes_since(&earlier)` between two keyframes gives every node and edge that changed, attributes and deletions included ([[crates/winter-graph/src/graph.rs#snapshot]]). A snapshot is cheap, but one per step of a program with 1,000 steps is 1,000 graphs' worth of changed pages kept alive; a viewer may want one every `Stage` instead, and replay the firings in between.
+
+- **Inside `in g { ... }` the callback gets the inner graph**, since [[crates/winter-graph/src/graph.rs#within]] has taken it out of the outer one, and the outer one is borrowed. `event`'s `inside` says which it is. A keyframe of the outer graph can only be taken once the `in` has ended.
+- The callback is `Send` because engines are kept in `Mutex`es that threads share (crease does); a closure that holds an `Rc` will not do.
+- It cannot reach the engine, so it cannot take the trace or switch things off halfway. That is deliberate: the ranges in [[#event]] rely on it.
+- `within` is for work started from Rust, as [[crates/winter-graph/src/graph.rs#within]] is, but it adds `Entered`/`Left` and the path. Work done through `graph.within` directly is not known to the engine: its firings say `inside: []`.
+
+Neither a trace nor a callback changes what rules do: the same seed gives the same graph. The engine draws no random numbers for them, and the fast path they turn off gives the same results as the slow one ([[crates/winter-graph/tests/rules.rs#trace]] checks both).
+
+Cost, measured once on 2,000 nodes and `([Grow] ;> Mark ;> Mark ;> Mark)[200]` (800 steps and 400,000 firings): about 28 ms with nothing on, the same as before the trace existed (inferred from a run of the old code, which took 54 ms on that day; the difference looked like noise), about 90 ms with `record`, and about 110 ms with a trace. Most of that is the slow path and a `Firing` per match; steps themselves are few.
+
+## watching
+at: 258-338
+sym: /// Whether firings are wanted.
+kind: runtime invariant
+concepts: recorded-causes
+hash: 1b070e700755
+
+What the rest of the engine asks, so that each place pays one or two loads when nothing is on:
+- `recording`: history or trace. Turns off [[#evaluate-matches]] and makes [[crates/winter-graph/src/rewrite.rs#file]]'s `note` keep what is made.
+- `stepping`: trace or `on_step`. Only then is a `Step` built, which clones the arguments.
+- `traced`: the length of the trace, taken *before* a rule is applied, which becomes the start of its `events`.
+
+`keep_firing` gives one `Firing` to whichever of history and trace are on; with both, it is cloned. I kept `history` apart rather than making it a view of the trace, because `take_history` and `take_trace` are taken at different times by different code, and one list could not be handed over twice.
+
+`stepped` takes the callback out of `self` to call it and puts it back. `enter` makes the new path and gives back the old one, which `leave` puts back; both do nothing, and the path stays `[]`, when nobody is watching. So switching a trace on *inside* an `in` (only possible from `Engine::within`'s closure) gives firings that say `[]` until the `in` ends.

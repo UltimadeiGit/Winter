@@ -2,7 +2,7 @@
 at: file
 kind: overview
 concepts: rule
-hash: e9f38ee7ac79
+hash: 29c4ca9e1a73
 
 What rules mean, tested by running them. Two of the tests compare the engine's output with text that GrGen 8.6 printed for the same rules. **Those texts decide what is right.** If one of them fails after your change, change the engine and not the text.
 
@@ -52,8 +52,22 @@ sym: fn long_sequences_fit_on_the_stack
 kind: rationale
 concepts: sequence
 hash: a8d8c77c87ad
-up: e9692bd7
+up: 72514bb4
 
 3,000 rules in a row, joined by `;>`. Read as a tree, that is 3,000 levels deep, and following it level by level once used up the stack. The engine now goes along such a chain in a loop ([[crates/winter-graph/src/rewrite.rs#sequences]]).
 
 It is also the shortest example here of a program made from strings.
+
+## trace
+at: 463-575
+sym: fn a_trace_tells_the_steps_and_changes_nothing
+kind: invariant usage
+concepts: recorded-causes subgraph
+hash: 5d1dc11729c0
+up: 7d59c397
+
+Runs one program twice from seed 7, once with a trace and `on_step` and once without, and compares the graphs node by node, graphs inside included (`describe`). The program has what tends to differ between the fast and slow ways of applying a rule: an `eval`-only rule, a random `$2[Spawn]`, a deletion, and an `in`.
+
+The expected trace is written out in full, so that its order is fixed: `Fired(Main)` first, as `Main`'s own rewrite comes before its `exec`; `Stage("seed")` as a step with one firing and its argument; `Never` as a step with `count 0`; and `entered` ... `left` around the inner steps, whose firings say they are one graph deep. Why steps come last is in [[crates/winter-graph/src/engine.rs#event]].
+
+If this fails after a change to matching, the first thing to look at is whether the *graphs* still agree. The trace lines change with the match order (how many `Grow`s, whether `Cull` found one), and may be rewritten if the graphs agree.

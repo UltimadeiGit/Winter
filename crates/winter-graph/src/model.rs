@@ -20,6 +20,12 @@ impl TypeId {
     pub(crate) fn index(self) -> usize {
         self.0 as usize
     }
+
+    /// Its number among the classes of its kind, which is its place in the model's
+    /// list of them.
+    pub fn number(self) -> u16 {
+        self.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

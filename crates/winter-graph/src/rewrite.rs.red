@@ -4,8 +4,8 @@ Notes on carrying out rewrites, and on running statements, sequences and express
 at: file
 kind: overview
 concepts: rule eval exec sequence
-hash: 080995d866a8
-up: 099c8dc9
+hash: b1aeff9b84b2
+up: a6f23286
 
 What happens once a match is found. [[crates/winter-graph/src/engine.rs#apply-matches]] calls `rewrite` for each match, with the match in the current frame. The file has four parts:
 1. **Rewrites**: [[#phases]] is the order everything in a `modify` happens in, whatever order it was written in. Learn this one first.
@@ -150,8 +150,8 @@ at: 577-607
 sym: // Sequences
 kind: runtime pitfall
 concepts: sequence all-bracket
-hash: 3959545c4f78
-up: 1cda47f0
+hash: c9b18bb84f67
+up: 40f420e7
 
 Runs an `exec`. Every sequence gives true or false: a rule gives whether it was applied.
 
@@ -161,8 +161,10 @@ Runs an `exec`. Every sequence gives true or false: a rule gives whether it was 
 - `A*` ends only when `A` fails. If `A` can always be applied, it runs for ever: there is no limit. The linter finds some of these ([[crates/winter-lint/src/lints.rs#endless]]), and [[activity:modify-link]] lets you end one.
 - With `(x) = [R]`, `x` is an array with one item for each match. If nothing matched, `x` keeps its old value.
 
+Each rule applied here ends with `stepped`, which adds a `Step` to a trace even if nothing matched ([[crates/winter-graph/src/engine.rs#event]]). That is why `?R` and `[?R]` no longer return from the middle: they count their matches like the others, and return after the step.
+
 ## random-choice
-at: 608-620
+at: 611-623
 sym: Apply::Random(count)
 kind: runtime
 concepts: random
@@ -173,7 +175,7 @@ hash: da0b5d915210
 It uses the graph's own random numbers and draws one per match chosen. Adding or removing a random choice anywhere shifts all that come after it, so recorded games made with the old rules will play differently.
 
 ## match-loops
-at: 704-718
+at: 716-730
 sym: Sequence::ForMatches {
 kind: pitfall
 concepts: sequence
@@ -184,12 +186,12 @@ hash: 667b3fcc543d
 If `R` has an empty pattern the body runs once.
 
 ## inside
-at: 734-746
+at: 746-758
 sym: Sequence::Within {
 kind: runtime pitfall
 concepts: subgraph
 hash: c232aa3ea411
-up: ff6485d5
+up: 4f22080a
 
 `in g { ... }`: lends the inner graph the global variables and random numbers and runs the body there ([[crates/winter-graph/src/graph.rs#within]]).
 
@@ -202,10 +204,10 @@ up: ff6485d5
 
 A variable that is set in here holds something of the inner graph from then on, as the text goes. **Not checked:** using it after the `}`, where its number means an outer node, and elements in global variables.
 
-Entering a graph that is being worked in already is an error.
+Entering a graph that is being worked in already is an error. Entering adds `Entered` to a trace and to the path each firing carries, inside the closure, so a graph that could not be entered leaves no `Entered` ([[crates/winter-graph/src/engine.rs#watching]]).
 
 ## expressions
-at: 777-846
+at: 795-864
 sym: // Expressions
 kind: rationale
 concepts: eval
@@ -222,7 +224,7 @@ If you add an expression, put it in `eval_other` and measure before doing more.
 `peek` reads an element's values even after it was deleted, until its place is used again ([[crates/winter-graph/src/graph.rs#last-values]]). Rewrites rely on this.
 
 ## arithmetic
-at: 907-935
+at: 925-953
 sym: fn arithmetic(
 kind: pitfall
 concepts: computation
@@ -235,7 +237,7 @@ up: 5277f4c5
 - A value of the wrong variant, such as an `Int` in a `double` attribute set from Rust, is an error that names it: "cannot do arithmetic with Int(1), which is not of the type declared" ([[crates/winter-graph/src/graph.rs#values]]). A comparison or a call from a rule may let it pass.
 
 ## builtins
-at: 1121-1279
+at: 1139-1297
 sym: fn builtin(
 kind: runtime usage
 concepts: computation
@@ -247,7 +249,7 @@ Functions of the language. To add one: a name in [[crates/winter-graph/src/code.
 Some details: `Math::round` sends halves to the even number, as .NET does. `random(n)` gives 0 to n - 1. `adjacent` gives each node once even if several edges lead to it, but `incident` and the `count` functions count edges. `isReachable` goes depth first and visits each node once. A node is reachable from itself with `isReachableOutgoing` only through a loop or a cycle. `isReachable` ignores the direction of edges, so any edge will do: out along it and back.
 
 ## around
-at: 1287-1322
+at: 1305-1340
 sym: /// Calls `found` with each edge at a node
 kind: runtime
 concepts: edge-class
@@ -256,7 +258,7 @@ hash: e6f98eefa3dc
 Edges at a node, for the functions above. Undirected edges are in the lists too, with one end called source and the other target. "Incoming" and "outgoing" leave them out, "incident" has them.
 
 ## absorb
-at: 1324-1340
+at: 1342-1358
 sym: /// Moves all of a node's edges
 kind: runtime
 concepts: retype
@@ -265,7 +267,7 @@ hash: e17c84f756c0
 Merging nodes: moves every edge of one to the other and deletes the first. It loops on "the first edge" because moving an edge takes it off the list. An edge between two merged nodes becomes a loop. The values of the absorbed node are lost.
 
 ## describe
-at: 1342-1388
+at: 1360-1406
 sym: fn describe(
 kind: rationale
 concepts: rule

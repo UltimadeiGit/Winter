@@ -17,7 +17,7 @@ sym: impl Program {
 kind: usage
 concepts: graph-model rule
 hash: 29ebb5650689
-up: 496300da
+up: af32a2c9
 
 `Program::new(&syntax::load(path)?)` turns a parsed file into something an [[crates/winter-graph/src/engine.rs#engine-struct|Engine]] can run, or returns the first problem found. Call it once at start-up and share the result with `Arc`, as [[redraw:src/world.rs#new]] does.
 
@@ -172,7 +172,7 @@ sym: fn binary(
 kind: pitfall
 concepts: computation
 hash: 2ccf211b5970
-up: e9692bd7
+up: 72514bb4
 
 `&` and `|` on booleans in an *expression* are the same as `&&` and `||`: the second side may not be looked at. In a *sequence* they are different ([[crates/winter-graph/src/rewrite.rs#sequences]]).
 

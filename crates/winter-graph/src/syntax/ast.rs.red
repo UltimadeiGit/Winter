@@ -43,6 +43,6 @@ sym: pub enum Sequence {
 kind: usage
 concepts: sequence
 hash: 69e0504bc297
-up: e9692bd7
+up: 72514bb4
 
 All of the language of `exec`, with an example for each. `Apply` has the ways to apply a rule: `R`, `?R`, `[R]`, `[?R]`, `$[R]`, `$3[R]`. What each does when run is in [[crates/winter-graph/src/rewrite.rs#sequences]].

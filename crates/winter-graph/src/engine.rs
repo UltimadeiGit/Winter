@@ -1,13 +1,14 @@
 //! Finds matches and applies rules.
 
-use std::{collections::HashMap, fmt, sync::Arc};
+use std::{collections::HashMap, fmt, ops::Range, sync::Arc};
 
 use crate::{
-    EdgeId, Graph, NodeId, Program, Value,
+    EdgeId, Graph, GraphId, NodeId, Program, Value,
     code::{Kind, Later, Op, Part, Pattern, Rule, Slot},
     graph::NONE,
     plan::{Bind, Plan, Step},
     stack,
+    syntax::ast::Apply,
 };
 
 /// Something a rule tried to do that makes no sense, such as reading an
@@ -30,7 +31,36 @@ pub struct Firing {
     pub rule: Arc<str>,
     pub matched: Vec<Value>,
     pub made: Vec<Value>,
+    /// The graphs it ran in, by `in`, from the one the engine was given:
+    /// empty there, `[g]` inside `g`, `[g, h]` inside `h` inside `g`.
+    pub inside: Arc<[GraphId]>,
 }
+
+/// What a trace is made of, in the order it happened.
+#[derive(Clone, Debug)]
+pub enum Event {
+    /// A rule was applied by a sequence, or from Rust. Comes after everything
+    /// it caused, which is at `events` in the same trace. Also there when
+    /// nothing matched or nothing changed.
+    Step {
+        rule: Arc<str>,
+        arguments: Vec<Value>,
+        how: Apply,
+        /// To how many matches; for `?R` and `[?R]`, how many were found.
+        count: usize,
+        inside: Arc<[GraphId]>,
+        events: Range<usize>,
+    },
+    /// One match of a rule was rewritten.
+    Fired(Firing),
+    /// `in g { ... }` began, with a graph of the one worked in so far.
+    Entered(GraphId),
+    /// The last `Entered` ended.
+    Left,
+}
+
+/// Called after each step, with the graph the step was in.
+pub type OnStep = Box<dyn FnMut(&Event, &Graph) + Send>;
 
 /// Runs a program on graphs.
 pub struct Engine {
@@ -60,6 +90,10 @@ pub struct Engine {
     /// What rules have emitted, until it is taken.
     pub output: String,
     pub(crate) history: Option<Vec<Firing>>,
+    trace: Option<Vec<Event>>,
+    on_step: Option<OnStep>,
+    /// Which graphs `in` has gone into, kept only while watching.
+    inside: Arc<[GraphId]>,
     pub(crate) made: Vec<Value>,
 }
 
@@ -166,6 +200,9 @@ impl Engine {
             error: None,
             output: String::new(),
             history: None,
+            trace: None,
+            on_step: None,
+            inside: Arc::from([]),
             made: Vec::new(),
             program,
         }
@@ -184,6 +221,122 @@ impl Engine {
             .unwrap_or_default()
     }
 
+    /// Starts or stops keeping a trace: a [`Event::Step`] for every rule
+    /// applied, with the firings, and `in`s, it was made of.
+    pub fn trace(&mut self, on: bool) {
+        self.trace = on.then(Vec::new);
+    }
+
+    /// The trace since it was started or last taken. The ranges in its steps
+    /// are places in this list.
+    pub fn take_trace(&mut self) -> Vec<Event> {
+        self.trace.as_mut().map(std::mem::take).unwrap_or_default()
+    }
+
+    /// Something to call after each step, whether or not a trace is kept; a
+    /// good moment to take a snapshot of the graph. None to stop.
+    pub fn on_step(&mut self, call: Option<OnStep>) {
+        self.on_step = call;
+    }
+
+    /// Works inside a graph of this one as `in` does, and as
+    /// [`Graph::within`], but tells the trace.
+    pub fn within<R>(
+        &mut self,
+        graph: &mut Graph,
+        id: GraphId,
+        work: impl FnOnce(&mut Self, &mut Graph) -> R,
+    ) -> Option<R> {
+        graph.within(id, |inner| {
+            let outer = self.enter(id);
+            let result = work(self, inner);
+            self.leave(outer);
+            result
+        })
+    }
+
+    /// Whether firings are wanted.
+    #[inline]
+    pub(crate) fn recording(&self) -> bool {
+        self.history.is_some() || self.trace.is_some()
+    }
+
+    /// Whether steps are wanted.
+    #[inline]
+    pub(crate) fn stepping(&self) -> bool {
+        self.trace.is_some() || self.on_step.is_some()
+    }
+
+    /// Where the next event will go.
+    #[inline]
+    pub(crate) fn traced(&self) -> usize {
+        self.trace.as_ref().map_or(0, Vec::len)
+    }
+
+    fn keep_firing(&mut self, firing: Firing) {
+        match (&mut self.history, &mut self.trace) {
+            (Some(history), Some(trace)) => {
+                history.push(firing.clone());
+                trace.push(Event::Fired(firing));
+            }
+            (Some(history), None) => history.push(firing),
+            (None, Some(trace)) => trace.push(Event::Fired(firing)),
+            (None, None) => {}
+        }
+    }
+
+    /// Adds a step that began when the trace was `start` long.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn stepped(
+        &mut self,
+        program: &Program,
+        graph: &Graph,
+        rule: usize,
+        arguments: &[Value],
+        how: Apply,
+        count: usize,
+        start: usize,
+    ) {
+        if !self.stepping() {
+            return;
+        }
+        let step = Event::Step {
+            rule: program.rules[rule].name.clone(),
+            arguments: arguments.to_vec(),
+            how,
+            count,
+            inside: self.inside.clone(),
+            events: start..self.traced(),
+        };
+        if let Some(mut call) = self.on_step.take() {
+            call(&step, graph);
+            self.on_step = Some(call);
+        }
+        if let Some(trace) = &mut self.trace {
+            trace.push(step);
+        }
+    }
+
+    /// Goes into a graph, if anyone is watching. Gives what to `leave` with.
+    pub(crate) fn enter(&mut self, id: GraphId) -> Option<Arc<[GraphId]>> {
+        if !self.recording() && !self.stepping() {
+            return None;
+        }
+        let deeper: Arc<[GraphId]> = self.inside.iter().copied().chain([id]).collect();
+        if let Some(trace) = &mut self.trace {
+            trace.push(Event::Entered(id));
+        }
+        Some(std::mem::replace(&mut self.inside, deeper))
+    }
+
+    pub(crate) fn leave(&mut self, outer: Option<Arc<[GraphId]>>) {
+        let Some(outer) = outer else { return };
+        self.inside = outer;
+        if let Some(trace) = &mut self.trace {
+            trace.push(Event::Left);
+        }
+    }
+
     /// Applies a rule to the first match found, and returns what it returns.
     /// None if nothing matched.
     pub fn apply(
@@ -193,7 +346,17 @@ impl Engine {
         arguments: &[Value],
     ) -> Result<Option<Vec<Value>>, RuntimeError> {
         self.outside(rule, arguments, |engine, program, number| {
+            let start = engine.traced();
             let applied = engine.apply_rule(program, graph, number, arguments, 1);
+            engine.stepped(
+                program,
+                graph,
+                number,
+                arguments,
+                Apply::First,
+                applied.count,
+                start,
+            );
             (applied.count > 0).then_some(applied.returned)
         })
     }
@@ -207,9 +370,18 @@ impl Engine {
         arguments: &[Value],
     ) -> Result<usize, RuntimeError> {
         self.outside(rule, arguments, |engine, program, number| {
-            engine
-                .apply_rule(program, graph, number, arguments, usize::MAX)
-                .count
+            let start = engine.traced();
+            let applied = engine.apply_rule(program, graph, number, arguments, usize::MAX);
+            engine.stepped(
+                program,
+                graph,
+                number,
+                arguments,
+                Apply::All,
+                applied.count,
+                start,
+            );
+            applied.count
         })
     }
 
@@ -817,7 +989,7 @@ impl Engine {
             return Applied::default();
         }
         let rule = &program.rules[number];
-        if rule.rewrite.only_evaluates && rule.changes && self.history.is_none() {
+        if rule.rewrite.only_evaluates && rule.changes && !self.recording() {
             // Works right where the matches are, which saves copying each one.
             std::mem::swap(&mut self.values, &mut matches.values);
             let outer = self.base;
@@ -847,7 +1019,7 @@ impl Engine {
             if !rule.changes && rule.rewrite.returns.is_empty() {
                 continue;
             }
-            let recording = self.history.is_some();
+            let recording = self.recording();
             let made = std::mem::take(&mut self.made);
             let result = self.with_frame(rule.frame, values, |engine| {
                 let mut later = Vec::new();
@@ -866,8 +1038,9 @@ impl Engine {
                         rule: rule.name.clone(),
                         matched,
                         made: std::mem::take(&mut engine.made),
+                        inside: engine.inside.clone(),
                     };
-                    engine.history.as_mut().expect("recording").push(firing);
+                    engine.keep_firing(firing);
                 }
                 for (values, work) in later {
                     engine.with_frame(values.len(), &values, |engine| {

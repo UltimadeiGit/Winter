@@ -29,7 +29,7 @@ sym: // A point on its way from x, y, z
 kind: usage invariant pitfall
 concepts: path-in-time
 hash: 5a2cec6f78c6
-up: f5336879
+up: 5d5877b9
 
 A point with a whole path ahead of it: from `x, y, z` to `tx, ty, tz`, leaving with `vx…` and arriving with `wx…`, both in units per second. `start` and `lasts` are in seconds of the *scene's* time ([[crates/winter-render/src/scene.rs#scene-struct]]), not in ticks.
 
