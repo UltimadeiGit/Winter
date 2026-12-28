@@ -81,7 +81,7 @@ sym: fn tick(&mut self
 kind: runtime
 concepts: fixed-step
 hash: 309ab4d231e2
-up: ccfe5a1f
+up: 2a367f60
 
 `look` is an amount and not a direction, so it's added without multiplying by the tick's length ([[crates/winter-app/src/input.rs#sources]]). The last line shifts the two places along: what was "now" becomes "before".
 

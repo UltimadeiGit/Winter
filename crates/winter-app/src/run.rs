@@ -10,7 +10,7 @@ use glam::Vec2;
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{DeviceEvent, DeviceId, ElementState, WindowEvent},
+    event::{DeviceEvent, DeviceId, ElementState, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, EventLoop},
     keyboard::{KeyCode, PhysicalKey},
     window::{CursorGrabMode, Window, WindowId},
@@ -20,6 +20,9 @@ use winter_render::{Camera, Gpu, Renderer, Scene, Settings, WindowTarget};
 use crate::{Bindings, Button, FixedStep, Input, Script, input::Devices, time::Pacer};
 
 pub type Error = Box<dyn std::error::Error>;
+
+/// Touchpads say how far to scroll in pixels, and this many make one notch of a wheel.
+const PIXELS_PER_NOTCH: f32 = 40.0;
 
 /// One step of game time, always the same length.
 pub struct Tick<'a> {
@@ -352,6 +355,17 @@ impl<G: Game> ApplicationHandler for App<G> {
                 } else {
                     self.devices.button(Button::Mouse(button), down);
                 }
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                // Positive is for content moving right and down, which is the wheel rolled
+                // to the left or away from you.
+                let notches = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => Vec2::new(x, y),
+                    MouseScrollDelta::PixelDelta(at) => {
+                        Vec2::new(at.x as f32, at.y as f32) / PIXELS_PER_NOTCH
+                    }
+                };
+                self.devices.turn_wheel(notches * Vec2::new(-1.0, 1.0));
             }
             WindowEvent::RedrawRequested => match self.frame() {
                 Ok(true) => {

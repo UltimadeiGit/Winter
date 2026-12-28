@@ -4,14 +4,14 @@ Notes on running a game: the loop, in a window or from a script.
 at: file
 kind: overview
 concepts: game-loop fixed-step scripted-play
-hash: c5c9c7e99d9e
+hash: 1008565bf1b1
 
 Winter owns the game loop. A game implements [[#game-trait]] and hands itself to [[#run-window]] or [[#run-script]], which call its methods at the right times. Coming from Unity, this is the part of the engine you never see there; here it's under 400 readable lines.
 
 The two runners share the trait and nothing else. [[#run-script]] is a plain `for` loop and the quickest way to see what a tick is. The window's loop is the same thing with a clock, real devices and a screen round it: [[#frame]] is its heart, and [[#events]] turns the system's messages into input.
 
 ## tick-struct
-at: 24-33
+at: 27-36
 sym: pub struct Tick
 kind: usage
 concepts: fixed-step
@@ -27,7 +27,7 @@ What a game gets each tick:
 `each` can grow while playing, when a gamepad is first noticed, and never shrinks. Don't take its length as the number of players.
 
 ## game-trait
-at: 35-49
+at: 38-52
 sym: pub trait Game
 kind: usage purpose
 concepts: game-loop fixed-step blend
@@ -48,7 +48,7 @@ Three methods make a game:
 Example: [[redraw:src/game.rs#file]].
 
 ## config
-at: 51-71
+at: 54-74
 sym: pub struct Config
 kind: usage
 hash: 26fbf3f798aa
@@ -60,7 +60,7 @@ Title, size, render settings, and `ticks_per_second` (120 by default). `size` is
 **Pitfall:** changing `ticks_per_second` changes the meaning of every script, since scripts count in ticks, and of any constant in a game that counts ticks rather than seconds.
 
 ## run-script
-at: 73-110
+at: 76-113
 sym: /// Plays a script
 kind: usage runtime
 concepts: fixed-step scripted-play
@@ -77,7 +77,7 @@ Each round plays the script's input for that tick, ticks the game, and then take
 Two things the caller must see to: `folder` has to exist, and the bindings the script was parsed with must be the game's own.
 
 ## run-window
-at: 112-137
+at: 115-140
 sym: /// Plays in a window
 kind: usage
 hash: 43a6699019d7
@@ -87,7 +87,7 @@ Opens a window and plays until it's closed, with live keyboard, mouse and gamepa
 Errors inside the loop can't be returned from winit's callbacks. They are put in `failure`, the loop is told to stop, and the last line hands the error to the caller.
 
 ## describe
-at: 165-203
+at: 168-206
 sym: /// How long one frame took
 kind: usage
 concepts: blend
@@ -102,7 +102,7 @@ What `--frames N` prints. It answers "does it judder?", which an average frame r
 `work` doesn't include the GPU's own time. `winter bench` measures that, for the test room only ([[crates/winter-cli/src/main.rs#bench]]).
 
 ## refresh
-at: 205-209
+at: 208-212
 sym: /// How long the window's screen shows each frame
 kind: runtime pitfall
 concepts: blend
@@ -112,7 +112,7 @@ up: 0c7f246e
 What the [[crates/winter-app/src/time.rs#pacer]] needs to know. On Windows and X11 it is known as soon as the window is made. **On Wayland it isn't**: a window is on no screen until its first picture is shown, so asking in [[#open]] gives `None`. Asked only there, the pacer never did anything on Wayland, and nothing said so: `--frames` just printed the same numbers before and after evening out. So [[#frame]] asks again until there is an answer.
 
 ## open
-at: 212-232
+at: 215-235
 sym: fn open(&mut self
 kind: runtime
 concepts: game-loop
@@ -124,7 +124,7 @@ The window, the GPU and the renderer are made here, not in [[#run-window]], beca
 The screen's refresh rate ([[#refresh]]) is read once, from whichever monitor the window opens on, or as soon as the system can say. If the window is moved to a screen of another speed the [[crates/winter-app/src/time.rs#pacer]] has to find out by itself, which it does only within limits. (Read from the code, not tried.)
 
 ## capture-mouse
-at: 232-247
+at: 235-250
 sym: fn capture_mouse
 kind: runtime
 hash: ca28a04ffbf4
@@ -132,7 +132,7 @@ hash: ca28a04ffbf4
 Tries to lock the pointer in place, and if the system won't, to confine it to the window. If neither works, `captured` stays false, and then the mouse never turns the camera and *every* click is taken as another try at capturing ([[#events]]), never as an action.
 
 ## frame
-at: 249-296
+at: 252-299
 sym: /// Returns whether a frame was shown.
 kind: runtime subgoals rationale
 concepts: fixed-step blend
@@ -154,11 +154,11 @@ If the window can't take a frame, being hidden or mid-resize, nothing ticks. The
 A tick reads the devices afresh, so when two ticks fall in one frame, `pressed` is true in the first and not in the second.
 
 ## events
-at: 304-382
+at: 307-385
 sym: impl<G: Game> ApplicationHandler for App<G>
 kind: runtime pitfall
-hash: ec1a20abcadc
-up: 9a3cd1eb
+hash: 2296d0094619
+up: 3fe4a394
 
 What the system says, and what becomes of it:
 - **A click** while the mouse is free captures it, and isn't also an action. The first click in a game never fires.
@@ -166,5 +166,15 @@ What the system says, and what becomes of it:
 - **Losing focus** lets go of everything held ([[crates/winter-app/src/input.rs#devices]]). Without that, a key let go while another window has focus would be stuck down.
 - **Keys** are `KeyCode`s, which name a *place* on the keyboard. `KeyW` is the key left of E on a French keyboard too, where it's marked Z. That suits WASD, but help text that says "press Q" may be wrong for some players.
 - **Mouse movement** comes from `device_event`, not `CursorMoved`: raw movement still arrives when the pointer is locked in place.
+- **The mouse wheel** comes from `WindowEvent::MouseWheel`, and counts whether or not the mouse is captured, since the system only sends it while the pointer is over the window anyway. winit's numbers are for *content*, which moves right and down when the wheel rolls left or away from you. So x is turned round and y kept, which gives "away from you" and "right" as positive, as [[crates/winter-app/src/input.rs#sources]] promises. Lines and pixels become notches here ([[#pixels-per-notch]]).
 
 A frame that wasn't shown doesn't count towards `frames_left`.
+
+## pixels-per-notch
+at: 24-25
+sym: /// Touchpads say how far to scroll in pixels
+kind: rationale pitfall
+hash: 74f900453c28
+
+winit gives a wheel that clicks as `LineDelta`, usually 1 a notch, and a touchpad or a smooth wheel as `PixelDelta`. Games bind one `MotionSource::Wheel` for both, so pixels are divided by 40 here to come out near a notch. 40 is a guess, not measured on any touchpad: systems scale pixel scrolling differently, and a game that feels too fast or slow on one should say so here, not in its own scale ([[#events]]).
+

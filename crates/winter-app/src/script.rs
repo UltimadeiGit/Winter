@@ -8,6 +8,7 @@
 //! 45  release jump
 //! 60  tap jump           # press and release in one tick
 //! 60  motion look 0.5 0  # for that tick only
+//! 61  motion zoom 0 3    # also a motion bound to the wheel, already scaled
 //! 70  tap 1/jump         # on the first gamepad, where 0 is the keyboard and mouse
 //! 90  shot jumping.png
 //! 120 end

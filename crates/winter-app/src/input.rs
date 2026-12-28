@@ -33,6 +33,8 @@ pub enum AxisSource {
 pub enum MotionSource {
     /// Amount per pixel moved.
     Mouse(f32),
+    /// Amount per notch of the mouse wheel. Y is rolling it away from you, X is to the right.
+    Wheel(f32),
     /// Amount per second when fully tilted.
     LeftStick(f32),
     RightStick(f32),
@@ -73,7 +75,8 @@ impl Bindings {
         let actions = self.actions.iter().filter(|(_, on)| !on.iter().any(on_pad));
         let stick = |a: &AxisSource| !matches!(a, AxisSource::Keys { .. });
         let axes = self.axes.iter().filter(|(_, on)| !on.iter().any(stick));
-        let turns = |m: &MotionSource| !matches!(m, MotionSource::Mouse(_));
+        let turns =
+            |m: &MotionSource| !matches!(m, MotionSource::Mouse(_) | MotionSource::Wheel(_));
         let motions = self.motions.iter().filter(|(_, on)| !on.iter().any(turns));
         let names = actions.map(|(n, _)| *n).chain(axes.map(|(n, _)| *n));
         names.chain(motions.map(|(n, _)| *n)).collect()
@@ -188,6 +191,8 @@ pub(crate) struct Devices {
     /// Pressed since the last tick, whether or not still down.
     tapped: HashSet<(usize, Button)>,
     mouse: Vec2,
+    /// Notches the wheel has turned since the last tick.
+    wheel: Vec2,
     pads: Option<Gilrs>,
     sony: Option<Sony>,
     known: Vec<Pad>,
@@ -206,6 +211,7 @@ impl Devices {
             down: HashSet::new(),
             tapped: HashSet::new(),
             mouse: Vec2::ZERO,
+            wheel: Vec2::ZERO,
             pads,
             sony: Sony::look(),
             known: Vec::new(),
@@ -237,6 +243,10 @@ impl Devices {
 
     pub fn move_mouse(&mut self, pixels: Vec2) {
         self.mouse += pixels;
+    }
+
+    pub fn turn_wheel(&mut self, notches: Vec2) {
+        self.wheel += notches;
     }
 
     /// Lets go of everything, for when the window loses focus.
@@ -307,6 +317,7 @@ impl Devices {
         }
         self.tapped.clear();
         self.mouse = Vec2::ZERO;
+        self.wheel = Vec2::ZERO;
     }
 
     /// What one device does, or all of them together.
@@ -324,10 +335,10 @@ impl Devices {
             [Axis::RightStickX, Axis::RightStickY],
         ]
         .map(|axes| self.stick(only, axes));
-        let mouse = if devices.contains(&DESK) {
-            self.mouse
+        let [mouse, wheel] = if devices.contains(&DESK) {
+            [self.mouse, self.wheel]
         } else {
-            Vec2::ZERO
+            [Vec2::ZERO; 2]
         };
         for (name, sources) in &bindings.axes {
             let value = sources.iter().map(|source| match *source {
@@ -349,6 +360,7 @@ impl Devices {
             let value = sources.iter().map(|source| match *source {
                 // Screens measure downwards.
                 MotionSource::Mouse(scale) => mouse * Vec2::new(scale, -scale),
+                MotionSource::Wheel(scale) => wheel * scale,
                 MotionSource::LeftStick(speed) => left * speed * seconds,
                 MotionSource::RightStick(speed) => right * speed * seconds,
             });
@@ -406,6 +418,7 @@ mod tests {
             down: HashSet::new(),
             tapped: HashSet::new(),
             mouse: Vec2::ZERO,
+            wheel: Vec2::ZERO,
             pads: None,
             sony: None,
             known: Vec::new(),
@@ -499,6 +512,25 @@ mod tests {
         assert_eq!(input.motion("look"), Vec2::new(2.0, -1.0));
         devices.read(&bindings, &mut input, &mut each, 0.01);
         assert_eq!(input.motion("look"), Vec2::ZERO);
+    }
+
+    #[test]
+    fn the_wheel_turns_once_and_only_on_the_desk() {
+        let (bindings, _, mut devices) = setup();
+        let bindings = bindings.motion("zoom", &[MotionSource::Wheel(2.0)]);
+        assert!(bindings.beyond_gamepads().contains(&"zoom"));
+        let mut input = Input::new(&bindings);
+        let mut each = Vec::new();
+        devices.number(Pad::Sony(0));
+        devices.sony = Some(Sony::none());
+        devices.turn_wheel(Vec2::new(0.0, 1.0));
+        devices.turn_wheel(Vec2::new(0.5, 1.0));
+        devices.read(&bindings, &mut input, &mut each, 0.01);
+        assert_eq!(input.motion("zoom"), Vec2::new(1.0, 4.0));
+        let zooms: Vec<_> = each.iter().map(|i| i.motion("zoom")).collect();
+        assert_eq!(zooms, [Vec2::new(1.0, 4.0), Vec2::ZERO]);
+        devices.read(&bindings, &mut input, &mut each, 0.01);
+        assert_eq!(input.motion("zoom"), Vec2::ZERO);
     }
 
     #[test]

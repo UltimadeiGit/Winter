@@ -4,17 +4,17 @@ Notes on scripts: input written down in advance.
 at: file
 kind: overview usage
 concepts: fixed-step scripted-play
-hash: 3657534f832a
-up: 107f9b00
+hash: bfe8dd12afa7
+up: b2b728b3
 
-A script is a text file of input, one line per instruction, each starting with the tick it happens on (120 ticks a second, by default). `axis` holds until changed, `tap` presses and releases in one tick, `shot` saves a picture, and `end` stops. The format is in the comment at the top of the file.
+A script is a text file of input, one line per instruction, each starting with the tick it happens on (120 ticks a second, by default). `axis` holds until changed, `tap` presses and releases in one tick, `motion` moves for one tick, `shot` saves a picture, and `end` stops. A motion is written as the game will see it, already scaled, whatever it is bound to: the mouse, a stick or the wheel ([[crates/winter-app/src/input.rs#sources]]). The format is in the comment at the top of the file.
 
 Because games run on fixed ticks ([[concept:fixed-step]]), the same script always plays the same game the same way. That makes scripts usable as tests ([[redraw:src/game.rs#tests]]) and as demos ([[redraw:demo:lake-script]]). Names are checked against the game's bindings when the script is parsed ([[crates/winter-app/src/input.rs#bindings]]).
 
 A script goes through two steps: [[#parse]] once, then [[#play]] for every tick.
 
 ## parse
-at: 38-84
+at: 39-85
 sym: impl Script {
 kind: usage pitfall
 ask: activity:predict-last-shot
@@ -30,7 +30,7 @@ Rules that aren't obvious:
 - An action can be given an axis's instruction only if both are bound under that name, so `axis jump 0 1` is refused as "not bound" even though `jump` exists.
 
 ## devices-count
-at: 90-94
+at: 91-95
 sym: /// How many devices it plays on.
 kind: runtime
 hash: d1fe9a7c7d9a
@@ -41,12 +41,12 @@ One more than the largest device number any line names, so `Tick::each` is just 
 With real devices `each` has at least the keyboard, and one more for each gamepad seen ([[crates/winter-app/src/run.rs#tick-struct]]).
 
 ## play
-at: 96-114
+at: 97-115
 sym: /// Updates the input for a tick.
 kind: runtime
 concepts: scripted-play
 hash: fc25034f2062
-up: ab010bc9
+up: ad67bcb4
 
 Clears what lasts one tick, then does the lines for this tick to **two** inputs: the device named, and the one for all devices together.
 
@@ -55,7 +55,7 @@ The one for all together is worked out from `each`, by the rules for real device
 A second `press` in a row isn't a new press. A `tap` on something already held *is* one, and also lets it go: `held` is false from then on, until the next `press`, unless another device holds it.
 
 ## split
-at: 143-160
+at: 144-161
 sym: /// The number of the device
 kind: usage
 hash: dbd1f58423a9
@@ -64,7 +64,7 @@ up: edea8475
 `1/jump` is `jump` on device 1: the first gamepad ([[crates/winter-app/src/input.rs#desk]]). Without a number it is device 0, the keyboard and mouse, *whatever the action is bound to*. If what stands before the slash isn't a number, the whole word is taken as a name, and is then refused as not bound.
 
 ## tests
-at: 162-231
+at: 163-232
 sym: #[cfg(test)]
 kind: usage
 hash: 6113841a8fb0

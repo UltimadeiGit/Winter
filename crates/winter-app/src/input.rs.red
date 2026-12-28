@@ -4,10 +4,10 @@ Notes on input: actions, axes and motions, by name.
 at: file
 kind: overview
 concepts: scripted-play
-hash: e53e9d3405e2
+hash: 5971509adea9
 up: 21cf4bcb
 
-Games never ask "is the E key down?". They ask "is `cast` pressed?" ([[#bindings]]). This file maps physical buttons, sticks and mice to those names each tick, and supports keyboard, mouse and gamepads (including PlayStation controllers, in [[crates/winter-app/src/sony.rs]]).
+Games never ask "is the E key down?". They ask "is `cast` pressed?" ([[#bindings]]). This file maps physical buttons, sticks and mice to those names each tick, and supports keyboard, mouse, mouse wheel and gamepads (including PlayStation controllers, in [[crates/winter-app/src/sony.rs]]).
 
 There are two halves:
 - **What a game sees**: `Bindings` (names to sources) and `Input` (what each name is doing this tick, [[#input-struct]]).
@@ -20,14 +20,17 @@ at: 18-39
 sym: /// Something that can be held in a direction.
 kind: rationale usage
 concepts: fixed-step
-hash: a37b44fd7bc2
+hash: 728486c74ded
+up: 1c4a21f2
 
 Why sticks and mice are kept apart as `AxisSource` and `MotionSource`: a stick says *where it is* and a mouse says *how far it went*. Walking wants the first, turning a camera the second. So a stick can be either, but a mouse can only be a motion.
 
 The number in a `MotionSource` differs with its kind. `Mouse(0.0025)` is an amount for each pixel moved, and must not be multiplied by the tick's length. `RightStick(2.5)` is an amount **per second** at full tilt, and [[#fill]] has multiplied it by the length already. The game just adds up what `motion("look")` gives.
 
+`Wheel(scale)` is an amount per **notch**. A wheel that clicks gives whole notches; a touchpad gives pixels, which [[crates/winter-app/src/run.rs#pixels-per-notch]] turns into notches. Its y is positive when the wheel is rolled away from you (the usual "scroll up", which a game would take for zooming in) and its x to the right, so unlike the mouse nothing is turned round. The wheel is only ever a motion: it says how far it went, never where it is.
+
 ## bindings
-at: 49-67
+at: 51-69
 sym: impl Bindings {
 kind: usage
 concepts: game-loop
@@ -41,15 +44,15 @@ Three kinds of named input:
 Each name can have several sources, so one action works from keyboard, mouse and gamepad. `beyond_gamepads()` lists actions a gamepad can't do. redraw has a test that this is empty ([[redraw:src/game.rs#bindings]]). Scripts use the same names ([[crates/winter-app/src/script.rs#file]]).
 
 ## beyond-gamepads
-at: 69-81
+at: 71-83
 sym: impl Bindings {
 kind: usage rationale
-hash: 081fb6d558d8
+hash: ef8e000b2359
 
-The names that no gamepad source is bound to. A game tests that this is empty, or lists the ones it allows: a rule of the house from [[docs/making-a-game.md]], made checkable. It only knows that *something* on a pad is bound, not that the button is free: two actions on the same button pass.
+The names that no gamepad source is bound to. A game tests that this is empty, or lists the ones it allows: a rule of the house from [[docs/making-a-game.md]], made checkable. It only knows that *something* on a pad is bound, not that the button is free: two actions on the same button pass. The mouse and the wheel are the motions that are not on a pad, so a zoom bound only to the wheel is listed (`the_wheel_turns_once_and_only_on_the_desk`).
 
 ## input-struct
-at: 90-132
+at: 93-135
 sym: /// The state of every action for one tick.
 kind: usage pitfall
 hash: b413a1f17a11
@@ -59,7 +62,7 @@ What every name is doing in this tick. `pressed` and `released` last one tick; `
 **Asking for a name that was never bound panics** (`nothing is bound to 'jmup'`). That's deliberate: names are plain strings, a wrong one can only be a typo, and quietly answering "not pressed" would hide it. The panic comes when that line of the game first *runs*, though, so a typo in a rarely used branch waits there. A script that uses every action finds them ([[concept:scripted-play]]).
 
 ## set-held
-at: 134-166
+at: 137-169
 sym: /// Clears what lasts a single tick
 kind: invariant
 concepts: scripted-play
@@ -74,7 +77,7 @@ The only ways to change an `Input`, shared by devices and scripts so that both f
 Each says whether the name exists, which is how a script's names are checked before it runs ([[crates/winter-app/src/script.rs#parse]]).
 
 ## desk
-at: 173-182
+at: 176-185
 sym: /// The number of the keyboard and mouse.
 kind: invariant
 hash: 6405012c4c3d
@@ -85,10 +88,10 @@ Devices are known by number: 0 is the desk, and gamepad *n* in `known` is device
 The same numbers are used in scripts (`tap 1/jump`, [[crates/winter-app/src/script.rs#split]]) and are the index into `Tick::each` ([[crates/winter-app/src/run.rs#tick-struct]]).
 
 ## devices
-at: 184-245
+at: 187-248
 sym: /// The state of the actual devices.
 kind: purpose invariant
-hash: d5a501730693
+hash: 04ec356e0061
 
 What has happened on real devices since the last tick. It keeps two sets because one can't tell the whole story: `down` is what is held now, and `tapped` is everything that *went* down since the last tick, even if it's up again. At 120 ticks a second a fast click can fall between two ticks, and with `down` alone it would be lost (`a_tap_between_ticks_is_not_lost`).
 
@@ -96,10 +99,12 @@ What has happened on real devices since the last tick. It keeps two sets because
 
 `release_all` empties `down`, for all devices, gamepads too. A pad button held while the window loses focus must be let go and pressed again.
 
-[[#read]] empties `tapped` once a tick has seen it.
+`mouse` and `wheel` add up what has moved since the last tick, in pixels and notches. Both belong to the desk, device 0.
+
+[[#read]] empties `tapped`, `mouse` and `wheel` once a tick has seen them.
 
 ## poll-pads
-at: 247-287
+at: 257-297
 sym: pub fn poll_pads
 kind: runtime
 hash: ad290609149d
@@ -115,19 +120,19 @@ Pads of both kinds are given a number here as soon as they're connected, even if
 A pad that is unplugged has all its buttons taken out of `down`, or they would be held for ever.
 
 ## read
-at: 294-310
+at: 304-320
 sym: /// Fills in `input` for the next tick
 kind: runtime
 concepts: fixed-step
-hash: 8e5627f1a895
+hash: 61f07f000ce2
 
-Called once per tick, not per frame. It fills in the `Input` for all devices together, then one for each alone, and only then forgets taps and mouse movement. So if a frame has two ticks, the first gets all the mouse movement and the second none. If a frame has no ticks, taps and movement wait for the next that has.
+Called once per tick, not per frame. It fills in the `Input` for all devices together, then one for each alone, and only then forgets taps, mouse movement and wheel notches. So if a frame has two ticks, the first gets all the mouse movement and the second none; the wheel is the same. If a frame has no ticks, taps and movement wait for the next that has.
 
 ## fill
-at: 312-357
+at: 323-368
 sym: /// What one device does, or all of them together.
 kind: runtime
-hash: d5d40d2ecf7e
+hash: c86e29b8078e
 up: 21cf4bcb
 
 The same code answers for one device and for all: `only` is a device number or `None`, and `devices` is the range it stands for. Sources of a name are combined according to what they are:
@@ -135,12 +140,12 @@ The same code answers for one device and for all: `only` is a device number or `
 - **axes**: added, then cut to length 1, so W on the keyboard and a stick pushed back cancel out;
 - **motions**: added.
 
-The mouse's y is turned round because screens measure downwards, while up is positive everywhere else in Winter.
+The mouse's y is turned round because screens measure downwards, while up is positive everywhere else in Winter. The wheel's arrives the right way round already ([[#sources]]). Both count only for the desk and for all devices together, never for a gamepad alone.
 
 Scripts don't come this way, but combine devices by the same rules ([[crates/winter-app/src/script.rs#play]]).
 
 ## stick
-at: 359-382
+at: 371-394
 sym: /// The most tilted stick of one gamepad
 kind: rationale
 hash: 473d2609bf60
@@ -153,9 +158,9 @@ A stick at rest is never exactly at 0, so the first 15% count as nothing. What's
 Sticks of Sony pads arrive as they are, from [[crates/winter-app/src/sony.rs#read]], and get their dead zone here too.
 
 ## tests
-at: 385-496
+at: 397-508
 sym: #[cfg(test)]
 kind: usage
-hash: 6ca483bfc6ec
+hash: 994f5eee8f73
 
-These build a `Devices` by hand with `pads: None, sony: None`, or a `Sony` whose sticks are made up, so they need no hardware. Each name is a promise other code relies on. `devices_can_be_told_apart` is the one to read for how numbers are given out: Sony pads 7 and 3 become devices 1 and 2, by order of arrival ([[#desk]]).
+These build a `Devices` by hand with `pads: None, sony: None`, or a `Sony` whose sticks are made up, so they need no hardware. Each name is a promise other code relies on. `devices_can_be_told_apart` is the one to read for how numbers are given out: Sony pads 7 and 3 become devices 1 and 2, by order of arrival ([[#desk]]). `the_wheel_turns_once_and_only_on_the_desk` checks that notches are scaled, added up, seen by one tick only, and not by a gamepad's own `Input`.
