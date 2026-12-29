@@ -4,7 +4,13 @@
 //! and stays valid while the original moves on. Topology is kept apart from
 //! attributes so that matching reads as little memory as possible.
 
+mod bytes;
+mod image;
+
 use std::sync::Arc;
+
+pub use bytes::BytesError;
+pub use image::{Column, Elements, Group, Image, ImageError, Kept, Losses};
 
 use crate::{
     Direction, Model, TypeId, Value,
@@ -12,10 +18,6 @@ use crate::{
     model::{ClassTable, Classes},
     paged::Paged,
 };
-
-mod bytes;
-
-pub use bytes::BytesError;
 
 macro_rules! id {
     ($(#[$doc:meta])* $name:ident) => {

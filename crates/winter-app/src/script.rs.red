@@ -19,7 +19,7 @@ sym: impl Script {
 kind: usage pitfall
 ask: activity:predict-last-shot
 hash: bcb942478e3e
-up: be4e7baa
+up: 05f3bf35
 
 Reads the whole script and stops at the first mistake, with its line number. Names are checked by trying each instruction out on a throwaway `Input`, so what counts as bound is decided in one place ([[crates/winter-app/src/input.rs#set-held]]).
 
