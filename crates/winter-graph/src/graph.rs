@@ -13,6 +13,10 @@ use crate::{
     paged::Paged,
 };
 
+mod bytes;
+
+pub use bytes::BytesError;
+
 macro_rules! id {
     ($(#[$doc:meta])* $name:ident) => {
         $(#[$doc])*

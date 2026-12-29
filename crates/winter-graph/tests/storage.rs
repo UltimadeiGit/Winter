@@ -440,3 +440,55 @@ fn only_a_changed_inner_graph_is_a_conflict() {
         assert_eq!(live.graph(inside).graph(deeper).node_count(), nodes);
     }
 }
+
+#[test]
+fn a_graph_read_back_goes_on_as_the_first_would() {
+    let (mut graph, mut plain) = (empty(), Plain::default());
+    let mut random = Random(77);
+    graph.seed(5);
+    for _ in 0..3000 {
+        change(&mut graph, &mut plain, &mut random);
+    }
+    // One inside another, and values that are no numbers.
+    let node = graph.add_node(graph.model().nodes.find("B").unwrap());
+    let slot = |name| {
+        let model = graph.model();
+        model.nodes[model.nodes.find("B").unwrap()].slot(name)
+    };
+    let (many, link) = (slot("many").unwrap(), slot("link").unwrap());
+    *graph.node_value_mut(node, many) = Value::Array(Arc::new(vec![node.into(), Value::Null]));
+    *graph.node_value_mut(node, link) = node.into();
+    let inner = graph.snapshot();
+    graph.add_graph(inner);
+
+    let bytes = graph.to_bytes();
+    let mut again = Graph::from_bytes(graph.model().clone(), &bytes).unwrap();
+    assert!(again.to_bytes() == bytes, "it is not the same");
+    // Places that were free are filled in the same order, and what is found comes in the same.
+    let (mut other, mut same) = (plain.clone(), Random(random.0));
+    for _ in 0..3000 {
+        change(&mut graph, &mut plain, &mut random);
+        change(&mut again, &mut other, &mut same);
+    }
+    assert!(plain.nodes == other.nodes && plain.edges == other.edges);
+    assert!(again.to_bytes() == graph.to_bytes(), "it went another way");
+}
+
+#[test]
+fn only_whole_graphs_of_the_same_model_are_read() {
+    let mut graph = empty();
+    graph.add_node(graph.model().nodes.find("A").unwrap());
+    let model = graph.model().clone();
+    let bytes = graph.to_bytes();
+    for cut in 0..bytes.len() {
+        assert!(Graph::from_bytes(model.clone(), &bytes[..cut]).is_err());
+    }
+    for at in 0..bytes.len() {
+        let mut hurt = bytes.clone();
+        hurt[at] ^= 4;
+        assert!(Graph::from_bytes(model.clone(), &hurt).is_err());
+    }
+    let other = MODEL.replace("b:int = 5", "b:int = 6");
+    let other = Model::new(&syntax::parse(&[("m.gm", &other)]).unwrap().model).unwrap();
+    assert!(Graph::from_bytes(Arc::new(other), &bytes).is_err());
+}
