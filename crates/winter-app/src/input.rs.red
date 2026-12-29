@@ -4,7 +4,7 @@ Notes on input: actions, axes and motions, by name.
 at: file
 kind: overview
 concepts: scripted-play
-hash: 5971509adea9
+hash: 2e9e6c8c709d
 up: 21cf4bcb
 
 Games never ask "is the E key down?". They ask "is `cast` pressed?" ([[#bindings]]). This file maps physical buttons, sticks and mice to those names each tick, and supports keyboard, mouse, mouse wheel and gamepads (including PlayStation controllers, in [[crates/winter-app/src/sony.rs]]).
@@ -66,18 +66,18 @@ at: 137-169
 sym: /// Clears what lasts a single tick
 kind: invariant
 concepts: scripted-play
-hash: 9a873d98127d
+hash: 670add6982ae
 up: 2e5118c8
 
 The only ways to change an `Input`, shared by devices and scripts so that both follow the same rules:
 - `next_tick` clears `pressed`, `released` and motions. It leaves axes alone, so whoever fills it in must set those each tick, or mean them to last. Scripts mean them to last.
 - `set_held(name, held, tapped)` works out presses from what was held before. `tapped` is for a press that has already ended.
-- `set_axis` cuts the length down to 1. That's why W and D together are no faster than W.
+- `set_axis` cuts the length down to 1. That's why W and D together are no faster than W. Only what is longer by more than a millionth is cut: a vector that was cut already is often a hair too long, and dividing it once more changes its last digits. A script that says what was read from `Input` before would then play back something else (`an_axis_that_was_cut_down_stays_as_it_is`).
 
 Each says whether the name exists, which is how a script's names are checked before it runs ([[crates/winter-app/src/script.rs#parse]]).
 
 ## desk
-at: 176-185
+at: 179-188
 sym: /// The number of the keyboard and mouse.
 kind: invariant
 hash: 6405012c4c3d
@@ -88,7 +88,7 @@ Devices are known by number: 0 is the desk, and gamepad *n* in `known` is device
 The same numbers are used in scripts (`tap 1/jump`, [[crates/winter-app/src/script.rs#split]]) and are the index into `Tick::each` ([[crates/winter-app/src/run.rs#tick-struct]]).
 
 ## devices
-at: 187-248
+at: 190-251
 sym: /// The state of the actual devices.
 kind: purpose invariant
 hash: 04ec356e0061
@@ -104,7 +104,7 @@ What has happened on real devices since the last tick. It keeps two sets because
 [[#read]] empties `tapped`, `mouse` and `wheel` once a tick has seen them.
 
 ## poll-pads
-at: 257-297
+at: 260-300
 sym: pub fn poll_pads
 kind: runtime
 hash: ad290609149d
@@ -120,7 +120,7 @@ Pads of both kinds are given a number here as soon as they're connected, even if
 A pad that is unplugged has all its buttons taken out of `down`, or they would be held for ever.
 
 ## read
-at: 304-320
+at: 307-323
 sym: /// Fills in `input` for the next tick
 kind: runtime
 concepts: fixed-step
@@ -129,7 +129,7 @@ hash: 61f07f000ce2
 Called once per tick, not per frame. It fills in the `Input` for all devices together, then one for each alone, and only then forgets taps, mouse movement and wheel notches. So if a frame has two ticks, the first gets all the mouse movement and the second none; the wheel is the same. If a frame has no ticks, taps and movement wait for the next that has.
 
 ## fill
-at: 323-368
+at: 326-371
 sym: /// What one device does, or all of them together.
 kind: runtime
 hash: c86e29b8078e
@@ -145,7 +145,7 @@ The mouse's y is turned round because screens measure downwards, while up is pos
 Scripts don't come this way, but combine devices by the same rules ([[crates/winter-app/src/script.rs#play]]).
 
 ## stick
-at: 371-394
+at: 374-397
 sym: /// The most tilted stick of one gamepad
 kind: rationale
 hash: 473d2609bf60
@@ -158,9 +158,9 @@ A stick at rest is never exactly at 0, so the first 15% count as nothing. What's
 Sticks of Sony pads arrive as they are, from [[crates/winter-app/src/sony.rs#read]], and get their dead zone here too.
 
 ## tests
-at: 397-508
+at: 400-511
 sym: #[cfg(test)]
 kind: usage
-hash: 994f5eee8f73
+hash: 4d0a0a5d82ee
 
 These build a `Devices` by hand with `pads: None, sony: None`, or a `Sony` whose sticks are made up, so they need no hardware. Each name is a promise other code relies on. `devices_can_be_told_apart` is the one to read for how numbers are given out: Sony pads 7 and 3 become devices 1 and 2, by order of arrival ([[#desk]]). `the_wheel_turns_once_and_only_on_the_desk` checks that notches are scaled, added up, seen by one tick only, and not by a gamepad's own `Input`.

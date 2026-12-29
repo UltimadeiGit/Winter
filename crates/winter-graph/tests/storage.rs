@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use winter_graph::{Conflict, EdgeId, Graph, JobError, Model, NodeId, Value, syntax};
+use winter_graph::{
+    Conflict, EdgeId, Graph, JobError, Losses, Model, NodeId, Program, Value, syntax,
+};
 
 const MODEL: &str = "
     abstract node class Thing { tag:int; }
@@ -199,6 +201,29 @@ fn a_job_alone_gives_the_same_graph_as_working_directly() {
             );
         }
         compare(&live, &plain);
+    }
+}
+
+/// Not only the same graph: what comes next, in which order and under which ids, is the same too.
+#[test]
+fn a_graph_read_back_goes_on_like_the_first() {
+    let program = Program::new(&syntax::parse(&[("m.gm", MODEL)]).unwrap()).unwrap();
+    for seed in 1..30 {
+        let mut graph = program.new_graph();
+        let (mut plain, mut random) = (Plain::default(), Random(seed * 15485863));
+        (0..600).for_each(|_| change(&mut graph, &mut plain, &mut random));
+        let image = program.image(&graph);
+        let (mut again, losses) = program.restore(&image).unwrap();
+        assert_eq!(losses, Losses::default());
+        compare(&again, &plain);
+        assert_eq!(program.image(&again), image);
+        let (mut other, mut same) = (plain.clone(), Random(random.0));
+        for _ in 0..300 {
+            change(&mut graph, &mut plain, &mut random);
+            change(&mut again, &mut other, &mut same);
+        }
+        compare(&again, &plain);
+        assert_eq!(program.image(&again), program.image(&graph));
     }
 }
 

@@ -147,6 +147,26 @@ that is a conflict.
 
 `graph.changes_since(&earlier)` lists the nodes and edges that differ from a snapshot.
 
+## Graphs in files
+`program.image(&graph)` gives a graph, with all graphs inside it, as plain data, and
+`program.restore(&image)` makes a graph of it. With the feature `serde`, an `Image` can be
+written in any format that describes itself, such as JSON. With `serde_json` turn on
+`float_roundtrip`, or some numbers come back with another last digit.
+
+Classes, attributes and enum items are in it by name, so a program whose model has changed
+since can read it: what is new has its default, and what is gone is left out and listed in
+`Losses`. Only a value that means nothing in its attribute's new type is an error. A value
+that was at the default is not written, so it takes the new default.
+
+A restored graph has the same ids and goes on exactly as the first would have, down to the
+order of matches and to `random()`. An `Engine` is no part of that. It chooses its plans by
+what it met before, so to have two graphs go on alike, give each a new one.
+
+`restore` trusts nothing in an image: it returns an error, and does not panic.
+
+For a file that only the very same model has to read, such as a cache, `graph.to_bytes()` and
+`Graph::from_bytes(model, &bytes)` are quicker and smaller.
+
 ## Differences to know about
 - Within `in g { … }`, attributes of elements from the graph outside can be read, but
   such an element cannot be changed, or given to a rule. A node of `g` that an attribute

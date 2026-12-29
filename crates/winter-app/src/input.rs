@@ -154,10 +154,13 @@ impl Input {
     }
 
     pub(crate) fn set_axis(&mut self, name: &str, value: Vec2) -> bool {
-        self.axes
-            .get_mut(name)
-            .map(|axis| *axis = value.clamp_length_max(1.0))
-            .is_some()
+        // What was cut down once can still be a rounding error too long, and a script that was written from
+        // what a player did has to give exactly that again.
+        let value = match value.length() > 1.0 + 1e-6 {
+            true => value.clamp_length_max(1.0),
+            false => value,
+        };
+        self.axes.get_mut(name).map(|axis| *axis = value).is_some()
     }
 
     pub(crate) fn add_motion(&mut self, name: &str, value: Vec2) -> bool {
@@ -424,6 +427,18 @@ mod tests {
             known: Vec::new(),
         };
         (bindings, input, devices)
+    }
+
+    #[test]
+    fn an_axis_that_was_cut_down_stays_as_it_is() {
+        let (_, mut input, _) = setup();
+        for i in 0..1000 {
+            input.set_axis("move", Vec2::from_angle(i as f32) * 1.4);
+            let once = input.axis("move");
+            assert!((once.length() - 1.0).abs() < 1e-6);
+            input.set_axis("move", once);
+            assert_eq!(input.axis("move"), once);
+        }
     }
 
     #[test]

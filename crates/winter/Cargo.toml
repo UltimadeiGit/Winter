@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# Images of graphs can be written and read with serde.
+serde = ["winter-graph/serde"]
+
 [dependencies]
 winter-app = { version = "0.1.0", path = "../winter-app" }
 winter-audio = { version = "0.1.0", path = "../winter-audio" }
