@@ -2,7 +2,7 @@
 at: file
 kind: overview
 concepts: rule
-hash: 29c4ca9e1a73
+hash: 1fe5630fc6c0
 
 What rules mean, tested by running them. Two of the tests compare the engine's output with text that GrGen 8.6 printed for the same rules. **Those texts decide what is right.** If one of them fails after your change, change the engine and not the text.
 
@@ -71,3 +71,18 @@ Runs one program twice from seed 7, once with a trace and `on_step` and once wit
 The expected trace is written out in full, so that its order is fixed: `Fired(Main)` first, as `Main`'s own rewrite comes before its `exec`; `Stage("seed")` as a step with one firing and its argument; `Never` as a step with `count 0`; and `entered` ... `left` around the inner steps, whose firings say they are one graph deep. Why steps come last is in [[crates/winter-graph/src/engine.rs#event]].
 
 If this fails after a change to matching, the first thing to look at is whether the *graphs* still agree. The trace lines change with the match order (how many `Grow`s, whether `Cull` found one), and may be rewritten if the graphs agree.
+
+## shortcuts
+at: 609-616
+sym: /// A pattern in which this is a condition
+kind: invariant rationale
+concepts: search-plan match-order random
+hash: 5bb89a603d33
+up: 3b80e9b5
+
+The tests from here on compare a shortcut with the long way, without needing a second engine. **A condition with `random()` in it switches the shortcuts off** ([[crates/winter-graph/src/code.rs#quiet]]), so adding one that always holds gives the same rule done the long way:
+- `what_is_rare_is_found_in_the_usual_order` plays seven rules over a graph that keeps changing, and compares every first match and the order of all of them. It fails if candidates are sorted wrongly, or if a search forgets where to carry on ([[crates/winter-graph/src/engine.rs#run-from]]).
+- `a_shorter_search_draws_as_many_random_numbers` does the opposite: the shortcuts must stay off here.
+- `a_quick_condition_means_the_same` tries conditions with zeros, infinities and NaN ([[crates/winter-graph/src/flat.rs#file]]).
+
+I broke the engine in six ways to see that one of them notices each. If you add a shortcut, add a pattern to `RARE` or a condition to the list.

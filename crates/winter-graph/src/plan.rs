@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use crate::{
     Graph, TypeId,
     code::{Absence, ClassSet, Element, Kind, Link, Op, Part, Pattern, Repeated, Slot, Statement},
+    graph::NONE,
 };
 
 #[derive(Clone, Debug)]
@@ -70,6 +71,8 @@ pub(crate) enum Step {
         steps: Vec<Step>,
         mentioned: Vec<(Kind, Slot)>,
         wanted: bool,
+        /// If there is nothing of one of these, there is no need to look.
+        needs: Vec<(Kind, Vec<TypeId>)>,
     },
     Alternative {
         slot: Slot,
@@ -90,9 +93,37 @@ pub(crate) enum Step {
     Yield(Vec<Statement>),
 }
 
+/// One step back from something rare towards what a search begins with.
+#[derive(Clone, Debug)]
+enum Hop {
+    /// From an edge to the nodes at these ends.
+    Nodes(&'static [usize]),
+    /// From a node to the edges of these classes that have it at these ends.
+    Edges(&'static [usize], ClassSet),
+}
+
+/// Something else in the pattern, and how to get from there to what the first step
+/// looks up.
+#[derive(Clone, Debug)]
+pub(crate) struct Rare {
+    kind: Kind,
+    classes: Vec<TypeId>,
+    hops: Vec<Hop>,
+}
+
+/// An element that is worth trying: its class, its place in the list of that, and
+/// what it is.
+pub(crate) struct Candidate {
+    pub class: TypeId,
+    pub place: u32,
+    pub index: u32,
+}
+
 #[derive(Debug)]
 pub(crate) struct Plan {
     pub steps: Vec<Step>,
+    /// Empty if the first step has to look at everything.
+    rare: Vec<Rare>,
     /// What the plan was based on: the graph's size, and how many elements
     /// each lookup would go through.
     size: [u32; 2],
@@ -113,11 +144,105 @@ impl Plan {
                 _ => None,
             })
             .collect();
+        let rare = match steps.first() {
+            Some(Step::Lookup { slot, .. }) if pattern.is_quiet => rare(pattern, *slot),
+            _ => Vec::new(),
+        };
         Self {
             steps,
+            rare,
             size: graph.alive,
             lookups,
         }
+    }
+
+    /// Whatever there is so little of that it is worth going back from, and how much.
+    pub fn rarest(&self, graph: &Graph) -> Option<(u32, &Rare)> {
+        // For fewer than this it is quicker just to try them.
+        const FEW: u32 = 8;
+        let Some(Step::Lookup { kind, classes, .. }) = self.steps.first() else {
+            return None;
+        };
+        let counted = (self.rare.iter()).map(|r| (count(graph, r.kind, &r.classes), r));
+        let (least, rare) = counted.min_by_key(|(count, _)| *count)?;
+        let all = count(graph, *kind, classes);
+        (all >= FEW && least <= all / 4).then_some((least, rare))
+    }
+
+    /// What the first step comes to after so many others.
+    pub fn nth(&self, graph: &Graph, mut step: u32) -> Option<Candidate> {
+        let Some(Step::Lookup { kind, classes, .. }) = self.steps.first() else {
+            return None;
+        };
+        for &class in classes {
+            let list = graph.list(*kind, class);
+            if step < list.len() {
+                let place = list.place(step);
+                let index = list.get(place);
+                return Some(Candidate {
+                    class,
+                    place,
+                    index,
+                });
+            }
+            step -= list.len();
+        }
+        None
+    }
+
+    /// The only elements that the first step can go on from, in the order it would come
+    /// to them, if going back from something rarer is a quick way to find them.
+    pub fn candidates(&self, graph: &Graph, rare: &Rare) -> Option<Vec<Candidate>> {
+        let Some(Step::Lookup { kind, classes, .. }) = self.steps.first() else {
+            return None;
+        };
+        // Something rare can still have a great many edges.
+        let mut patience = count(graph, *kind, classes);
+        let mut found: Vec<u32> = (rare.classes.iter())
+            .flat_map(|class| graph.list(rare.kind, *class).iter().copied())
+            .collect();
+        for hop in &rare.hops {
+            let mut next = Vec::new();
+            for index in found {
+                match hop {
+                    Hop::Nodes(ends) => {
+                        let slot = graph.edges.get(index);
+                        next.extend(ends.iter().map(|&end| slot.ends[end]));
+                    }
+                    Hop::Edges(ends, accepts) => {
+                        for &end in *ends {
+                            let mut edge = graph.nodes.get(index).first[end];
+                            while edge != NONE {
+                                patience = patience.checked_sub(1)?;
+                                let slot = graph.edges.get(edge);
+                                if accepts.has(slot.class) {
+                                    next.push(edge);
+                                }
+                                edge = slot.next[end];
+                            }
+                        }
+                    }
+                }
+            }
+            next.sort_unstable();
+            next.dedup();
+            found = next;
+        }
+        let mut found: Vec<(usize, u32, Candidate)> = (found.into_iter())
+            .filter_map(|index| {
+                let (class, place) = graph.listed(*kind, index);
+                let nth = classes.iter().position(|c| *c == class)?;
+                let step = graph.list(*kind, class).step(place);
+                let candidate = Candidate {
+                    class,
+                    place,
+                    index,
+                };
+                Some((nth, step, candidate))
+            })
+            .collect();
+        found.sort_unstable_by_key(|(nth, step, _)| (*nth, *step));
+        Some(found.into_iter().map(|(.., candidate)| candidate).collect())
     }
 
     pub fn still_suits(&self, graph: &Graph) -> bool {
@@ -137,6 +262,58 @@ fn count(graph: &Graph, kind: Kind, classes: &[TypeId]) -> u32 {
         Kind::Edge => &graph.edges_by_class,
     };
     classes.iter().map(|c| lists[c.index()].len()).sum()
+}
+
+/// Everything in a pattern that is joined to one of its elements, with the way there.
+fn rare(pattern: &Pattern, first: Slot) -> Vec<Rare> {
+    const EITHER: &[usize] = &[0, 1];
+    const ONE: [&[usize]; 2] = [&[0], &[1]];
+    let element = |slot: Slot| pattern.elements.iter().find(|e| e.slot == slot);
+    // Something seen as another class is where that is.
+    let origin = |mut slot: Slot| {
+        while let Some(from) = element(slot).and_then(|e| e.cast_from) {
+            slot = from;
+        }
+        slot
+    };
+    let mut ways: Vec<(Slot, Vec<Hop>)> = vec![(origin(first), Vec::new())];
+    let mut at = 0;
+    while at < ways.len() {
+        let (here, way) = ways[at].clone();
+        at += 1;
+        for link in &pattern.links {
+            let Some(edge) = element(link.edge) else {
+                continue;
+            };
+            for (i, node) in link.ends.iter().enumerate() {
+                let Some(node) = node.map(origin) else {
+                    continue;
+                };
+                let ends = if link.either_way { EITHER } else { ONE[i] };
+                let (beyond, hop) = if here == origin(link.edge) {
+                    (node, Hop::Edges(ends, edge.accepts.clone()))
+                } else if here == node {
+                    (origin(link.edge), Hop::Nodes(ends))
+                } else {
+                    continue;
+                };
+                if ways.iter().all(|(slot, _)| *slot != beyond) {
+                    ways.push((beyond, [&[hop], &way[..]].concat()));
+                }
+            }
+        }
+    }
+    let others = pattern.elements.iter().filter(|e| e.slot != first);
+    others
+        .filter_map(|e| {
+            let (_, hops) = ways.iter().find(|(slot, _)| *slot == origin(e.slot))?;
+            Some(Rare {
+                kind: e.kind,
+                classes: e.classes.clone(),
+                hops: hops.clone(),
+            })
+        })
+        .collect()
 }
 
 /// One way of making progress.
@@ -586,10 +763,13 @@ impl<'a> Search<'a> {
                     self.graph,
                     &mut steps,
                 );
+                let inner = &absence.pattern;
+                let needs = inner.elements.iter().filter(|_| inner.is_quiet);
                 self.steps.push(Step::Absence {
                     steps,
                     mentioned: absence.mentioned.clone(),
                     wanted: absence.wanted,
+                    needs: needs.map(|e| (e.kind, e.classes.clone())).collect(),
                 });
             }
         }

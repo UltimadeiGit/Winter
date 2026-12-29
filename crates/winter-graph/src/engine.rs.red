@@ -4,7 +4,7 @@ Notes on the engine: finding matches and applying rules.
 at: file
 kind: overview
 concepts: rule pattern match-order
-hash: 1ce479f4c9d6
+hash: f63e63daf5aa
 
 The engine finds where a rule's pattern occurs in a graph and applies the rule's changes there. The public surface is small: [[#apply]], [[#find]], [[#history]], and [[#trace]] for watching a program step by step. Everything below `fn outside` is how matching works, which you don't need in order to use it.
 
@@ -162,7 +162,7 @@ sym: fn accepts(
 kind: pitfall
 concepts: rule-parameters
 hash: 3bce1832f9e8
-up: 8c80dcaa
+up: abcad1cc
 
 Whether the arguments suit the parameters. If not, there is no match and no error. That is a deliberate convenience: a rule can be applied to a node that may have died. It also hides mistakes: passing the wrong node, or null, looks exactly like "the rule did not apply".
 
@@ -173,21 +173,24 @@ at: 507-568
 sym: pub(crate) fn matches(
 kind: runtime subgoals
 concepts: pattern isomorphic
-hash: 3f05d34efef3
-up: f483c5b8
+hash: 9d790d974166
+up: eb4482df
 
 One search, start to end:
 1. Give up if there is an error already or the arguments do not suit ([[#accepts]]).
-2. Make the `stamps` long enough for every element.
-3. Get a plan ([[#planned]]).
-4. Begin a new scope and lock the arguments. If the same node was given twice without `hom`, there is no match ([[concept:hom]]).
-5. [[#run]] the plan. For each full match, the closure copies the frame into `matches`. It returns true, "stop", when there are `limit` of them.
-6. Undo the locks and go back to the outer scope.
+2. Give up if the pattern needs a class that nothing is of. In a large game most rules are about something that is not there now, and this makes them cost 0.1 µs, however much else there is. Only for quiet patterns ([[crates/winter-graph/src/code.rs#quiet]]).
+3. Make the `stamps` long enough for every element.
+4. Get a plan ([[#planned]]).
+5. Begin a new scope and lock the arguments. If the same node was given twice without `hom`, there is no match ([[concept:hom]]).
+6. [[#run]] the plan, or [[#run-from]] if there are only a few places worth trying. If a single match is asked for, `run-from` first gets the first few places of the usual order, and only if none of them leads to a match are the ones worth trying worked out ([[crates/winter-graph/src/plan.rs#rare]]). Trying some of them twice does no harm, as the pattern is quiet. For each full match, the closure copies the frame into `matches`. It returns true, "stop", when there are `limit` of them.
+7. Undo the locks and go back to the outer scope.
+
+What giving up in step 2 also leaves out: a condition that would have been a runtime error is not asked, and it is no use of the plan. So the plan is made later than it was before this shortcut existed, from a larger graph perhaps, which can change which match comes first ([[#planned]]). It is still the same every time from the same start.
 
 Only a search that stops because it has *enough* sets `resume`, and only then is the place remembered ([[crates/winter-graph/src/graph.rs#resume]]). So `apply` moves the starting place. `apply_all` and `find`, which have no limit, do not. That is why the methods take `&mut Graph` even for a `test`.
 
 ## lock
-at: 570-599
+at: 595-624
 sym: fn enter_scope
 kind: rationale invariant
 concepts: isomorphic hom
@@ -201,12 +204,12 @@ How two parts of a pattern are kept from matching the same thing, without cleari
 A `negative` begins a scope of its own, in which only what it mentions is locked. **So an unmentioned outer element is free, and a `negative` can match it:** `a:A; negative { b:A; }` never matches, as `b` can always be `a` ([[activity:investigate-lonely]]).
 
 ## run
-at: 621-754
+at: 646-779
 sym: /// Goes through every way
 kind: runtime rationale
 concepts: search-plan pattern
 hash: 1a7f70da2fc2
-up: 728f55f7
+up: bf4bdf7a
 
 The heart of the engine: backtracking search, written as recursion. Each call does the first step of the plan in every way it can, and for each way calls itself with the rest. When no steps are left, `done` is called with a full match in the frame.
 
@@ -221,13 +224,25 @@ The steps, in the words of [[crates/winter-graph/src/plan.rs#steps]]:
 
 Values are not cleared on the way back, only overwritten. Slots can hold leftovers from choices that were given up, which is why [[#intact]] has to be careful.
 
+## run-from
+at: 781-827
+sym: /// As [`Self::run`] for a plan that begins with
+kind: runtime invariant
+concepts: search-plan match-order
+hash: b237e8edc3c0
+up: 4abbe50d
+
+The first step of a plan, done only for the elements that `next` gives: the first few, or those that [[crates/winter-graph/src/plan.rs#rare]] says can lead anywhere. They come in the order in which the `Lookup` would have reached them, and the rest of the plan is the same, so the same matches are found in the same order.
+
+It must end as the `Lookup` in [[#run]] does, with `resume_after`. Without that the next search would begin elsewhere than it used to. [[crates/winter-graph/tests/rules.rs#shortcuts]] fails if it is left out.
+
 ## stack
-at: 756-767
+at: 829-840
 sym: /// The less common steps
 kind: rationale pitfall
 concepts: subpattern
 hash: 625cfc494d0c
-up: 088d251d
+up: 055aad32
 
 One step of a plan is one level of recursion, so the size of `run`'s stack frame matters. That is all this split is for: `#[inline(never)]` keeps the large local variables of rare steps out of the common ones.
 
@@ -238,16 +253,16 @@ The error is there because a stack overflow cannot be caught and ends the progra
 Long *sequences* had the same trouble until the checker began to flatten them ([[crates/winter-graph/src/check.rs#sequences]]).
 
 ## nested
-at: 768-952
+at: 841-1025
 sym: match step {
 kind: runtime subgoals pitfall
 concepts: alternative iterated subpattern negative
-hash: ee494e663ee7
+hash: 1c5df9bf11e3
 up: b1ca20ad
 
 The steps for nested patterns. They differ in who decides what comes next:
 
-1. **`Absence`** (`negative` and `independent`) runs its own steps to the first match and throws the match away. Only whether there was one counts.
+1. **`Absence`** (`negative` and `independent`) runs its own steps to the first match and throws the match away. Only whether there was one counts. If there is nothing of a class it needs, it does not even look ([[#absence-panic]]).
 2. **`Alternative`** runs each case with the rest of the plan *inside* it. If the rest fails for the first case, the second is tried. With no limit on matches, all fitting cases give one each ([[concept:alternative]]).
 3. **`Iterate`** runs its steps to a first match, over and over, and keeps each. What one repetition used is locked again before the next. It is greedy: it never tries again with fewer. A repetition that uses nothing new ends it, or it would go on for ever.
 4. **`Use`** (a subpattern) makes a new frame, but goes back to the *caller's* frame to run the rest, and returns to its own for the next try. So the rest of the plan runs while the subpattern's frame is still there.
@@ -255,12 +270,12 @@ The steps for nested patterns. They differ in who decides what comes next:
 Elements of nested patterns are looked for after everything in the outer pattern, wherever they are written ([[crates/winter-graph/src/plan.rs#plan]]).
 
 ## absence-panic
-at: 824-843
+at: 897-916
 sym: Step::Absence {
 kind: runtime invariant
 concepts: negative
-hash: d91e5196ef9f
-up: 08dde5ef
+hash: e70e63634a0c
+up: 53fa0482
 
 Before the search inside begins, the outer elements that the `negative` or `independent` names are locked, so that nothing inside can be the same one:
 
@@ -272,8 +287,10 @@ This is all that naming `a` by itself does. In a condition it would not be locke
 
 **Each must have been found by now.** The loop does not check: an empty slot would give `u32::MAX` as an index, and a panic. The planner sees to it ([[crates/winter-graph/src/plan.rs#absence-ready]]).
 
+Before all this, `needs` has the classes inside: if there is nothing of one of them, a `negative` holds and an `independent` fails without a search. It is empty if the pattern inside is not quiet ([[crates/winter-graph/src/code.rs#quiet]]).
+
 ## yields
-at: 950-953
+at: 1028-1031
 sym: Step::Yield(body)
 kind: runtime
 concepts: yield-def
@@ -285,7 +302,7 @@ A `yield { }` block in a pattern runs as the last step of its own pattern, while
 So it may set variables and `emit`, and nothing else. The checker refuses `yield { a.v = 3; }`, `yield { rem(a); }`, global variables, procedures and `exec`: a search must leave the graph as it was. A function called from it could still change something, which the linter warns of. A `yield` in a nested `modify` runs once per match, much later ([[crates/winter-graph/src/rewrite.rs#phases]]).
 
 ## apply-matches
-at: 980-1059
+at: 1058-1137
 sym: pub(crate) fn apply_matches(
 kind: runtime invariant subgoals
 concepts: all-bracket exec
@@ -305,7 +322,7 @@ So with `[R]`, the `exec` of the first match runs before the rewrite of the seco
 A class can change too, by retyping, and the match is applied all the same. If it then uses an attribute that the new class does not have, that is an error, unless the new class has another attribute in the same slot: then it gets that one.
 
 ## evaluate-matches
-at: 1065-1098
+at: 1143-1176
 sym: /// For rules that change no structure.
 kind: rationale
 concepts: eval
@@ -317,7 +334,7 @@ A fast way for the most common kind of rule, those that only have an `eval`: wor
 It is not used while recording or tracing, since `Firing`s need the rest. `on_step` by itself keeps it: steps need no firings.
 
 ## intact
-at: 1117-1148
+at: 1195-1226
 sym: /// Whether everything a pattern matched
 kind: invariant
 concepts: all-bracket

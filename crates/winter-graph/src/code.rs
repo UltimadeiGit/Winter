@@ -2,7 +2,7 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use crate::{Model, TypeId, Value, ValueType};
+use crate::{Model, TypeId, Value, ValueType, flat::Flat};
 
 /// Where a variable or element is kept, counted from the start of the frame of
 /// the rule, subpattern, function or procedure it belongs to.
@@ -83,6 +83,31 @@ pub(crate) enum Builtin {
     IndexOf,
 }
 
+impl Compare {
+    #[inline]
+    pub fn holds(self, a: f64, b: f64) -> bool {
+        match self {
+            Compare::Less => a < b,
+            Compare::LessEqual => a <= b,
+            Compare::Greater => a > b,
+            Compare::GreaterEqual => a >= b,
+        }
+    }
+}
+
+impl Arithmetic {
+    #[inline]
+    pub fn of(self, a: f64, b: f64) -> f64 {
+        match self {
+            Arithmetic::Add => a + b,
+            Arithmetic::Subtract => a - b,
+            Arithmetic::Multiply => a * b,
+            Arithmetic::Divide => a / b,
+            Arithmetic::Remainder => a % b,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum Op {
     Const(Value),
@@ -119,15 +144,38 @@ pub(crate) enum Op {
     TypeOf(Box<Op>),
     Call(usize, Vec<Op>),
     Builtin(Builtin, Vec<Op>),
+    /// A condition, and a faster way to the same answer.
+    Flat(Box<(Flat, Op)>),
 }
 
 impl Op {
     /// Calls `found` with every slot this reads.
     pub fn slots(&self, found: &mut dyn FnMut(Slot)) {
-        let mut each = |ops: &[&Op]| ops.iter().for_each(|op| op.slots(found));
         match self {
             Op::Slot(slot) => found(*slot),
-            Op::Const(_) | Op::Global(_) | Op::CopyGraph(None) => {}
+            _ => self.parts(&mut |op| op.slots(found)),
+        }
+    }
+
+    /// Whether working it out changes nothing, not even which random numbers come
+    /// next. `quiet` says so of each function.
+    pub fn is_quiet(&self, quiet: &[bool]) -> bool {
+        let mut all = match self {
+            Op::New(..) | Op::CopyGraph(_) => false,
+            Op::Builtin(Builtin::Random | Builtin::RandomBelow, _) => false,
+            Op::Call(function, _) => quiet[*function],
+            _ => true,
+        };
+        self.parts(&mut |op| all = all && op.is_quiet(quiet));
+        all
+    }
+
+    /// Calls `found` with everything this is worked out from, but not with what
+    /// those are worked out from in turn.
+    fn parts(&self, found: &mut dyn FnMut(&Op)) {
+        let mut each = |ops: &[&Op]| ops.iter().for_each(|op| found(op));
+        match self {
+            Op::Slot(_) | Op::Const(_) | Op::Global(_) | Op::CopyGraph(None) => {}
             Op::NodeAttribute(a, _)
             | Op::EdgeAttribute(a, _)
             | Op::ObjectAttribute(a, _)
@@ -138,6 +186,7 @@ impl Op {
             | Op::Negate(a)
             | Op::TypeOf(a)
             | Op::CopyGraph(Some(a)) => each(&[a]),
+            Op::Flat(both) => each(&[&both.1]),
             Op::Index(a, b)
             | Op::And(a, b)
             | Op::Or(a, b)
@@ -151,10 +200,8 @@ impl Op {
             | Op::Concatenate(a, b)
             | Op::In(a, b) => each(&[a, b]),
             Op::Choose(a, b, c) => each(&[a, b, c]),
-            Op::Array(all) | Op::Call(_, all) | Op::Builtin(_, all) => {
-                all.iter().for_each(|op| op.slots(found))
-            }
-            Op::New(_, values) => values.iter().for_each(|(_, op)| op.slots(found)),
+            Op::Array(all) | Op::Call(_, all) | Op::Builtin(_, all) => all.iter().for_each(found),
+            Op::New(_, values) => values.iter().for_each(|(_, op)| found(op)),
         }
     }
 }
@@ -292,6 +339,57 @@ pub(crate) struct Pattern {
     pub absences: Vec<Absence>,
     pub parts: Vec<Part>,
     pub yields: Vec<Vec<Statement>>,
+    /// Whether nobody could tell if some of the search was left out: its conditions,
+    /// and all of its `negative`s, change nothing. Says nothing of `parts` and
+    /// `yields`, which wait until all elements are found.
+    pub is_quiet: bool,
+}
+
+impl Pattern {
+    /// Finds a faster way for each condition that has one, here and in everything nested.
+    fn flatten(&mut self, functions: &[Routine], quiet: &[bool]) {
+        for check in &mut self.checks {
+            // The planner looks for equality, as it can name an element.
+            if !matches!(check, Op::Equal(..) | Op::Flat(_))
+                && let Some(flat) = Flat::new(check, functions, quiet)
+            {
+                let long = std::mem::replace(check, Op::Const(Value::Null));
+                *check = Op::Flat(Box::new((flat, long)));
+            }
+        }
+        for part in &mut self.parts {
+            match part {
+                Part::Alternative(_, cases) => {
+                    cases.iter_mut().for_each(|c| c.flatten(functions, quiet))
+                }
+                Part::Iterated(repeated) => repeated.pattern.flatten(functions, quiet),
+                Part::Use { .. } => {}
+            }
+        }
+        for absence in &mut self.absences {
+            absence.pattern.flatten(functions, quiet);
+        }
+    }
+
+    /// Fills in `is_quiet` here and in everything nested.
+    fn find_quiet(&mut self, quiet: &[bool]) {
+        for part in &mut self.parts {
+            match part {
+                Part::Alternative(_, cases) => cases.iter_mut().for_each(|c| c.find_quiet(quiet)),
+                Part::Iterated(repeated) => repeated.pattern.find_quiet(quiet),
+                Part::Use { .. } => {}
+            }
+        }
+        for absence in &mut self.absences {
+            absence.pattern.find_quiet(quiet);
+        }
+        let mut ops = (self.checks.iter()).chain(self.defines.iter().map(|(_, op)| op));
+        self.is_quiet = ops.all(|op| op.is_quiet(quiet))
+            && self.absences.iter().all(|absence| {
+                let inner = &absence.pattern;
+                inner.is_quiet && inner.parts.is_empty() && inner.yields.is_empty()
+            });
+    }
 }
 
 /// `negative` and `independent`.
@@ -429,6 +527,20 @@ pub(crate) struct Routine {
     pub body: Vec<Statement>,
 }
 
+impl Routine {
+    /// What it returns, if returning that is all it does.
+    #[inline]
+    pub fn value(&self) -> Option<&Op> {
+        match &self.body[..] {
+            [Statement::Return(values)] => match &values[..] {
+                [value] => Some(value),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
 /// Checked rules, ready to run. Shared freely between threads; each needs its
 /// own [`Engine`](crate::Engine) to run them.
 #[derive(Debug)]
@@ -442,7 +554,48 @@ pub struct Program {
     pub(crate) globals: Vec<(Arc<str>, ValueType)>,
 }
 
+impl Statement {
+    fn is_quiet(&self, quiet: &[bool]) -> bool {
+        let op = |op: &Op| op.is_quiet(quiet);
+        let all = |body: &[Statement]| body.iter().all(|s| s.is_quiet(quiet));
+        match self {
+            Statement::Set(Place::Slot(_), value) => op(value),
+            Statement::ChangeArray(_, Place::Slot(_), values) | Statement::Return(values) => {
+                values.iter().all(op)
+            }
+            Statement::If(condition, then, otherwise) => {
+                op(condition) && all(then) && all(otherwise)
+            }
+            Statement::ForRange(_, from, to, body) => op(from) && op(to) && all(body),
+            Statement::ForEach(_, of, body) | Statement::While(of, body) => op(of) && all(body),
+            Statement::Break | Statement::Continue => true,
+            _ => false,
+        }
+    }
+}
+
 impl Program {
+    /// Finds out which patterns can be searched in part, and which conditions can be
+    /// worked out faster. For all rules at once, as it depends on the functions they
+    /// call and those on each other.
+    pub(crate) fn prepare(&mut self) {
+        // All are taken to be until something is found in them, so that those that
+        // call themselves can be too.
+        let mut quiet = vec![true; self.functions.len()];
+        loop {
+            let still = |f: &Routine| f.body.iter().all(|s| s.is_quiet(&quiet));
+            let next: Vec<bool> = self.functions.iter().map(still).collect();
+            if next == quiet {
+                break;
+            }
+            quiet = next;
+        }
+        for rule in self.rules.iter_mut().chain(&mut self.subpatterns) {
+            rule.pattern.find_quiet(&quiet);
+            rule.pattern.flatten(&self.functions, &quiet);
+        }
+    }
+
     pub fn model(&self) -> &Arc<Model> {
         &self.model
     }

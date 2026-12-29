@@ -4,8 +4,8 @@ Notes on bytes.rs: writing a graph down and reading it back.
 at: file
 kind: overview rationale usage
 concepts: graph-model snapshot random
-hash: 6c371f264149
-up: 86f87efb
+hash: 260631c72745
+up: f9af6704
 
 `to_bytes` and `from_bytes`, for a program that makes something large by rules and does not want to make it again each time it starts. What comes back is not a graph with the same content but **the same graph**: rules find the same matches first in it and draw the same luck, so everything done to it goes the way it would have gone. A [[crates/winter-graph/src/graph.rs#snapshot]] is that within one run of a program, and this is it between two.
 

@@ -152,7 +152,7 @@ sym: finds_anything
 kind: pitfall
 concepts: iterated
 hash: 54b32ad5f8ba
-up: adff8692
+up: f2797002
 
 `iterated { if { a.v > 0; } }` takes nothing new, so nothing says how often it should match. `finds_anything` looks for a node or an edge of its own. A subpattern or a nested pattern counts too, whatever is in it, but not a `negative` or an `independent`.
 

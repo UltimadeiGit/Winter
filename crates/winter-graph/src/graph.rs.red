@@ -4,7 +4,7 @@ Notes on the graph: nodes, edges, attributes, and cheap copies.
 at: file
 kind: overview
 concepts: graph-model snapshot
-hash: 3a4f71e9330b
+hash: 05ee0ee08503
 
 A `Graph` is typed nodes and edges, each with attribute values, stored in pages that copies share until written ([[docs/graph-engine.md]]). Games mostly use it to build the starting world, read attributes, follow edges, and take [[#snapshot]]s. Rules do the changing.
 
@@ -32,7 +32,7 @@ Uses: undo (keep a stack of snapshots), forecasting (apply rules to a copy: [[re
 `seed` sets the generator behind `random()` in rules. The generator's state lives *in the graph*, so a snapshot carries on with the same sequence of random numbers as the original would ([[concept:random]]).
 
 ## values
-at: 537-551
+at: 558-572
 sym: /// The slot comes from
 kind: usage pitfall
 concepts: attribute
@@ -98,7 +98,7 @@ sym: pub struct Graph {
 kind: purpose invariant
 concepts: paged-storage
 hash: 7336a62a5520
-up: 43375f51
+up: f5c34488
 
 Everything a world is. Cloning copies this struct, which is lists of pointers ([[crates/winter-graph/src/paged.rs#file]]). What is in here goes with a snapshot, and what is not, does not. So the state of the random numbers and the global variables are part of the world, while an engine's recorded history is not.
 
@@ -154,14 +154,17 @@ at: 375-407
 sym: pub(crate) fn list(
 kind: usage
 concepts: inheritance match-order
-hash: 80bc203e61df
+hash: fee1afc5b268
+up: 1dc75cd1
 
 `nodes_of(class)` gives the class and all derived from it, `exactly_nodes` only counts the class itself. Neither looks at the rest of the graph.
 
 **The order of `nodes_of` is not the order a search uses**: it goes through the list from the front, and a search from the end. Do not take it for the order in which nodes were made either: deleting moves others about, and so can adding ([[#class-list]]).
 
+`has_none` and `listed` are for the shortcuts of a search ([[crates/winter-graph/src/engine.rs#matches]], [[crates/winter-graph/src/plan.rs#rare]]): whether there is anything of some classes, and where in its list an element is.
+
 ## edges
-at: 409-436
+at: 430-457
 sym: pub fn add_edge(
 kind: usage
 concepts: edge-class
@@ -172,7 +175,7 @@ hash: b8b189b26257
 To follow edges: `outgoing(node)` and `incoming(node)` give directed edges, `incident(node)` gives all, with a loop once. Then `source(edge)` and `target(edge)`. `incident` gives those that leave and then those that arrive. Within each list they go from the oldest to the newest, unless a search has turned the list ([[#resume]]). An edge that was moved counts as new.
 
 ## within
-at: 606-639
+at: 627-660
 sym: /// Puts a graph inside this one.
 kind: usage runtime pitfall
 concepts: subgraph
@@ -188,7 +191,7 @@ up: 151988d6
 - Entering a graph gives it memory of its own if a snapshot shares it, even if nothing in it changes. For a merge that is no change ([[crates/winter-graph/src/job.rs#same]]).
 
 ## changes
-at: 657-692
+at: 678-713
 sym: pub fn changes_since(
 kind: runtime usage pitfall
 concepts: changes-since
@@ -204,7 +207,7 @@ Both lists have places, sorted. For each, `node_at(place)` in the old and the ne
 **The order matters.** Call it on the newer graph: `now.changes_since(&before)`. Places past the end of the graph it is called on are not looked at. In a test, 600 nodes were added after a snapshot: the graph reported 600 changes since the snapshot, and the snapshot reported none since the graph.
 
 ## lists
-at: 741-793
+at: 762-814
 sym: /// The edges with one particular end
 kind: invariant
 concepts: match-order
@@ -215,7 +218,7 @@ Adding an edge at the end, taking one out, and moving an end. **New edges go las
 If you change this, the comparison with GrGen fails ([[crates/winter-graph/tests/rules.rs#file]]).
 
 ## resume
-at: 827-841
+at: 848-862
 sym: /// Makes the next search of a node's edges
 kind: runtime rationale
 concepts: match-order
@@ -231,20 +234,23 @@ So a search *writes* to the graph, even one by a `test`. Three results:
 Why at all: a rule applied again and again would otherwise go through everything that did not fit each time. It also spreads rules about: a rule that takes one thing per tick takes another thing next tick.
 
 ## class-list
-at: 844-933
+at: 865-954
 sym: pub(crate) struct ClassList {
 kind: runtime invariant
 concepts: match-order
-hash: 94bff6268b90
+hash: bde2652e0223
+up: 011e19c1
 
 The elements of one class. Searched from the newest to the oldest, going *down* from `start`, and then from the end down to `start`. `start` plays the part that turning the list plays for edges ([[#resume]]).
 
 A new element must be the next one looked at, and nothing may be looked at twice or left out. That is why adding and removing in the middle move others about. `add` puts the new element at `start` and moves the one that was there to the end. `remove` may move two. Each move gives a new `place`, which has to be written into the element's slot: that is what `list_node` and its three companions do. If a place is wrong, a later deletion removes the wrong element from the list.
 
+`step` is `place` backwards: when a search would come to a given place. [[crates/winter-graph/src/plan.rs#rare]] sorts by it. **Change the order in one, and change the other.**
+
 [[crates/winter-graph/tests/storage.rs#file]] tries this with thousands of random changes.
 
 ## defaults
-at: 935-959
+at: 967-991
 sym: fn defaults<C: ClassTable>
 kind: runtime
 hash: 02aabd9fcd8d

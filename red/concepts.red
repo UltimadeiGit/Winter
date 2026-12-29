@@ -255,7 +255,7 @@ To watch a program work rather than to ask why, `engine.trace(true)` keeps the s
 kind: concept
 needs: concept:pattern
 ask: activity:predict-both-cases
-up: adff8692
+up: f2797002
 
 **A choice of patterns inside a pattern.** At least one case must be found, or the whole pattern fails. Each match uses one:
 
@@ -273,7 +273,7 @@ How the engine tries them: [[crates/winter-graph/src/engine.rs#nested]].
 ## iterated
 kind: concept
 needs: concept:pattern
-up: adff8692
+up: f2797002
 
 **A part of a pattern that may be found any number of times in one match.** In one rule, "this stitch and *everything* that hangs from it" is
 
@@ -358,7 +358,7 @@ The two moments are kept apart in [[crates/winter-graph/src/rewrite.rs#phases]] 
 ## computation
 kind: concept
 needs: concept:eval
-up: 11d32378
+up: ab6543f5
 
 **Working things out in the rule language, without a pattern.** Three things help:
 - `function f(var x:double) : double { return (x * x); }` returns one value and can be used in conditions;
@@ -370,13 +370,15 @@ A function that calls itself without end is stopped with an error, and so is one
 ## search-plan
 kind: concept
 needs: concept:pattern concept:match-order
-up: 4dc95a32
+up: 1c1b1c24
 
 **The order in which a pattern's elements are looked for.** `a:Star -:On-> p:Plot` can start from the stars and follow the edge, or from the plots and follow it back. With 3 stars and 5,000 plots the first is far quicker. The engine begins with the edge written first and then always takes the step that looks cheapest, judged by how many elements each class has now. Only if that looks slow (over 2,000 steps) does it compare other starts ([[crates/winter-graph/src/plan.rs#plan]]). Conditions and `negative`s are put as early as what they need is known.
 
+Two shortcuts change how long it takes, but not what is found or in what order: a pattern that needs a class nothing is of is not searched ([[crates/winter-graph/src/engine.rs#matches]]), and if something later in the pattern is rare, only what is joined to that is tried ([[crates/winter-graph/src/plan.rs#rare]]). Conditions with `random()` switch both off.
+
 You do not write plans, but you feel them:
 - a plan starts from the *first edge written* unless that looks slow and another start is more than twice as good, so writing order decides which match is found first, as in GrGen;
-- a rule with two parts that nothing joins looks at every pair;
+- a rule with two parts that nothing joins looks at every pair, and no shortcut helps;
 - an engine keeps a plan until the graph's size has changed about threefold, so an engine made earlier can find another match first than one made now ([[crates/winter-graph/src/plan.rs#still-suits]]).
 
 ## paged-storage

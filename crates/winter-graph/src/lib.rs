@@ -3,6 +3,7 @@
 mod check;
 mod code;
 mod engine;
+mod flat;
 mod graph;
 mod job;
 mod model;

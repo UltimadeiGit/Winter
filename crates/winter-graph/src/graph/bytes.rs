@@ -72,14 +72,13 @@ impl Hasher for Mark {
         self.0
     }
     fn write(&mut self, bytes: &[u8]) {
-        let mut words = bytes.chunks_exact(8);
-        for word in &mut words {
-            let word = u64::from_le_bytes(word.try_into().expect("eight of them"));
-            self.0 = (self.0 ^ word)
+        let (words, rest) = bytes.as_chunks();
+        for word in words {
+            self.0 = (self.0 ^ u64::from_le_bytes(*word))
                 .wrapping_mul(0x0100_0000_01b3)
                 .rotate_left(29);
         }
-        for byte in words.remainder() {
+        for byte in rest {
             self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
         }
     }

@@ -605,3 +605,178 @@ fn describe(program: &Program, graph: &Graph) -> Vec<String> {
     }
     all
 }
+
+/// A pattern in which this is a condition is searched the long way, as each number drawn
+/// has to be. It never keeps anything from matching.
+const LONG: &str = "if { random() < 2.0; }";
+
+/// Rules that find something rare without trying everything find the same, in the same
+/// order, and carry on from the same place.
+#[test]
+fn what_is_rare_is_found_in_the_usual_order() {
+    let rules = |more: &str| {
+        let mut rules = String::from(
+            "rule Begin { modify { --- eval { for (i:int in [1:120]) { exec(Pair(i)); } } } }
+            rule Pair(var i:int) { modify { :Ball@(n=i) -:Rope@(w=i)-> :Bare; } }
+            rule Box(var i:int) {
+                a:Ball -:Rope-> b:Bare; if { a.n == i; }
+                modify { b -:Wire-> :Box@(a=i); a <-:Wire- :Box@(a=1000+i); }
+            }
+            rule Drop(var i:int) { a:Ball; if { a.n == i; } modify { delete(a); } }",
+        );
+        for (i, pattern) in RARE.iter().enumerate() {
+            rules +=
+                &format!("rule R{i} {{ {pattern} {more} modify {{ --- emit(a.n, \" \"); }} }}");
+        }
+        balls(&rules).unwrap()
+    };
+    const RARE: [&str; 7] = [
+        "a:Ball -:Rope-> b:Bare; b -:Wire-> c:Box;",
+        "a:Ball -:Rope-> b:Bare -:Wire-> c:Box; if { c.a > 5; }",
+        "a:Ball; c:Box; a <-:Wire- c;",
+        "a:Ball -r:Rope- b:Bare; b ?--? c:Box;",
+        "a:Ball -:Rope-> b:Bare; c:Box -:Wire-> a; b -:Wire-> d:Box;",
+        "a:Ball -:Rope-> b:Bare; negative { b -:Wire-> :Box; } negative { :Red; }",
+        "a:Ball -:Rope-> b:Bare; independent { b -:Wire-> :Box; }",
+    ];
+    let play = |program: Arc<Program>| {
+        let mut engine = Engine::new(program.clone());
+        let mut graph = program.new_graph();
+        let n = program.model().nodes[program.model().nodes.find("Ball").unwrap()].slot("n");
+        engine.apply(&mut graph, "Begin", &[]).unwrap();
+        for step in 0..60 {
+            // Nothing is rare at first, as there is nothing of it at all.
+            for i in 0..RARE.len() {
+                engine.apply(&mut graph, &format!("R{i}"), &[]).unwrap();
+                let found = engine.find(&mut graph, &format!("R{i}"), &[]).unwrap();
+                for m in found.iter().take(9) {
+                    let &Value::Node(a) = m.get("a") else {
+                        panic!("it is a node");
+                    };
+                    engine.output += &format!("{:?},", graph.node_value(a, n.unwrap()));
+                }
+            }
+            engine.output += "\n";
+            let (some, other) = (1 + step * 37 % 120, 1 + step * 53 % 120);
+            engine.apply(&mut graph, "Box", &[some.into()]).unwrap();
+            engine.apply(&mut graph, "Drop", &[other.into()]).unwrap();
+            engine.apply(&mut graph, "Pair", &[other.into()]).unwrap();
+        }
+        engine.output
+    };
+    let (quick, long) = (play(rules("")), play(rules(LONG)));
+    for (i, (quick, long)) in quick.lines().zip(long.lines()).enumerate() {
+        assert_eq!(quick, long, "step {i}");
+    }
+    assert_eq!(quick.len(), long.len());
+}
+
+/// Leaving out what cannot matter leaves out no random number.
+#[test]
+fn a_shorter_search_draws_as_many_random_numbers() {
+    let rules = "rule Begin { modify { :Box; } }
+        function first(var a:double, var b:double) : double { return (a); }
+        rule Nothing { modify { } }
+        rule Draw { modify { --- eval { def var x:double = random(); } } }
+        test Missing { r:Red; if { random() < 0.5; } }
+        test Absent { b:Box; negative { :Red; if { random() < 0.5; } } }
+        test Unused { b:Box; if { first(b.weight, random()) < 5.0; } }
+        rule Say { modify { --- emit(random()); } }";
+    let program = balls(rules).unwrap();
+    let next = |rule: &str| {
+        let mut engine = Engine::new(program.clone());
+        let mut graph = program.new_graph();
+        graph.seed(7);
+        engine.apply(&mut graph, "Begin", &[]).unwrap();
+        engine.apply(&mut graph, rule, &[]).unwrap();
+        engine.apply(&mut graph, "Say", &[]).unwrap();
+        engine.output
+    };
+    assert_ne!(next("Nothing"), next("Draw"));
+    for rule in ["Missing", "Absent", "Unused"] {
+        assert_eq!(next(rule), next("Draw"), "{rule}");
+    }
+}
+
+/// Conditions that can be worked out over plain numbers come out as they do otherwise.
+#[test]
+fn a_quick_condition_means_the_same() {
+    let conditions = [
+        "b.weight * 2.0 > 1.0",
+        "b.weight == b.weight",
+        "b.weight != 0.0",
+        "b.a == 3",
+        "b.a != b.b && b.a < b.c",
+        "!(b.a <= b.b) || b.weight >= 0.5",
+        "b.a / 2.0 < b.weight - b.c",
+        "Math::min(b.weight, 1.0) == Math::max(b.weight, 1.0)",
+        "Math::abs(b.weight) < Math::sqrt(b.weight * b.weight + 1.0)",
+        "(b.a > 0 ? b.weight : -b.weight) > (b.b > 0 ? 0.0 : 1.0)",
+        "(b.a > 0 ? b.weight > 0.0 : b.c > 0)",
+        "b.weight % 2.0 > 0.5",
+        "1.0 / (b.weight * 0.0) > 1.0 / (b.weight * -0.0)",
+        "b.weight / 0.0 > b.weight / -0.0",
+        "near(b.weight, b.a, 2.5)",
+        "near(b.a, b.weight, half(half(b.c))) && !near(b.weight, b.weight, 0.0)",
+        "half(b.b > 0 ? half(b.weight) : 3.0) < half(b.weight)",
+        "(b.a > 0 && b.b > 0) == (b.c > 0)",
+        "b.knows == null",
+    ];
+    let mut rules = String::from(
+        "function half(var x:double) : double { return (x * 0.5); }
+        function near(var x:double, var y:double, var far:double) : boolean {
+            return ((x - y) * (x - y) < far * far);
+        }
+        rule Add(var a:int, var b:int, var c:int, var w:double) {
+            modify { :Box@(a=a, b=b, c=c, weight=w); }
+        }",
+    );
+    for (i, condition) in conditions.iter().enumerate() {
+        rules += &format!("test Quick{i} {{ b:Box; if {{ {condition}; }} }}");
+        // Not split, as it would be at `&&`.
+        rules += &format!("test Long{i} {{ b:Box; if {{ ({condition}) || random() > 2.0; }} }}");
+    }
+    let program = balls(&rules).unwrap();
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    let weights = [0.0, -0.0, 0.5, 1.0, -3.25, 1e300, f64::INFINITY, f64::NAN];
+    for i in 0..27 {
+        for w in weights {
+            let [a, b, c] = [i % 3, i / 3 % 3, i / 9].map(|i| Value::Int(i * 3 - 3));
+            engine
+                .apply(&mut graph, "Add", &[a, b, c, w.into()])
+                .unwrap();
+        }
+    }
+    for (i, condition) in conditions.iter().enumerate() {
+        let mut found = |rule: String| -> Vec<Value> {
+            let all = engine.find(&mut graph, &rule, &[]).unwrap();
+            all.iter().map(|m| m.get("b").clone()).collect()
+        };
+        assert_eq!(
+            found(format!("Quick{i}")),
+            found(format!("Long{i}")),
+            "{condition}"
+        );
+    }
+}
+
+#[test]
+fn a_quick_condition_reports_mistakes() {
+    let rules = "rule Begin { modify { :Box; } }
+        function twice(var n:double) : double { return (twice(n) + twice(n)); }
+        test Weigh { b:Box; if { b.weight * 2.0 > 1.0; } }
+        test Endless { b:Box; if { twice(b.weight) > 1.0; } }";
+    let program = balls(rules).unwrap();
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    engine.apply(&mut graph, "Begin", &[]).unwrap();
+    let error = engine.apply(&mut graph, "Endless", &[]).unwrap_err();
+    assert!(error.to_string().contains("too deep"), "{error}");
+    let class = program.model().nodes.find("Box").unwrap();
+    let weight = program.model().nodes[class].slot("weight").unwrap();
+    let node = graph.nodes_of(class).next().unwrap();
+    *graph.node_value_mut(node, weight) = 1.into();
+    let error = engine.apply(&mut graph, "Weigh", &[]).unwrap_err();
+    assert!(error.to_string().contains("Int(1)"), "{error}");
+}

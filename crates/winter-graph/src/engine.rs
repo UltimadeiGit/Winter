@@ -6,7 +6,7 @@ use crate::{
     EdgeId, Graph, GraphId, NodeId, Program, Value,
     code::{Kind, Later, Op, Part, Pattern, Rule, Slot},
     graph::NONE,
-    plan::{Bind, Plan, Step},
+    plan::{Bind, Candidate, Plan, Step},
     stack,
     syntax::ast::Apply,
 };
@@ -517,6 +517,11 @@ impl Engine {
         if self.error.is_some() || !Self::accepts(rule, graph, arguments) {
             return matches;
         }
+        // Most rules of a large game are about something that is not there now.
+        let mut needs = rule.pattern.elements.iter();
+        if rule.pattern.is_quiet && needs.any(|e| graph.has_none(e.kind, &e.classes)) {
+            return matches;
+        }
         matches.values = std::mem::take(&mut self.spare);
         for (stamps, needed) in self
             .stamps
@@ -544,7 +549,8 @@ impl Engine {
                 }
             });
             if distinct {
-                engine.run(program, graph, &plan.steps, &mut |engine, _| {
+                let rarest = plan.rarest(graph);
+                let mut done = |engine: &mut Self, _: &mut Graph| {
                     let base = engine.base;
                     matches
                         .values
@@ -558,7 +564,26 @@ impl Engine {
                         engine.resume = Some(base);
                     }
                     enough
-                });
+                };
+                let steps = &plan.steps;
+                // If one is enough it may well be among the first, and then there is no need
+                // to find out about all.
+                let found = limit == 1
+                    && rarest.is_some_and(|(least, _)| {
+                        let mut first = 0..least;
+                        let mut next = |graph: &Graph| plan.nth(graph, first.next()?);
+                        engine.run_from(program, graph, steps, &mut next, &mut done)
+                    });
+                if !found {
+                    match rarest.and_then(|(_, rare)| plan.candidates(graph, rare)) {
+                        None => engine.run(program, graph, steps, &mut done),
+                        Some(these) => {
+                            let mut these = these.into_iter();
+                            let mut next = |_: &Graph| these.next();
+                            engine.run_from(program, graph, steps, &mut next, &mut done)
+                        }
+                    };
+                }
                 engine.resume = None;
             }
         });
@@ -753,6 +778,54 @@ impl Engine {
         }
     }
 
+    /// As [`Self::run`] for a plan that begins with a `Lookup`, but only tries what
+    /// it is given.
+    fn run_from(
+        &mut self,
+        program: &Program,
+        graph: &mut Graph,
+        steps: &[Step],
+        next: &mut dyn FnMut(&Graph) -> Option<Candidate>,
+        done: Continue,
+    ) -> bool {
+        let Some((
+            Step::Lookup {
+                kind,
+                slot,
+                may_equal,
+                ..
+            },
+            rest,
+        )) = steps.split_first()
+        else {
+            unreachable!("only a lookup has candidates");
+        };
+        let trail = self.trail.len();
+        while let Some(candidate) = next(graph) {
+            let index = candidate.index;
+            if !self.lock(*kind, index, may_equal) {
+                continue;
+            }
+            self.set(
+                *slot,
+                match kind {
+                    Kind::Node => graph.node_id(index).into(),
+                    Kind::Edge => graph.edge_id(index).into(),
+                },
+            );
+            let stop = self.run(program, graph, rest, done);
+            self.unlock_to(trail);
+            if stop {
+                if self.resume == Some(self.base) {
+                    let list = graph.list_mut(*kind, candidate.class);
+                    list.resume_after(candidate.place);
+                }
+                return true;
+            }
+        }
+        false
+    }
+
     /// The less common steps, kept apart so that the others need less stack and
     /// run faster.
     #[inline(never)]
@@ -825,7 +898,12 @@ impl Engine {
                 steps,
                 mentioned,
                 wanted,
+                needs,
             } => {
+                let mut needs = needs.iter();
+                if needs.any(|(kind, classes)| graph.has_none(*kind, classes)) {
+                    return !wanted && self.run(program, graph, rest, done);
+                }
                 let outer = self.enter_scope();
                 for &(kind, slot) in mentioned {
                     // The same thing may be mentioned twice.

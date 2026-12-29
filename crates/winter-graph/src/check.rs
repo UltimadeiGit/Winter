@@ -168,7 +168,7 @@ impl Program {
         });
         let procedures: Vec<Routine> = procedures.collect();
         shared.stop_if_wrong()?;
-        Ok(Self {
+        let mut program = Self {
             rules,
             subpatterns,
             functions,
@@ -176,7 +176,9 @@ impl Program {
             globals,
             rule_names: shared.rules,
             model: shared.model,
-        })
+        };
+        program.prepare();
+        Ok(program)
     }
 }
 

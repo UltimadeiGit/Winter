@@ -3,7 +3,7 @@ Notes on checking a rule file.
 ## file
 at: file
 kind: overview
-hash: d78810a1f7d5
+hash: eb1aa9d3aeaf
 
 Checks a parsed rule file against GrGen's rules of the language: types, names, where each construct may appear, and what Winter does not support. The result is a `Program`. It's long because the language is. As a user you need only [[#program-new]]. The same checks power `winter check FILE` and the VS Code linter in `editors/vscode` ([[crates/winter-lint/src/lib.rs#file]]).
 
@@ -28,12 +28,15 @@ at: 98-181
 sym: /// Checks a parsed rule file, and carries on
 kind: runtime subgoals
 concepts: rule
-hash: 631a9bf662f3
+hash: 65113e31d220
+up: 5fafd9af
 
 Three passes, since rules can use what is written further down:
 1. **Headings**: globals, and the name, parameters and results of everything that can be called. If any is wrong it stops here, as everything after would be full of mistakes that follow from it.
 2. **Patterns alone**, for the names in each rule. A `for` over matches reads them by name (`m.a`), perhaps from a rule further on.
 3. **Everything**, patterns included, this time with rewrites.
+
+Then `prepare` looks for shortcuts in what came out ([[crates/winter-graph/src/code.rs#program]]). It finds no mistakes.
 
 Patterns are checked twice, so each mistake in one comes up twice. `note` keeps it once.
 
@@ -51,7 +54,7 @@ What is known while one rule is checked. `next` is the next free slot. It only g
 `kept` is for what is retyped: its old attributes go into a slot of their own if a later part of the rewrite reads them. `levels` and `within` say in which `in g { … }` a thing was found, so that one graph's element isn't used in another.
 
 ## problems
-at: 191-212
+at: 193-214
 sym: impl Shared {
 kind: rationale
 concepts: lint
@@ -62,7 +65,7 @@ How checking goes on after a mistake. A function returns its first mistake with 
 The danger is mistakes that only follow from others: a node whose class is unknown makes every use of it "wrong". So names that failed are declared all the same where possible, `block` stops when a statement did not declare what later ones may use, and `side` passes over a failed rule in a sequence only if it returned nothing. If you add a check and one mistake gives five messages, look here. `a_mistake_does_not_cause_others` in [[crates/winter-lint/tests/lints.rs#file]] tests for it.
 
 ## scopes
-at: 400-442
+at: 402-444
 sym: fn slot(&mut self) -> Slot
 kind: runtime
 concepts: rule
@@ -72,7 +75,7 @@ up: 134169e1
 Names are looked for from the innermost scope outwards. A nested pattern, rewrite or block is a scope. The same name twice in *one* scope is a mistake. A name that hides one further out is allowed, which GrGen refuses, and the linter warns ([[crates/winter-lint/src/lints.rs#declare]]).
 
 ## element
-at: 479-578
+at: 481-580
 sym: fn element(
 kind: runtime
 concepts: pattern inheritance retype
@@ -83,7 +86,7 @@ One node or edge in a pattern. Without a class it is a mention of something foun
 If the set is empty the pattern can never match. That is no mistake here. The linter says so.
 
 ## path
-at: 580-656
+at: 582-658
 sym: fn path(
 kind: runtime invariant
 concepts: edge-class pattern
@@ -93,7 +96,7 @@ up: 4452cc38
 `a -e:E-> b <-- c`, piece by piece. An edge with no class written gets a built-in one by **number**: 0 for `?--?` (any), 2 for `--` (undirected), 1 for an arrow. These are the roots declared first in [[crates/winter-graph/src/model.rs#names]], and must agree with it. `rewrite_path` has the same numbers for new edges.
 
 ## patterns
-at: 658-726
+at: 660-728
 sym: /// Checks a pattern and, if asked, its rewrite.
 kind: runtime invariant
 concepts: pattern condition
@@ -105,7 +108,7 @@ Elements first, then everything else, so a condition can stand above what it men
 `only_evaluates` at the end lists every other part of a rewrite. It lets the engine take a short cut that looks at `eval` blocks only ([[crates/winter-graph/src/engine.rs#evaluate-matches]]). **Add a new kind of rewrite and forget it here, and rules that also have an `eval` will leave it out in silence.**
 
 ## nested-patterns
-at: 750-875
+at: 752-877
 sym: /// Anything in a pattern but what it declares.
 kind: runtime pitfall
 concepts: hom negative iterated alternative
@@ -116,7 +119,7 @@ Conditions, `hom`, and patterns within patterns.
 `hom(a, b)` only works on elements declared in *this* pattern, before it or after, or given to it. For a `negative`, `mentioned` collects outer elements that its paths name. A name that only stands in a condition or `hom` is not among them, so `negative { b:A; if { b != a; } }` does not lock `a`. The condition does the work.
 
 ## rewrites
-at: 944-1025
+at: 946-1027
 sym: fn rewrite(
 kind: runtime subgoals
 concepts: rule retype
@@ -131,7 +134,7 @@ hash: 645ad77ca1ef
 In step 5 "mentioned" means in a *path*. Something only used in an `eval` of a `replace` is deleted.
 
 ## kept
-at: 1652-1664
+at: 1654-1666
 sym: let (slot, value_type) = self.attribute
 kind: runtime rationale
 concepts: retype
@@ -145,7 +148,7 @@ After `b:B<a>`, the old name `a` still means the old values. Each retyped elemen
 Patterns are matched while everything still has its old class. So `in_rewrite` turns this off for conditions, which read the element itself. An outer rewrite is not told what a nested one retypes: it reads the element as it is by then.
 
 ## convert
-at: 1676-1716
+at: 1678-1718
 sym: /// Whether a value of one type can go
 kind: runtime
 concepts: computation
@@ -156,7 +159,7 @@ What turns into what without being asked: a whole number or enum into a `double`
 A `double` never becomes an `int` by itself. Write `(int)x`. `null` suits text, elements, objects and graphs, but not numbers or arrays.
 
 ## expressions
-at: 1782-1849
+at: 1784-1851
 sym: fn expr(
 kind: runtime
 concepts: eval
@@ -167,7 +170,7 @@ Gives the code for an expression, and its type. A name in an expression can be a
 Reading `m.a` of a match becomes an index into the array of the match's values, with the number of `a`'s slot. That relies on pass 2 of [[#passes]] giving `a` the same slot as pass 3. It does, as elements get their slots before any nested part or rewrite.
 
 ## operators
-at: 2035-2157
+at: 2037-2159
 sym: fn binary(
 kind: pitfall
 concepts: computation
@@ -179,7 +182,7 @@ up: 72514bb4
 Between classes, `<` and `<=` mean "derives from". `+` joins text if either side is text. Two graphs cannot be compared, only a graph with `null`.
 
 ## functions
-at: 2167-2330
+at: 2169-2332
 sym: fn function(&mut self, name
 kind: usage
 concepts: computation
@@ -190,7 +193,7 @@ Built-in functions and what they take. Functions in the rule file are looked for
 `Math::min`, `Math::max` and `Math::abs` keep whole numbers whole. If one side is a double, both become doubles. All other `Math` functions give doubles.
 
 ## sequences
-at: 2367-2560
+at: 2369-2562
 sym: /// One side of an operator.
 kind: runtime rationale
 concepts: sequence
@@ -206,7 +209,7 @@ up: 1aeadb2c
 A test runs a sequence of 3,000 rules ([[crates/winter-graph/tests/rules.rs#file]]).
 
 ## split
-at: 2603-2613
+at: 2605-2615
 sym: /// Separates conditions joined by
 kind: rationale pitfall
 concepts: condition random

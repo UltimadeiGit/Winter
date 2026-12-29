@@ -386,6 +386,27 @@ impl Graph {
         }
     }
 
+    /// Whether there is nothing of any of these classes.
+    pub(crate) fn has_none(&self, kind: Kind, classes: &[TypeId]) -> bool {
+        classes
+            .iter()
+            .all(|class| self.list(kind, *class).len() == 0)
+    }
+
+    /// The class of an element, and its place in the list of that class.
+    pub(crate) fn listed(&self, kind: Kind, index: u32) -> (TypeId, u32) {
+        match kind {
+            Kind::Node => {
+                let slot = self.nodes.get(index);
+                (slot.class, slot.place)
+            }
+            Kind::Edge => {
+                let slot = self.edges.get(index);
+                (slot.class, slot.place)
+            }
+        }
+    }
+
     /// How many nodes there are of exactly one class.
     pub fn exactly_nodes(&self, class: TypeId) -> usize {
         self.nodes_by_class[class.index()].len() as usize
@@ -879,6 +900,17 @@ impl ClassList {
             start - 1 - step
         } else {
             len - 1 - (step - start)
+        }
+    }
+
+    /// After how many others a place is looked at: the reverse of [`Self::place`].
+    pub fn step(&self, place: u32) -> u32 {
+        let len = self.len();
+        let start = self.start.min(len);
+        if place < start {
+            start - 1 - place
+        } else {
+            start + (len - 1 - place)
         }
     }
 

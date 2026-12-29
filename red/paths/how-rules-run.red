@@ -44,7 +44,7 @@ Do this: copy `order.grg` and `lesson.gm` out of the repository, take the `;` af
 ## step-graph
 kind: step
 visit: [[crates/winter-graph/src/graph.rs#file]]
-up: 6eaf9557
+up: 76647fdd
 
 **4. What rules work on.** The graph's own notes. Look for two things: what an id is made of ([[crates/winter-graph/src/graph.rs#ids]]), and in which order the nodes of a class are kept ([[crates/winter-graph/src/graph.rs#lists-by-class]]). The second is half of the answer to step 1.
 
@@ -59,7 +59,7 @@ Run `cargo run --release -p winter-graph --example storage` and compare. Then re
 ## step-checker
 kind: step
 visit: [[crates/winter-graph/src/check.rs#passes]]
-up: 8ff9fa39
+up: 98dd6a9a
 
 **6. From tree to program.** The checker finds mistakes and, in the same go, turns names into numbers: each node of a pattern gets a *slot* ([[crates/winter-graph/src/code.rs#slot]]). From here on, the engine never looks up the name of a node or an attribute.
 
@@ -68,7 +68,7 @@ Take `rule D` in `red/activities/rules/lonely.grg` and list what must have a slo
 ## step-plan
 kind: step
 visit: [[crates/winter-graph/src/plan.rs#file]]
-up: 058f8df8
+up: db2f0c7c
 
 **7. From program to plan.** A pattern says *what*, not where to start. The plan decides, by what looks cheapest in the graph at hand ([[crates/winter-graph/src/plan.rs#cheapest]]).
 
@@ -77,7 +77,7 @@ Take redraw's `Take(w:You, t:Thing) { t -o:On-> p:Plot; ... }`. Where would you 
 ## step-search
 kind: step
 visit: [[crates/winter-graph/src/engine.rs#run]]
-up: c0352126
+up: c8a6025c
 
 **8. The search.** Follow [[crates/winter-graph/src/engine.rs#apply]], [[crates/winter-graph/src/engine.rs#matches]] and then `run`, which walks the plan forwards, and backwards when something does not fit.
 
@@ -87,7 +87,7 @@ Now answer the question from step 1 in two sentences: one for "why 3", one for "
 kind: step
 visit: [[crates/winter-graph/src/engine.rs#lock]]
 ask: activity:investigate-lonely
-up: 9b64d33d
+up: 06d5b9fb
 
 **9. Patterns within patterns.** Four small rules with a `negative`, one of which can never match. Then [[activity:predict-both-cases]], for an `alternative` in which two cases fit. Read [[crates/winter-graph/src/engine.rs#nested]] afterwards.
 
@@ -95,7 +95,7 @@ up: 9b64d33d
 kind: step
 visit: [[crates/winter-graph/src/plan.rs#random-once]]
 ask: activity:predict-coin
-up: d86d2e3d
+up: 155b8d1e
 
 **10. When a condition is asked.** As early as possible: that is what makes searches fast ([[crates/winter-graph/src/plan.rs#settle]]). It also has a consequence that few expect. Predict it, then run it.
 
@@ -136,7 +136,7 @@ Think of a change to the plan that would make a search faster and leave every ru
 ## step-make
 kind: step
 visit: [[activity:make-arcsin]]
-up: 8c477274
+up: 1dd37160
 
 **15. Add to the language.** A new function for rules, in a copy of the crate, with an automatic check. It touches the enum, the checker and the rewrite: the same journey as this path, in three lines.
 

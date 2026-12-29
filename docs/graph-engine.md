@@ -98,8 +98,41 @@ Times in milliseconds, with GrGen warmed up, on a Ryzen 5600X.
 
 Matching and changing structure are level or faster. **Arithmetic is slower**, by
 up to four times in rules that do little else, as GrGen compiles expressions to
-machine code while Winter walks a tree, at about 4 ns a step. Turning expressions
-into flat code over plain numbers is the next thing to try.
+machine code while Winter walks a tree, at about 4 ns a step. Conditions in patterns
+are the exception: those over numbers and truths are turned into flat code. Doing the same
+for `eval` is the next thing to try. The table is from before that, and from before
+the shortcuts below.
+
+A game has hundreds of rules, and in any tick most have nothing to do. Two shortcuts
+keep those cheap:
+- **A pattern that needs a class nothing is of** is not searched. 0.1 µs instead of
+  15 µs with 300 edges to look through.
+- **If something in a pattern is rare**, only what is joined to it is tried, wherever
+  in the pattern it is written.
+
+Neither changes what is found, or in what order, or how many random numbers are
+drawn. A pattern whose conditions use `random()`, or a function that changes
+something, is searched the long way. A mistake in a condition, such as an attribute
+of null, goes unnoticed if there could have been no match anyway.
+
+What no shortcut helps is **a rule with two parts that nothing joins**, such as
+`a:Ball; b:Ball;` with a distance as its condition. It looks at every pair, so twice
+the balls take four times as long. 300 of them took 46 ms, and 21 ms with flat code.
+
+## The same every time
+The same rules, seed and calls give the same graph. Random numbers are kept in the
+graph, the order of matches in its lists, and no hash map decides anything.
+
+The one thing that writes to a graph by the clock is `winter-audio`, which puts in it
+how far the sound has got. Keep the music in a graph of its own if the world must not
+depend on that.
+
+A background job is as repeatable inside as anything else. What is not is **when it is
+done**: a game that asks `is_finished()` each tick takes the result a tick earlier on
+one computer than on another. If it must be the same every time, take it a fixed number
+of ticks after it was started, with `merge_into` or `into_result`, which wait if they
+have to. A game can wait only when it is being tested or played back, but then the
+result must never decide anything that the game itself goes by.
 
 ## Graphs inside graphs
 An attribute or variable of type `graph` refers to a graph kept in the one it belongs

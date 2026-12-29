@@ -110,6 +110,6 @@ visit: [[activity:modify-seed]]
 ## step-make
 kind: step
 visit: [[activity:make-stitch]]
-up: b042f873
+up: 28e2044e
 
 **13. Mend the ground.** A law of your own, with a button. When it works, the engine is a good next place: how matches are found, and in which order ([[winter:crates/winter-graph/src/engine.rs#matches]]).

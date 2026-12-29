@@ -431,6 +431,32 @@ impl Engine {
         self.base = outer;
     }
 
+    /// Works out a function that is a single expression, in whichever way suits what
+    /// is wanted of it. None if that cannot be done, which is an error by then.
+    #[inline]
+    fn call_for<T>(
+        &mut self,
+        program: &Program,
+        graph: &mut Graph,
+        arguments: &[Op],
+        work: impl FnOnce(&mut Self, &mut Graph) -> T,
+    ) -> Option<T> {
+        // One that calls itself twice would otherwise go on long after it went too deep.
+        if self.error.is_some() || !self.can_go_deeper() {
+            return None;
+        }
+        let (outer, base) = (self.base, self.values.len());
+        for argument in arguments {
+            let value = self.eval(program, graph, argument);
+            self.values.push(value);
+        }
+        self.base = base;
+        let result = work(self, graph);
+        self.values.truncate(base);
+        self.base = outer;
+        Some(result)
+    }
+
     fn change(&mut self, graph: &mut Graph, change: Change, arguments: &[Value]) -> Value {
         let made: Value = match (change, arguments) {
             (Change::AddNode, &[Value::NodeType(class)]) => graph.add_node(class).into(),
@@ -801,19 +827,28 @@ impl Engine {
     #[inline]
     pub(crate) fn truth(&mut self, program: &Program, graph: &mut Graph, op: &Op) -> bool {
         match op {
+            Op::Flat(both) => {
+                let (flat, long) = &**both;
+                match flat.truth(graph, &self.values[self.base..]) {
+                    Some(truth) => truth,
+                    None => self.truth(program, graph, long),
+                }
+            }
             Op::CompareDoubles(compare, a, b) => {
                 let a = self.double(program, graph, a);
-                let b = self.double(program, graph, b);
-                match compare {
-                    Compare::Less => a < b,
-                    Compare::LessEqual => a <= b,
-                    Compare::Greater => a > b,
-                    Compare::GreaterEqual => a >= b,
-                }
+                compare.holds(a, self.double(program, graph, b))
             }
             Op::And(a, b) => self.truth(program, graph, a) && self.truth(program, graph, b),
             Op::Or(a, b) => self.truth(program, graph, a) || self.truth(program, graph, b),
             Op::Not(a) => !self.truth(program, graph, a),
+            Op::Call(function, arguments)
+                if let Some(value) = program.functions[*function].value() =>
+            {
+                self.call_for(program, graph, arguments, |engine, graph| {
+                    engine.truth(program, graph, value)
+                })
+                .unwrap_or_default()
+            }
             _ => matches!(self.eval(program, graph, op), Value::Boolean(true)),
         }
     }
@@ -874,14 +909,7 @@ impl Engine {
             match op {
                 Op::DoubleArithmetic(arithmetic, a, b) => {
                     let a = self.double(program, graph, a);
-                    let b = self.double(program, graph, b);
-                    return match arithmetic {
-                        Arithmetic::Add => a + b,
-                        Arithmetic::Subtract => a - b,
-                        Arithmetic::Multiply => a * b,
-                        Arithmetic::Divide => a / b,
-                        Arithmetic::Remainder => a % b,
-                    };
+                    return arithmetic.of(a, self.double(program, graph, b));
                 }
                 Op::Choose(condition, yes, no) => {
                     let chosen = if self.truth(program, graph, condition) {
@@ -899,6 +927,14 @@ impl Engine {
                 Op::Builtin(Builtin::Max, of) => {
                     let a = self.double(program, graph, &of[0]);
                     return a.max(self.double(program, graph, &of[1]));
+                }
+                Op::Call(function, arguments)
+                    if let Some(value) = program.functions[*function].value() =>
+                {
+                    let work =
+                        |engine: &mut Self, graph: &mut Graph| engine.double(program, graph, value);
+                    let result = self.call_for(program, graph, arguments, work);
+                    return result.unwrap_or_default();
                 }
                 _ => match self.eval_other(program, graph, op) {
                     Value::Double(d) => return d,
@@ -925,13 +961,7 @@ impl Engine {
     #[inline(never)]
     fn arithmetic(&mut self, arithmetic: Arithmetic, a: Value, b: Value) -> Value {
         match (a, b) {
-            (Value::Double(a), Value::Double(b)) => Value::Double(match arithmetic {
-                Arithmetic::Add => a + b,
-                Arithmetic::Subtract => a - b,
-                Arithmetic::Multiply => a * b,
-                Arithmetic::Divide => a / b,
-                Arithmetic::Remainder => a % b,
-            }),
+            (Value::Double(a), Value::Double(b)) => Value::Double(arithmetic.of(a, b)),
             (Value::Int(a), Value::Int(b)) => {
                 let result = match arithmetic {
                     Arithmetic::Add => Some(a.wrapping_add(b)),
@@ -1046,7 +1076,7 @@ impl Engine {
                     value => describe(program, graph, &value).as_str().into(),
                 }
             }
-            Op::Not(_) | Op::And(..) | Op::Or(..) | Op::CompareDoubles(..) => {
+            Op::Not(_) | Op::And(..) | Op::Or(..) | Op::CompareDoubles(..) | Op::Flat(_) => {
                 Value::Boolean(self.truth(program, graph, op))
             }
             Op::DoubleArithmetic(..) => Value::Double(self.double(program, graph, op)),
@@ -1128,6 +1158,14 @@ impl Engine {
                     Value::Null
                 }
             },
+            Op::Call(function, arguments)
+                if let Some(value) = program.functions[*function].value() =>
+            {
+                let work =
+                    |engine: &mut Self, graph: &mut Graph| engine.eval(program, graph, value);
+                let result = self.call_for(program, graph, arguments, work);
+                result.unwrap_or_default()
+            }
             Op::Call(function, arguments) => {
                 self.call(program, graph, &program.functions[*function], arguments);
                 self.returned.pop().unwrap_or_default()
