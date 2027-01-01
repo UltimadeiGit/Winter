@@ -4,7 +4,7 @@ Notes on flat pictures: sprites, lamps, and what is over them.
 at: file
 kind: overview subgoals
 concepts: flat-picture
-hash: 344ce8f05b4b
+hash: c056790f7a25
 up: 11b43e2b
 
 A second renderer, for 2D. None of the demos is drawn with it. The first quarter of the file is what a game fills in: `Flat`, with its [[#picture|pictures]], [[#sprite|sprites]], [[#flat-lamp|lamps]], [[#over|things on top]] and [[#effects|shaders of its own]]. The rest is about the GPU.
@@ -193,18 +193,28 @@ The sprites' pass and the glowing pass both go through `draw_among`, which break
 The pictures are larger than what is shown when walls stand just outside: `beyond` says by how much, so that those throw their shadows in. Only the part that may be seen is lit (`seen`).
 
 ## sheet
-at: 1151-1231
+at: 1179-1259
 sym: impl Sheet {
 kind: runtime
-hash: efdfb6990133
+hash: f141d81b73e0
 
 All pictures on one texture, so that all sprites can be drawn in one call whatever they show. That is what lets the list's order be the order of painting. They're put in rows, the tallest first: simple, and it wastes little when sizes are alike.
 
-It's at least 1024 wide and as high as it needs to be. Graphics cards have a limit, often 8192 or 16384, and nothing here checks it.
+It's at least 1024 wide, or as wide as the widest picture, and as high as it needs to be. Graphics cards have a limit, often 8192, 16384 or 32768, which [[#arrange]] keeps to as long as everything can fit.
 
 There's no gap between neighbours. The shader takes care never to read past a part's edge.
 
 What sends it all again is in [[#pictures]].
+
+## arrange
+sym: fn arrange(
+kind: rationale pitfall
+
+Before this (until 1 January 2027) the sheet only grew downwards. With enough pictures a game then stopped at the start, with a validation error of wgpu, on any card that takes no texture as high as that. Limits differ between cards, so it can run where the pictures are made and not elsewhere (inferred).
+
+It only gets wider once it has to, and by doubling, so a small game keeps its small sheet and a large one is arranged a few times at most, which is numbers only.
+
+**Pitfall:** if even the widest sheet is too high, it is returned as it is, and making the texture fails with that error. Then it takes a second sheet, which [[#sheet]] says why there is none of.
 
 ## effects
 at: 217-268
@@ -231,7 +241,7 @@ flat.effects.push(e);
 - The effect covers only its rectangle, and every pixel of it runs the shader, so keep rectangles to what's needed.
 
 ## effect-pipelines
-at: 1420-1508
+at: 1433-1521
 sym: fn effect_pipelines(
 kind: runtime invariant
 hash: 769b91519f9f
@@ -241,7 +251,7 @@ A game's code is put between [[crates/winter-render/src/flat_view.wgsl]] and [[c
 The grids' bind groups each hold the one buffer of effect numbers, at a dynamic offset of 256 bytes per effect, so that buffer is made at its full size (`MAX_EFFECTS`) once and never replaced. Replacing it would mean making every grid's group again.
 
 ## draw-among
-at: 1511-1537
+at: 1524-1550
 sym: fn draw_among<
 kind: runtime
 hash: 82a60fb1ca77

@@ -1148,6 +1148,34 @@ impl FlatRenderer {
     }
 }
 
+/// Where pictures of these sizes go on one sheet, and how large that is: twice as wide for as long as it would be higher
+/// than `most`, which is as far as a texture can go either way.
+fn arrange(sizes: &[(u32, u32)], most: u32) -> (Vec<[u32; 2]>, (u32, u32)) {
+    // In rows, the tallest first.
+    let mut order: Vec<usize> = (0..sizes.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(sizes[i].1));
+    let mut width = sizes.iter().map(|s| s.0).fold(SHEET, u32::max);
+    loop {
+        let mut places = vec![[0, 0]; sizes.len()];
+        let (mut x, mut y, mut row) = (0, 0, 0);
+        for &i in &order {
+            let (wide, high) = sizes[i];
+            if x + wide > width {
+                (x, y) = (0, y + row);
+                row = 0;
+            }
+            places[i] = [x, y];
+            x += wide;
+            row = row.max(high);
+        }
+        let high = (y + row).max(1);
+        if high <= most || width >= most {
+            return (places, (width, high));
+        }
+        width = (width * 2).min(most);
+    }
+}
+
 impl Sheet {
     /// Where part of a picture is on the sheet.
     fn place(&self, picture: PictureId, part: [u16; 4]) -> [f32; 4] {
@@ -1162,23 +1190,8 @@ impl Sheet {
         [pipeline, over]: [&wgpu::RenderPipeline; 2],
         sampler: &wgpu::Sampler,
     ) -> Self {
-        // In rows, the tallest first.
-        let mut order: Vec<usize> = (0..pictures.len()).collect();
-        order.sort_by_key(|&i| std::cmp::Reverse(pictures[i].height));
-        let width = (pictures.iter().map(|p| p.width).max()).map_or(SHEET, |w| w.max(SHEET));
-        let mut places = vec![[0, 0]; pictures.len()];
-        let (mut x, mut y, mut row) = (0, 0, 0);
-        for i in order {
-            let picture = &pictures[i];
-            if x + picture.width > width {
-                (x, y) = (0, y + row);
-                row = 0;
-            }
-            places[i] = [x, y];
-            x += picture.width;
-            row = row.max(picture.height);
-        }
-        let size = (width, (y + row).max(1));
+        let sizes: Vec<_> = pictures.iter().map(|p| (p.width, p.height)).collect();
+        let (places, size) = arrange(&sizes, gpu.device.limits().max_texture_dimension_2d);
         let usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
         let colors = texture(gpu, "flat colors", size, COLOR, usage);
         let normals = texture(gpu, "flat normals", size, NORMAL, usage);
@@ -1533,5 +1546,34 @@ fn draw_among<'a>(
         pass.set_pipeline(sprites);
         pass.set_bind_group(1, &all.sheet.group, &[]);
         pass.draw(0..4, next..range.end);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sheet_gets_wider_before_it_is_too_high_for_a_texture() {
+        let sizes: Vec<_> = (0..100)
+            .map(|i| (200 + i % 7 * 30, 20 + i % 5 * 9))
+            .collect();
+        let (_, (width, high)) = arrange(&sizes, 16384);
+        assert!(width == SHEET && high > 512, "{width} by {high}");
+        let most = 3000;
+        let high_ones: Vec<_> = sizes.iter().map(|(w, h)| (*w, h * 4)).collect();
+        for (sizes, most) in [(&sizes, 16384), (&high_ones, most)] {
+            let (places, (width, high)) = arrange(sizes, most);
+            assert!(width <= most && high <= most, "{width} by {high}");
+            let all: Vec<_> = places.iter().zip(sizes).collect();
+            for (i, ([x, y], (w, h))) in all.iter().enumerate() {
+                assert!(x + w <= width && y + h <= high);
+                for ([a, b], (v, g)) in &all[..i] {
+                    assert!(x + w <= *a || a + v <= *x || y + h <= *b || b + g <= *y);
+                }
+            }
+        }
+        assert_eq!(arrange(&high_ones, most).1.0, SHEET * 2);
+        assert_eq!(arrange(&[], 2048).1, (SHEET, 1));
     }
 }
