@@ -28,7 +28,7 @@ sym: pub(crate) enum Builtin {
 kind: usage
 concepts: computation
 hash: 87bb129a568d
-up: 7c6503df
+up: 6a57258d
 
 Functions built into the language. `Way` says which edges: `countIncoming` is `Count(Way::In)`. For the steps to add one, see [[crates/winter-graph/src/rewrite.rs#builtins]].
 

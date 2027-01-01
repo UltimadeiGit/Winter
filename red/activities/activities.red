@@ -266,7 +266,7 @@ Writing `[Link]` in `Go` instead ends too, and gives nine ropes the first time. 
 ## make-arcsin
 kind: activity make
 about: [[crates/winter-graph/src/rewrite.rs#builtins]]
-up: 7c6503df
+up: 6bdedc43
 
 **Give rules a new function, `Math::arcsin`.** It takes a number and gives one, as `Math::arctan` does.
 
@@ -295,7 +295,7 @@ Three lines:
 
 1. `code.rs`: `Arcsin` in the enum `Builtin`.
 2. `check.rs`, in `function`: `("Math::arcsin", 1) => (B::Arcsin, &[Double], Double),`. From here on, `Math::arcsin(1)` works with a whole number too, as arguments are converted.
-3. `rewrite.rs`, in `builtin`: `Builtin::Arcsin => Some(f64::asin as _),`.
+3. `rewrite.rs`, in `builtin`: `Builtin::Arcsin => Some(libm::asin as _),`. `f64::asin` works too, but comes out a little differently on another system ([[crates/winter-graph/src/rewrite.rs#sums]]).
 
 The parser needs nothing: it takes any `Name::other(...)` for a call, and leaves the checker to know the name.
 

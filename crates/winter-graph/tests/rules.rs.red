@@ -2,7 +2,7 @@
 at: file
 kind: overview
 concepts: rule
-hash: 1fe5630fc6c0
+hash: ad6c4aeb2fd8
 
 What rules mean, tested by running them. Two of the tests compare the engine's output with text that GrGen 8.6 printed for the same rules. **Those texts decide what is right.** If one of them fails after your change, change the engine and not the text.
 
@@ -36,6 +36,16 @@ concepts: snapshot
 hash: 83583cfc4829
 
 A snapshot with a **fresh** engine goes the same way as the original with a used one. This is what looking ahead relies on, as in redraw. Here the used engine had run only `Chainlet`, which searches for nothing. An engine that has searched before can find another match first: see [[crates/winter-graph/src/engine.rs#file]].
+
+## sums
+at: 609-633
+sym: fn sums_come_out_the_same_everywhere
+kind: invariant
+concepts: computation
+hash: c0ecac1381a7
+up: e106321b
+
+The number at the end is what [[crates/winter-graph/src/rewrite.rs#sums]] came to when this was written, to the last bit. Each round goes into the next, so that one bit anywhere is seen. If it fails on one computer only, something there still uses the system's sums. If it fails everywhere, `libm` has changed, and **whatever was recorded before will go another way**: that is a decision, and not a number to put right.
 
 ## records
 at: 73-97
@@ -73,7 +83,7 @@ The expected trace is written out in full, so that its order is fixed: `Fired(Ma
 If this fails after a change to matching, the first thing to look at is whether the *graphs* still agree. The trace lines change with the match order (how many `Grow`s, whether `Cull` found one), and may be rewritten if the graphs agree.
 
 ## shortcuts
-at: 609-616
+at: 635-642
 sym: /// A pattern in which this is a condition
 kind: invariant rationale
 concepts: search-plan match-order random

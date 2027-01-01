@@ -1187,11 +1187,11 @@ impl Engine {
             Builtin::Ceil => Some(f64::ceil as _),
             Builtin::Round => Some(f64::round_ties_even as _),
             Builtin::Sqrt => Some(f64::sqrt as _),
-            Builtin::Sin => Some(f64::sin as _),
-            Builtin::Cos => Some(f64::cos as _),
-            Builtin::Tan => Some(f64::tan as _),
-            Builtin::Arctan => Some(f64::atan as _),
-            Builtin::Log => Some(f64::ln as _),
+            Builtin::Sin => Some(libm::sin as _),
+            Builtin::Cos => Some(libm::cos as _),
+            Builtin::Tan => Some(libm::tan as _),
+            Builtin::Arctan => Some(libm::atan as _),
+            Builtin::Log => Some(libm::log as _),
             Builtin::Sign => Some((|x: f64| if x == 0.0 { 0.0 } else { x.signum() }) as _),
             _ => None,
         };
@@ -1200,7 +1200,7 @@ impl Engine {
         }
         if builtin == Builtin::Pow {
             let base = self.number(program, graph, &arguments[0]);
-            return Value::Double(base.powf(self.number(program, graph, &arguments[1])));
+            return Value::Double(libm::pow(base, self.number(program, graph, &arguments[1])));
         }
         let mut values: [Value; 4] = Default::default();
         for (value, op) in values.iter_mut().zip(arguments) {

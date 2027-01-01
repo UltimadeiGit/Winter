@@ -4,7 +4,7 @@ Notes on carrying out rewrites, and on running statements, sequences and express
 at: file
 kind: overview
 concepts: rule eval exec sequence
-hash: 6d640dbea0da
+hash: e2c7dc5c7d04
 up: a6f23286
 
 What happens once a match is found. [[crates/winter-graph/src/engine.rs#apply-matches]] calls `rewrite` for each match, with the match in the current frame. The file has four parts:
@@ -245,12 +245,24 @@ at: 1177-1335
 sym: fn builtin(
 kind: runtime usage
 concepts: computation
-hash: 17d6f639f9cf
+hash: de6379ebe90f
 up: 634e6c50
 
 Functions of the language. To add one: a name in [[crates/winter-graph/src/code.rs#builtins]], its types in [[crates/winter-graph/src/check.rs#functions]], its work here, and a case in `tests/fixtures/meaning.grg`. [[activity:make-arcsin]] goes through it.
 
 Some details: `Math::round` sends halves to the even number, as .NET does. `random(n)` gives 0 to n - 1. `adjacent` gives each node once even if several edges lead to it, but `incident` and the `count` functions count edges. `isReachable` goes depth first and visits each node once. A node is reachable from itself with `isReachableOutgoing` only through a loop or a cycle. `isReachable` ignores the direction of edges, so any edge will do: out along it and back.
+
+## sums
+at: 1190-1194
+sym: Some(libm::sin as _)
+kind: rationale pitfall
+concepts: computation
+hash: 8282a32ceeb9
+up: 850207a4
+
+Sines, powers and the like come from `libm` and not from Rust's `f64`, which asks the system. Those of Windows, Linux and macOS differ in their last bit, and so can two versions of one system. That is nothing to look at, but one bit grows: the same rules from the same seed part after a while, so that a recording made on one computer goes another way on the next. `floor`, `round` and `sqrt` may stay as they are, as their result is laid down exactly.
+
+It only holds for what rules calculate. A game that wants it altogether has to do the same with its own sums, `glam`'s included, which has a feature for it. [[crates/winter-graph/tests/rules.rs#sums]] holds the result to the last bit.
 
 ## around
 at: 1343-1378

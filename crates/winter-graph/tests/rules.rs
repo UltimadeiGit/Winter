@@ -606,6 +606,32 @@ fn describe(program: &Program, graph: &Graph) -> Vec<String> {
     all
 }
 
+/// To the last bit, whatever the system's own sines and powers are.
+#[test]
+fn sums_come_out_the_same_everywhere() {
+    let program = balls(
+        "rule Begin { modify { :Box; } }
+        rule Stir(var x:double) { b:Box; modify { eval { b.weight = b.weight * 0.7
+            + Math::sin(x) + Math::cos(x) + Math::tan(x) + Math::arctan(x)
+            + Math::log(x + 20.0) + Math::pow(x * x, 0.3 + x * 0.05); } } }",
+    )
+    .unwrap();
+    let mut engine = Engine::new(program.clone());
+    let mut graph = program.new_graph();
+    engine.apply(&mut graph, "Begin", &[]).unwrap();
+    for i in 0..1000 {
+        let x = f64::from(i) * 0.0317 - 15.0;
+        engine.apply(&mut graph, "Stir", &[x.into()]).unwrap();
+    }
+    let class = program.model().nodes.find("Box").unwrap();
+    let node = graph.nodes_of(class).next().unwrap();
+    let weight = program.model().nodes[class].slot("weight").unwrap();
+    let &Value::Double(weight) = graph.node_value(node, weight) else {
+        panic!("it is a number");
+    };
+    assert_eq!(weight.to_bits(), 0x409e_00b8_9ac0_a923, "{weight}");
+}
+
 /// A pattern in which this is a condition is searched the long way, as each number drawn
 /// has to be. It never keeps anything from matching.
 const LONG: &str = "if { random() < 2.0; }";
