@@ -4,7 +4,7 @@ Notes on winter-app's public face.
 at: file
 kind: overview
 concepts: game-loop fixed-step
-hash: 7b081a2aba5a
+hash: 18fc1b3f4c9e
 
 Everything between a game and the outside world, apart from drawing. A game sees very little of it: it implements `Game`, names its inputs with `Bindings`, and hands itself to one of two runners. In reading order:
 1. [[crates/winter-app/src/run.rs]]: the `Game` trait and the two loops, in a window and from a script. Start here.

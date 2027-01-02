@@ -38,7 +38,7 @@ at: 123-139
 sym: /// Waits until the screen can take another frame.
 kind: runtime
 hash: 0bad54dc4df7
-up: 5ee8f121
+up: 88ff087b
 
 Getting a frame *is* the wait for the screen. [[crates/winter-app/src/run.rs#frame]] calls it first and reads gamepads afterwards, so what they did meanwhile is in the picture. Keys and the mouse gain nothing from it, as that note explains.
 

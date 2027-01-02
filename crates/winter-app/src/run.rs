@@ -13,7 +13,7 @@ use winit::{
     event::{DeviceEvent, DeviceId, ElementState, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, EventLoop},
     keyboard::{KeyCode, PhysicalKey},
-    window::{CursorGrabMode, Window, WindowId},
+    window::{CursorGrabMode, Fullscreen, Window, WindowId},
 };
 use winter_render::{Camera, Gpu, Renderer, Scene, Settings, WindowTarget};
 
@@ -49,6 +49,22 @@ pub trait Game {
     fn title(&self) -> Option<String> {
         None
     }
+
+    /// How much of the screen the window should have now. It follows as soon as this changes.
+    fn screen(&self) -> Screen {
+        Screen::Window
+    }
+}
+
+/// How much of the screen a game has.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Screen {
+    #[default]
+    Window,
+    /// All of it, as a window without borders. Other programs are one key away.
+    Borderless,
+    /// All of it, and nothing else is shown there. Borderless where that can't be had.
+    Exclusive,
 }
 
 #[derive(Clone, Debug)]
@@ -146,6 +162,7 @@ struct Open {
     renderer: Renderer,
     last_frame: Instant,
     title: Option<String>,
+    screen: Screen,
 }
 
 struct App<G> {
@@ -211,6 +228,22 @@ fn refresh(window: &Window) -> Option<Duration> {
     Some(Duration::from_secs_f64(1e3 / f64::from(rate)))
 }
 
+/// What the system calls it, on the screen that the window is on.
+fn fullscreen(window: &Window, screen: Screen) -> Option<Fullscreen> {
+    // As many pixels as the screen has now, and as often as it can.
+    let mode = || {
+        let monitor = window.current_monitor()?;
+        let modes = monitor.video_modes().filter(|m| m.size() == monitor.size());
+        modes.max_by_key(|m| (m.bit_depth(), m.refresh_rate_millihertz()))
+    };
+    let borderless = Fullscreen::Borderless(None);
+    match screen {
+        Screen::Window => None,
+        Screen::Borderless => Some(borderless),
+        Screen::Exclusive => Some(mode().map_or(borderless, Fullscreen::Exclusive)),
+    }
+}
+
 impl<G: Game> App<G> {
     fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<Open, Error> {
         let (width, height) = self.config.size;
@@ -229,6 +262,7 @@ impl<G: Game> App<G> {
             renderer,
             last_frame: Instant::now(),
             title: None,
+            screen: Screen::Window,
         })
     }
 
@@ -287,6 +321,13 @@ impl<G: Game> App<G> {
             open.window
                 .set_title(title.as_deref().unwrap_or(&self.config.title));
             open.title = title;
+        }
+        let screen = self.game.screen();
+        if screen != open.screen {
+            open.window.set_fullscreen(fullscreen(&open.window, screen));
+            open.screen = screen;
+            // It may show frames at another rate now, which the next frame asks for.
+            self.pacer = Pacer::new(None);
         }
         let (scene, camera) = self.game.view(self.clock.blend());
         open.renderer.update(&open.gpu, scene);

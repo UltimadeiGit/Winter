@@ -182,7 +182,7 @@ A copy of a graph that costs about as much as what you then change, not what you
 ## game-loop
 kind: concept
 needs: concept:fixed-step
-up: af377981
+up: 520e492c
 
 Winter owns the loop. A game implements the `Game` trait ([[crates/winter-app/src/run.rs#game-trait]]): `tick` moves the game on one step and `view` says what to draw. Winter calls them, from a window ([[crates/winter-app/src/run.rs#run-window]]) or from a script ([[crates/winter-app/src/run.rs#run-script]]). There are no component objects: a game is one value, which can own a graph, meshes and anything else.
 

@@ -4,7 +4,7 @@ Notes on running a game: the loop, in a window or from a script.
 at: file
 kind: overview
 concepts: game-loop fixed-step scripted-play
-hash: 1008565bf1b1
+hash: b53c138e3de9
 
 Winter owns the game loop. A game implements [[#game-trait]] and hands itself to [[#run-window]] or [[#run-script]], which call its methods at the right times. Coming from Unity, this is the part of the engine you never see there; here it's under 400 readable lines.
 
@@ -31,7 +31,7 @@ at: 38-52
 sym: pub trait Game
 kind: usage purpose
 concepts: game-loop fixed-step blend
-hash: a5f37573e303
+hash: c69034eff91e
 up: 107f9b00
 
 Three methods make a game:
@@ -39,7 +39,7 @@ Three methods make a game:
 - `tick(&Tick)`: move the game on by exactly one fixed step. Game logic goes here, and only here.
 - `view(blend)`: say what to draw, once per frame. `blend` is 0 just after a tick and nears 1 just before the next. A game draws each thing that far between its *last two* places, so it shows what is up to one tick old ([[concept:blend]]). Frames and ticks aren't in step.
 
-`title` is optional, for a window title that says something new now and then.
+`title` is optional, for a window title that says something new now and then. So is `screen`, for a game with a setting for fullscreen ([[#fullscreen]]). Scripts ask for neither.
 
 `view` takes `&mut self` so a game can reuse buffers, but it shouldn't change the game's *state*. If it does, scripts (which view only when taking pictures) and windows (which view every frame) would play differently.
 
@@ -48,7 +48,7 @@ Three methods make a game:
 Example: [[redraw:src/game.rs#file]].
 
 ## config
-at: 54-74
+at: 70-90
 sym: pub struct Config
 kind: usage
 hash: 26fbf3f798aa
@@ -60,7 +60,7 @@ Title, size, render settings, and `ticks_per_second` (120 by default). `size` is
 **Pitfall:** changing `ticks_per_second` changes the meaning of every script, since scripts count in ticks, and of any constant in a game that counts ticks rather than seconds.
 
 ## run-script
-at: 76-113
+at: 92-129
 sym: /// Plays a script
 kind: usage runtime
 concepts: fixed-step scripted-play
@@ -77,7 +77,7 @@ Each round plays the script's input for that tick, ticks the game, and then take
 Two things the caller must see to: `folder` has to exist, and the bindings the script was parsed with must be the game's own.
 
 ## run-window
-at: 115-140
+at: 131-156
 sym: /// Plays in a window
 kind: usage
 hash: 43a6699019d7
@@ -87,7 +87,7 @@ Opens a window and plays until it's closed, with live keyboard, mouse and gamepa
 Errors inside the loop can't be returned from winit's callbacks. They are put in `failure`, the loop is told to stop, and the last line hands the error to the caller.
 
 ## describe
-at: 168-206
+at: 185-223
 sym: /// How long one frame took
 kind: usage
 concepts: blend
@@ -102,7 +102,7 @@ What `--frames N` prints. It answers "does it judder?", which an average frame r
 `work` doesn't include the GPU's own time. `winter bench` measures that, for the test room only ([[crates/winter-cli/src/main.rs#bench]]).
 
 ## refresh
-at: 208-212
+at: 225-229
 sym: /// How long the window's screen shows each frame
 kind: runtime pitfall
 concepts: blend
@@ -111,12 +111,21 @@ up: 0c7f246e
 
 What the [[crates/winter-app/src/time.rs#pacer]] needs to know. On Windows and X11 it is known as soon as the window is made. **On Wayland it isn't**: a window is on no screen until its first picture is shown, so asking in [[#open]] gives `None`. Asked only there, the pacer never did anything on Wayland, and nothing said so: `--frames` just printed the same numbers before and after evening out. So [[#frame]] asks again until there is an answer.
 
+## fullscreen
+sym: fn fullscreen(
+kind: rationale runtime
+concepts: game-loop
+
+The game only says what it wants, each frame, and never holds the window. [[#frame]] passes on changes alone: if the system refuses, or somebody leaves fullscreen by other means, it isn't asked again every frame.
+
+`Borderless` is a window as large as the screen. `Exclusive` sets the screen to a mode of its own, with the pixels it has now, so nothing is scaled, and at its highest rate. That can be another rate than before, so the pacer starts anew ([[#refresh]]). Wayland has no exclusive modes, and there it falls back to borderless. (That is from winit's documentation, and not tried.)
+
 ## open
-at: 215-235
+at: 248-268
 sym: fn open(&mut self
 kind: runtime
 concepts: game-loop
-hash: b857f8612aec
+hash: 5bdb1506dd00
 up: 0c7f246e
 
 The window, the GPU and the renderer are made here, not in [[#run-window]], because winit only allows windows once its loop has started ([[#events]] calls this from `resumed`).
@@ -124,7 +133,7 @@ The window, the GPU and the renderer are made here, not in [[#run-window]], beca
 The screen's refresh rate ([[#refresh]]) is read once, from whichever monitor the window opens on, or as soon as the system can say. If the window is moved to a screen of another speed the [[crates/winter-app/src/time.rs#pacer]] has to find out by itself, which it does only within limits. (Read from the code, not tried.)
 
 ## capture-mouse
-at: 235-250
+at: 269-284
 sym: fn capture_mouse
 kind: runtime
 hash: ca28a04ffbf4
@@ -132,11 +141,11 @@ hash: ca28a04ffbf4
 Tries to lock the pointer in place, and if the system won't, to confine it to the window. If neither works, `captured` stays false, and then the mouse never turns the camera and *every* click is taken as another try at capturing ([[#events]]), never as an action.
 
 ## frame
-at: 252-299
+at: 286-333
 sym: /// Returns whether a frame was shown.
 kind: runtime subgoals rationale
 concepts: fixed-step blend
-hash: fe0444ca8d80
+hash: 3c778ca96033
 up: ef90398f
 
 One frame of play:
@@ -144,8 +153,9 @@ One frame of play:
 2. **Read gamepads.** Whatever a pad did during the wait counts for this frame. Keys and mouse come as events ([[#events]]), and only those that came *before* the wait are in, as said below.
 3. **Find how long it's been**, evened out to what the screen shows ([[crates/winter-app/src/time.rs#pacer]]), and how many ticks that makes. If the screen's rate isn't known yet, it is asked for first ([[#refresh]]).
 4. **Tick** that many times: at 60 frames a second usually two, at 144 sometimes none.
-5. **View** once, with what is left over as `blend`, and draw.
-6. Ask for the next frame.
+5. Pass on the title and [[#fullscreen|how much of the screen]] the game wants, if either has changed.
+6. **View** once, with what is left over as `blend`, and draw.
+7. Ask for the next frame.
 
 If the window can't take a frame, being hidden or mid-resize, nothing ticks. The time isn't lost, as `last_frame` isn't moved on, but [[crates/winter-app/src/time.rs#fixed-step]] then allows only 8 ticks of it. **So a hidden window pauses the game.**
 
@@ -154,7 +164,7 @@ If the window can't take a frame, being hidden or mid-resize, nothing ticks. The
 A tick reads the devices afresh, so when two ticks fall in one frame, `pressed` is true in the first and not in the second.
 
 ## events
-at: 307-385
+at: 348-426
 sym: impl<G: Game> ApplicationHandler for App<G>
 kind: runtime pitfall
 hash: 2296d0094619

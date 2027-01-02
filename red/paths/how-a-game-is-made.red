@@ -32,7 +32,7 @@ The first build takes a while. Look at `out/start.png` and `out/end.png`, then s
 ## step-trait
 kind: step
 visit: [[crates/winter-app/src/run.rs#game-trait]]
-up: 633a5fb6
+up: 445b05c6
 
 **2. What Winter asks of you.** Read the note, then your `src/main.rs` from `impl Game for Board` on. Three methods: which one runs 120 times a second, which once for each frame, and which once? Note what `view` does *not* do: it never touches the graph's contents.
 
@@ -113,7 +113,7 @@ Come back for the others when you need them.
 ## step-line
 kind: step
 visit: [[crates/winter-app/src/run.rs#frame]]
-up: a0eb3bad
+up: 1f8cead3
 
 **11. Draw the line.** Read how a frame goes in a window and compare it with [[crates/winter-app/src/run.rs#run-script]]. Now answer the question from the start, in three sentences, and ask the tutor to check it.
 

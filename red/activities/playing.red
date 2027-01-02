@@ -221,7 +221,7 @@ Go on from here: draw the dark parts as dots with `fract(vec2f(pixel) / 6.0)`, o
 ## make-tiny-game
 kind: activity make
 about: [[crates/winter-app/src/run.rs#game-trait]]
-up: 16382a25
+up: cf9699f0
 
 **Make the board into a game**: something to reach, collect, avoid or push, with an end.
 

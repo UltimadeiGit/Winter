@@ -5,7 +5,7 @@ at: file
 kind: overview
 concepts: media-rendering window wash
 hash: ee1c145051db
-up: 6538b90e
+up: 5fca64c6
 
 A `Scene` is everything to draw: meshes (added once), instances of them (usually rebuilt each frame), light, fog, lamps, windows, media, up to three lines of text, and an overlay of sharp pictures on top ([[#overlay]]). A game returns one from `view` ([[crates/winter-app/src/run.rs#game-trait]]).
 
