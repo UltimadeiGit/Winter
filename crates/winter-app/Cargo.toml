@@ -13,5 +13,9 @@ toml = "1.2.3"
 winit = "0.30.13"
 winter-render = { version = "0.1.0", path = "../winter-render" }
 
-[target.'cfg(not(target_os = "linux"))'.dependencies]
+# Adds no crate: winit has the one it needs there already, and wants to be told which kind of activity to use.
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { version = "0.30.13", features = ["android-native-activity"] }
+
+[target.'cfg(not(any(target_os = "linux", target_os = "android")))'.dependencies]
 hidapi = { version = "2.6.7", default-features = false, features = ["windows-native"] }

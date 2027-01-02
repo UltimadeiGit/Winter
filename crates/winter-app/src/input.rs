@@ -90,6 +90,56 @@ struct Action {
     released: bool,
 }
 
+/// A finger on a touch screen, in one tick. Places are measured from the middle of the screen in
+/// halves of its height, up positive, as [`winter_render::Camera::project`] has them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Touch {
+    /// The same for as long as the finger is down. Another finger may have it later.
+    pub id: u64,
+    /// Where it landed.
+    pub from: Vec2,
+    /// Where it is now, or was last.
+    pub at: Vec2,
+    /// It landed since the last tick.
+    pub began: bool,
+    /// It was lifted since the last tick, which may be the same one in which it landed.
+    pub ended: bool,
+}
+
+/// Every finger that is down, or was since the last tick, in the order in which they landed.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Fingers(Vec<Touch>);
+
+impl Fingers {
+    /// A finger has landed, or has moved if it was down already.
+    pub fn touch(&mut self, id: u64, at: Vec2) {
+        match self.0.iter_mut().find(|t| t.id == id && !t.ended) {
+            Some(touch) => touch.at = at,
+            None => self.0.push(Touch {
+                id,
+                from: at,
+                at,
+                began: true,
+                ended: false,
+            }),
+        }
+    }
+
+    pub fn lift(&mut self, id: u64) {
+        let down = self.0.iter_mut().filter(|t| t.id == id);
+        down.for_each(|t| t.ended = true);
+    }
+
+    fn lift_all(&mut self) {
+        self.0.iter_mut().for_each(|t| t.ended = true);
+    }
+
+    fn next_tick(&mut self) {
+        self.0.retain(|t| !t.ended);
+        self.0.iter_mut().for_each(|t| t.began = false);
+    }
+}
+
 /// The state of every action for one tick. Asking for a name that was never
 /// bound panics, since it can only be a typo.
 #[derive(Clone, Debug)]
@@ -97,6 +147,7 @@ pub struct Input {
     actions: BTreeMap<&'static str, Action>,
     axes: BTreeMap<&'static str, Vec2>,
     motions: BTreeMap<&'static str, Vec2>,
+    pub(crate) fingers: Fingers,
 }
 
 impl Input {
@@ -109,6 +160,7 @@ impl Input {
                 .collect(),
             axes: bindings.axes.keys().map(|&k| (k, Vec2::ZERO)).collect(),
             motions: bindings.motions.keys().map(|&k| (k, Vec2::ZERO)).collect(),
+            fingers: Fingers::default(),
         }
     }
 
@@ -134,16 +186,26 @@ impl Input {
         find(&self.motions, name)
     }
 
-    /// Clears what lasts a single tick, leaving what is held.
-    pub(crate) fn next_tick(&mut self) {
+    /// Every finger on a touch screen in this tick, in the order in which they landed. Only a
+    /// tick's `input` has them, and no single device does.
+    pub fn touches(&self) -> &[Touch] {
+        &self.fingers.0
+    }
+
+    /// Clears what lasts a single tick, leaving what is held. A game only needs this, and
+    /// those after it, for an input that it makes itself, such as of fingers.
+    pub fn next_tick(&mut self) {
         for action in self.actions.values_mut() {
             action.pressed = false;
             action.released = false;
         }
         self.motions.values_mut().for_each(|m| *m = Vec2::ZERO);
+        self.fingers.next_tick();
     }
 
-    pub(crate) fn set_held(&mut self, name: &str, held: bool, tapped: bool) -> bool {
+    /// Whether an action is held from now on, and whether it was `tapped` since the last tick,
+    /// however briefly. Returns false if there is none by that name.
+    pub fn set_held(&mut self, name: &str, held: bool, tapped: bool) -> bool {
         let Some(action) = self.actions.get_mut(name) else {
             return false;
         };
@@ -153,7 +215,9 @@ impl Input {
         true
     }
 
-    pub(crate) fn set_axis(&mut self, name: &str, value: Vec2) -> bool {
+    /// Holds an axis in a direction until told otherwise. Returns false if there is none by that
+    /// name.
+    pub fn set_axis(&mut self, name: &str, value: Vec2) -> bool {
         // What was cut down once can still be a rounding error too long, and a script that was written from
         // what a player did has to give exactly that again.
         let value = match value.length() > 1.0 + 1e-6 {
@@ -199,6 +263,7 @@ pub(crate) struct Devices {
     pads: Option<Gilrs>,
     sony: Option<Sony>,
     known: Vec<Pad>,
+    pub fingers: Fingers,
 }
 
 impl Devices {
@@ -218,6 +283,7 @@ impl Devices {
             pads,
             sony: Sony::look(),
             known: Vec::new(),
+            fingers: Fingers::default(),
         }
     }
 
@@ -255,6 +321,7 @@ impl Devices {
     /// Lets go of everything, for when the window loses focus.
     pub fn release_all(&mut self) {
         self.down.clear();
+        self.fingers.lift_all();
     }
 
     pub fn poll_pads(&mut self) {
@@ -315,10 +382,12 @@ impl Devices {
     ) {
         each.resize_with(self.known.len() + 1, || Input::new(bindings));
         self.fill(None, bindings, input, seconds);
+        input.fingers = self.fingers.clone();
         for (device, input) in each.iter_mut().enumerate() {
             self.fill(Some(device), bindings, input, seconds);
         }
         self.tapped.clear();
+        self.fingers.next_tick();
         self.mouse = Vec2::ZERO;
         self.wheel = Vec2::ZERO;
     }

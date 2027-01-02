@@ -1,18 +1,19 @@
 //! DualSense and DualShock 4 controllers, which Windows only offers as plain HID
 //! devices. Read on a thread, so that finding one never holds up a frame.
 //!
-//! Linux has drivers that make plain gamepads of them, so nothing is looked for there.
+//! Linux has drivers that make plain gamepads of them, so nothing is looked for there. Nor is it on
+//! Android, where programs can't read such devices.
 
 // The tests still take reports apart there.
-#![cfg_attr(target_os = "linux", allow(dead_code))]
+#![cfg_attr(any(target_os = "linux", target_os = "android"), allow(dead_code))]
 
 use std::sync::{Arc, Mutex, mpsc};
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
 use std::{ffi::CString, sync::Weak, thread, time::Duration};
 
 use gilrs::Button;
 use glam::Vec2;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
 use hidapi::{HidApi, HidDevice};
 
 pub const SONY: u16 = 0x054C;
@@ -51,13 +52,13 @@ pub struct Sony {
 
 impl Sony {
     /// None where the system's own drivers do this.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     pub fn look() -> Option<Self> {
         None
     }
 
     /// None where the system's own drivers do this.
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
     pub fn look() -> Option<Self> {
         let sticks = Sticks::default();
         let (send, changes) = mpsc::channel();
@@ -96,7 +97,7 @@ impl Sony {
 }
 
 /// Looks for controllers, and reads each on a thread of its own.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
 fn watch(sticks: &Sticks, send: &mpsc::Sender<Change>) {
     let Ok(mut api) = HidApi::new() else { return };
     // Where each was found, and what tells whether it is still there.
@@ -138,7 +139,7 @@ fn watch(sticks: &Sticks, send: &mpsc::Sender<Change>) {
 }
 
 /// Passes on what one controller does, until it is gone or nobody listens any more.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
 fn follow(
     pad: &HidDevice,
     dual_sense: bool,

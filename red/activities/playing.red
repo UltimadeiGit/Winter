@@ -43,7 +43,7 @@ The tempting answer is "one tick a frame, and now and then two, so it hardly mat
 ## predict-last-shot
 kind: activity predict
 about: [[crates/winter-app/src/script.rs#parse]]
-up: 9bdce9fd
+up: 2f34f054
 
 ```text
 0    axis move 0 1

@@ -41,22 +41,28 @@ impl LiveOutput {
             .and_then(|d| d.default_output_config().ok())
             .map_or(48_000, |c| c.sample_rate().0);
         let audio = Audio::new(rate);
+        let live = Self::play(audio.clone());
+        (audio, live)
+    }
+
+    /// Plays a mixer that is there already, from where it is. Dropping what this returns and calling
+    /// it again later is a pause, in which nothing is rendered. Never fails.
+    pub fn play(audio: Arc<Audio>) -> Self {
         let playing = Arc::new(AtomicBool::new(false));
         let (stop, stopped) = mpsc::channel();
         let thread = {
-            let (audio, playing) = (audio.clone(), playing.clone());
+            let playing = playing.clone();
             std::thread::Builder::new()
                 .name("winter-audio".into())
                 .spawn(move || supervise(&audio, &stopped, &playing))
                 .inspect_err(|e| eprintln!("winter-audio: no sound: {e}"))
                 .ok()
         };
-        let live = Self {
+        Self {
             stop: Some(stop),
             thread,
             playing,
-        };
-        (audio, live)
+        }
     }
 
     /// Whether a device is playing just now.

@@ -4,7 +4,7 @@ Notes on sound going out to the machine.
 at: file
 kind: overview rationale
 concepts: audio-as-graph
-hash: 70d5160a0021
+hash: f48639ec4e16
 
 A cpal stream is bound to the device that it was opened on, may not be moved between threads, and just stops when the device goes. So a thread of its own opens it, watches it and opens the next one, and the [[./mixer.rs#audio|Audio]] never notices more than a gap.
 
@@ -37,3 +37,9 @@ kind: rationale
 concepts: audio-as-graph
 
 The mixer's rate is fixed by the first device, since all clips are resampled to it. If a later one has another, the finished mix is fitted by a cubic curve, which isn't as good as [[./decode.rs#resample]] in the top octave, but needs no reloading. After a restart of the game the rate is right again.
+
+## play
+sym: pub fn play(audio
+kind: usage
+
+Plays a mixer that exists already, which [[#open]] does with the one that it has just made. Dropping the output and calling this later is a pause: nothing renders meanwhile, so music goes on at the very place where it was. A phone that is put away needs it, since nobody else stops the sound. If the device has another rate by then, [[#feed]] makes up for it.

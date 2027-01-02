@@ -10,7 +10,7 @@ use glam::Vec2;
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{DeviceEvent, DeviceId, ElementState, MouseScrollDelta, WindowEvent},
+    event::{DeviceEvent, DeviceId, ElementState, MouseScrollDelta, TouchPhase, WindowEvent},
     event_loop::{ActiveEventLoop, EventLoop},
     keyboard::{KeyCode, PhysicalKey},
     window::{CursorGrabMode, Fullscreen, Window, WindowId},
@@ -54,6 +54,10 @@ pub trait Game {
     fn screen(&self) -> Screen {
         Screen::Window
     }
+
+    /// The system has taken the window away, as phones do with whatever isn't in front, or has
+    /// given one back. Nothing ticks or is shown in between, but sound goes on by itself.
+    fn away(&mut self, _away: bool) {}
 }
 
 /// How much of the screen a game has.
@@ -75,6 +79,9 @@ pub struct Config {
     pub render: Settings,
     /// Close after this many frames, for automated checks.
     pub frames: Option<u32>,
+    /// What the system hands to `android_main`, without which no window can be opened there.
+    #[cfg(target_os = "android")]
+    pub android: Option<crate::android::AndroidApp>,
 }
 
 impl Default for Config {
@@ -85,6 +92,8 @@ impl Default for Config {
             size: (1280, 720),
             render: Settings::default(),
             frames: None,
+            #[cfg(target_os = "android")]
+            android: None,
         }
     }
 }
@@ -141,6 +150,7 @@ pub fn run_window(game: impl Game, config: Config) -> Result<(), Error> {
         devices: Devices::new(),
         ticks: 0,
         captured: false,
+        away: false,
         open: None,
         failure: None,
         paces: Vec::new(),
@@ -148,7 +158,13 @@ pub fn run_window(game: impl Game, config: Config) -> Result<(), Error> {
         bindings,
         config,
     };
-    EventLoop::new()?.run_app(&mut app)?;
+    let mut events = EventLoop::builder();
+    #[cfg(target_os = "android")]
+    if let Some(android) = app.config.android.take() {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        events.with_android_app(android);
+    }
+    events.build()?.run_app(&mut app)?;
     if app.config.frames.is_some() {
         println!("{}", describe(&app.paces));
     }
@@ -176,6 +192,7 @@ struct App<G> {
     pacer: Pacer,
     ticks: u64,
     captured: bool,
+    away: bool,
     frames_left: Option<u32>,
     open: Option<Open>,
     failure: Option<Error>,
@@ -354,11 +371,23 @@ impl<G: Game> ApplicationHandler for App<G> {
             Ok(open) => {
                 open.window.request_redraw();
                 self.open = Some(open);
+                if std::mem::take(&mut self.away) {
+                    self.game.away(false);
+                }
             }
             Err(e) => {
                 self.failure = Some(e);
                 event_loop.exit();
             }
+        }
+    }
+
+    fn suspended(&mut self, _: &ActiveEventLoop) {
+        // The window is gone once this returns, and nothing that draws to it may outlive it.
+        if self.open.take().is_some() {
+            self.devices.release_all();
+            self.away = true;
+            self.game.away(true);
         }
     }
 
@@ -407,6 +436,21 @@ impl<G: Game> ApplicationHandler for App<G> {
                     }
                 };
                 self.devices.turn_wheel(notches * Vec2::new(-1.0, 1.0));
+            }
+            WindowEvent::Touch(touch) => {
+                let Some(open) = &self.open else { return };
+                let (width, height) = open.target.size();
+                let size = Vec2::new(width as f32, height as f32);
+                let at = Vec2::new(touch.location.x as f32, touch.location.y as f32);
+                let at = (at * 2.0 - size) / size.y * Vec2::new(1.0, -1.0);
+                match touch.phase {
+                    TouchPhase::Started | TouchPhase::Moved => {
+                        self.devices.fingers.touch(touch.id, at);
+                    }
+                    TouchPhase::Ended | TouchPhase::Cancelled => {
+                        self.devices.fingers.lift(touch.id);
+                    }
+                }
             }
             WindowEvent::RedrawRequested => match self.frame() {
                 Ok(true) => {

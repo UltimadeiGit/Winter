@@ -10,6 +10,8 @@
 //! 60  motion look 0.5 0  # for that tick only
 //! 61  motion zoom 0 3    # also a motion bound to the wheel, already scaled
 //! 70  tap 1/jump         # on the first gamepad, where 0 is the keyboard and mouse
+//! 80  touch 0 1.2 -0.5   # finger 0 lands there, or moves there, as `Touch::at` has it
+//! 85  lift 0             # and is lifted
 //! 90  shot jumping.png
 //! 120 end
 //! ```
@@ -27,6 +29,8 @@ enum Step {
     Tap(String),
     Axis(String, Vec2),
     Motion(String, Vec2),
+    Touch(u64, Vec2),
+    Lift(u64),
     Shot(PathBuf),
 }
 
@@ -62,12 +66,17 @@ impl Script {
                 let number = |v: &str| v.parse().map_err(|_| fail("needs two numbers"));
                 Ok(Vec2::new(number(x)?, number(y)?))
             };
+            let finger = |id: &str| -> Result<u64, Error> {
+                id.parse().map_err(|_| fail("needs the number of a finger"))
+            };
             let step = match *words {
                 ["press", name] => Step::Press(name.into()),
                 ["release", name] => Step::Release(name.into()),
                 ["tap", name] => Step::Tap(name.into()),
                 ["axis", name, x, y] => Step::Axis(name.into(), pair(x, y)?),
                 ["motion", name, x, y] => Step::Motion(name.into(), pair(x, y)?),
+                ["touch", id, x, y] => Step::Touch(finger(id)?, pair(x, y)?),
+                ["lift", id] => Step::Lift(finger(id)?),
                 ["shot", path] => Step::Shot(path.into()),
                 ["end"] => {
                     end = Some(tick);
@@ -103,8 +112,12 @@ impl Script {
         for (_, step) in self.steps[first..].iter().take_while(|(t, _)| *t == tick) {
             match step {
                 Step::Shot(path) => shots.push(path.clone()),
+                Step::Touch(..) | Step::Lift(_) => {
+                    apply(step, input);
+                }
                 step => {
-                    let (device, name) = split(step.name().expect("only pictures have none"));
+                    let (device, name) =
+                        split(step.name().expect("only pictures and fingers have none"));
                     apply(step, &mut each[device]);
                     // All together, as real devices are: whatever any of them holds is
                     // held, and of the gamepads the most tilted stick counts.
@@ -136,7 +149,7 @@ impl Step {
         match self {
             Self::Press(name) | Self::Release(name) | Self::Tap(name) => Some(name),
             Self::Axis(name, _) | Self::Motion(name, _) => Some(name),
-            Self::Shot(_) => None,
+            Self::Touch(..) | Self::Lift(_) | Self::Shot(_) => None,
         }
     }
 }
@@ -156,6 +169,14 @@ fn apply(step: &Step, input: &mut Input) -> bool {
         Step::Tap(name) => input.set_held(split(name).1, false, true),
         Step::Axis(name, value) => input.set_axis(split(name).1, *value),
         Step::Motion(name, value) => input.add_motion(split(name).1, *value),
+        Step::Touch(id, at) => {
+            input.fingers.touch(*id, *at);
+            true
+        }
+        Step::Lift(id) => {
+            input.fingers.lift(*id);
+            true
+        }
         Step::Shot(_) => true,
     }
 }
@@ -245,6 +266,28 @@ mod tests {
                 ([no, no, yes], half),
             ]
         );
+    }
+
+    #[test]
+    fn fingers_land_move_and_lift() {
+        let text = "0 touch 3 1 0\n1 touch 3 1 0.5\n2 lift 3\n2 touch 3 -1 0\n2 lift 3\n4 end";
+        let script = Script::parse(text, &bindings()).unwrap();
+        let mut input = Input::new(&bindings());
+        let mut each = vec![input.clone()];
+        let seen: Vec<Vec<_>> = (0..script.end())
+            .map(|tick| {
+                script.play(tick, &mut input, &mut each);
+                let touches = input.touches().iter();
+                touches
+                    .map(|t| (t.from.x, t.at.y, t.began, t.ended))
+                    .collect()
+            })
+            .collect();
+        // One that lands and is lifted between two ticks is there for one, and isn't the one before it
+        // though it has the same number.
+        let last = vec![(1.0, 0.5, false, true), (-1.0, 0.0, true, true)];
+        let (lands, moves) = ((1.0, 0.0, true, false), (1.0, 0.5, false, false));
+        assert_eq!(seen, [vec![lands], vec![moves], last, vec![]]);
     }
 
     #[test]
