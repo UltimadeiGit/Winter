@@ -1,0 +1,85 @@
+// For tests/compiled.rs: sums of every kind, and the places where a rule can have them.
+#using "sums.gm"
+var ::day:int;
+var ::rain:double;
+
+function apart(a:Plant, b:Plant) : double {
+  def var x:double = a.x - b.x; def var y:double = a.y - b.y;
+  return (Math::sqrt(x * x + y * y));
+}
+function fed(p:Plant) : double {
+  def var sum:double = 0;
+  for (r:Root in outgoing(p, Root)) { if (r.strength < 0.1) { continue; } sum = sum + r.strength; if (sum > 50) { break; } }
+  return (sum);
+}
+function tallest(p:Plant) : Plant {
+  def best:Plant = null;
+  for (q:Plant in adjacent(p, Root, Plant)) { if (best == null || q.height > best.height) { best = q; } }
+  return (best);
+}
+function rings(p:Plant) : int {
+  def var sum:int = 0;
+  for (i:int in p.rings) { sum = sum + i; }
+  for (i:int in [3:1]) { sum = sum * 3 - i; }
+  def var n:int = 0;
+  while (n < 4) { n = n + 1; sum = sum + n % 3; }
+  return (sum);
+}
+function deep(var n:int) : int { if (n <= 0) { return (0); } return (1 + deep(n - 1)); }
+
+rule Plant(var n:int) {
+  modify {
+    p:Plant@(x = Math::sin((double)n) * 9, y = Math::cos((double)n * 1.7) * 9, height = 1 + (double)(n % 5) / 4, buds = n % 7);
+    t:Tree@(x = Math::sin((double)n * 2.3) * 9, y = (double)(n % 9), age = n);
+    p -:Root@(strength = Math::pow(0.9, (double)n))-> t; t -:Vine-> p; p -:Touch- t; p -:Root-> t;
+    ---
+    eval { p.rings.add(n); p.rings.add(n * n); if (n % 3 == 0) { p.heaviest = t; } }
+  }
+}
+// Writes to everything, and changes nothing.
+rule Nudge { p:Plant; modify { eval { p.x = p.x; } } }
+rule Fence { modify { :Hedge@(x = 2, y = 2); :Gate; --- eval { ::day = 0; ::rain = 0.25; } } }
+rule Reach {
+  a:Plant; b:Plant; if { apart(a, b) < 4.0 && a.height <= b.height * 1.5; typeof(b) >= Tree || b.buds != 3; }
+  negative { a -:Root-> b; }
+  modify { a -r:Root-> b; --- eval { r.strength = Math::max(0.05, 1 / (1 + apart(a, b))); } }
+}
+rule Grow {
+  p:Plant; if { !p.asleep && p.weather != Weather::frost; }
+  modify {
+    eval {
+      def var food:double = fed(p) + ::rain;
+      def var many:int = countIncident(p, Root);
+      if (food > 1) { p.height = p.height + Math::log(food) * 0.1; p.buds = p.buds + many; }
+      else if (p.buds > 0) { p.buds = p.buds - 1; } else { p.asleep = true; }
+      for (i:int in [1:many]) { if (i == 3) { break; } p.x = p.x + (double)i * 0.01; }
+      def var round:int = 0;
+      while (round < 3) { round = round + 1; p.y = p.y * 0.99; }
+      p.weather = food > 2 ? Weather::wet : p.weather;
+      p.heaviest = tallest(p);
+      if (p.rings.size() > 0) { p.rings[0] = rings(p) % 1000; }
+    }
+  }
+}
+// What a loop goes through is found out before its body changes it.
+rule Prune {
+  p:Plant; if { countOutgoing(p, Root) > 4; }
+  modify { eval { for (r:Root in outgoing(p, Root)) { if (r.strength < 0.3) { rem(r); ::day = ::day + 100; } else { r.strength = r.strength * 0.9; } } } }
+}
+// The planner looks for `best`, so this condition isn't taken away from it.
+rule Lean { p:Plant; best:Plant; if { best == p.heaviest; } modify { eval { p.x = (p.x + best.x) / 2; } } }
+// Where there is nothing heaviest, this goes wrong, and says so.
+rule Wrong { p:Plant; if { p.heaviest.height > 1.2; } modify { eval { p.height = p.height - 0.1; } } }
+rule Divide { p:Plant; modify { eval { p.buds = 7 / (p.buds - 2); p.asleep = deep(p.buds) > 4; } } }
+rule Wake {
+  p:Plant; g:Gate; if { p.asleep; g.open == (::day % 2 == 0); }
+  alternative { Old { if { typeof(p) > Plant; } modify { eval { p.buds = 2; } } } Young { if { typeof(p) == Plant; } modify { eval { p.buds = 1 - 2 * -1; } } } }
+  modify { ---
+    eval { p.asleep = false; g.open = !g.open; }
+  }
+}
+rule Day {
+  modify { ---
+    exec([Reach] ;> [Grow] ;> [Prune] ;> [Lean] ;> ([Wrong] | true) ;> [Divide] ;> Wake* ;> { ::day = ::day + 1; ::rain = Math::abs(Math::sin((double)::day)); });
+  }
+}

@@ -381,6 +381,18 @@ You do not write plans, but you feel them:
 - a rule with two parts that nothing joins looks at every pair, and no shortcut helps;
 - an engine keeps a plan until the graph's size has changed about threefold, so an engine made earlier can find another match first than one made now ([[crates/winter-graph/src/plan.rs#still-suits]]).
 
+## compiled-rule
+kind: concept
+needs: concept:condition concept:eval concept:search-plan
+up: e1e955dc
+
+**A rule whose conditions and sums were turned into Rust when the program was built.** It means exactly what it means interpreted, and is only faster. A program opts in by writing the Rust in its `build.rs` and handing it over as it starts ([[crates/winter-graph/src/compiled.rs#file]]).
+
+Three things keep it safe:
+- the interpreter is always there, and does whatever the Rust doesn't, or gives up on;
+- each piece has a mark, and one that no longer suits the rule file isn't used ([[crates/winter-graph/src/compiled.rs#with-compiled]]);
+- `program.compare_compiled()` does everything both ways and names the first rule that differs ([[crates/winter-graph/src/compiled.rs#twin]]).
+
 ## paged-storage
 kind: concept
 needs: concept:snapshot

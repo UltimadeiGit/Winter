@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::{
     Engine, Graph, NodeId, Program, TypeId, Value,
     code::*,
+    compiled::{Piece, Work, sign},
     engine::{Applied, Parts, found_at},
     graph::NONE,
     syntax::ast::{Apply, Join},
@@ -285,6 +286,11 @@ impl Engine {
         Flow::Next
     }
 
+    /// One statement alone.
+    pub(crate) fn one(&mut self, program: &Program, graph: &mut Graph, statement: &Statement) {
+        self.statement(program, graph, statement);
+    }
+
     fn statement(&mut self, program: &Program, graph: &mut Graph, statement: &Statement) -> Flow {
         match statement {
             Statement::Set(place, value) => {
@@ -409,6 +415,18 @@ impl Engine {
             }
             Statement::Execute(sequence) => {
                 self.sequence(program, graph, sequence);
+            }
+            Statement::Ready(rule, ready, body) => {
+                if program.twin {
+                    self.twin_body(program, graph, (rule, *ready), body);
+                } else {
+                    ready(&mut Work {
+                        engine: self,
+                        program,
+                        graph,
+                        body,
+                    });
+                }
             }
         }
         Flow::Next
@@ -835,6 +853,21 @@ impl Engine {
                     None => self.truth(program, graph, long),
                 }
             }
+            Op::Ready(ready) => {
+                let frame = &self.values[self.base..];
+                let truth = match ready.piece {
+                    Piece::Truth(truth) => truth(graph, frame),
+                    _ => return self.eval(program, graph, op) == Value::Boolean(true),
+                };
+                match truth {
+                    Some(truth) if !program.twin => truth,
+                    truth => {
+                        let long = self.truth(program, graph, &ready.long);
+                        self.compare(&ready.rule, truth.map(Value::Boolean), &long.into());
+                        long
+                    }
+                }
+            }
             Op::CompareDoubles(compare, a, b) => {
                 let a = self.double(program, graph, a);
                 compare.holds(a, self.double(program, graph, b))
@@ -1080,6 +1113,17 @@ impl Engine {
             Op::Not(_) | Op::And(..) | Op::Or(..) | Op::CompareDoubles(..) | Op::Flat(_) => {
                 Value::Boolean(self.truth(program, graph, op))
             }
+            Op::Ready(ready) => match ready.piece {
+                Piece::Worth(worth) => match worth(graph, &self.values[self.base..]) {
+                    Some(value) if !program.twin => value,
+                    value => {
+                        let long = self.eval(program, graph, &ready.long);
+                        self.compare(&ready.rule, value, &long);
+                        long
+                    }
+                },
+                _ => Value::Boolean(self.truth(program, graph, op)),
+            },
             Op::DoubleArithmetic(..) => Value::Double(self.double(program, graph, op)),
             Op::Negate(value) => match self.eval(program, graph, value) {
                 Value::Int(i) => Value::Int(i.wrapping_neg()),
@@ -1193,7 +1237,7 @@ impl Engine {
             Builtin::Tan => Some(libm::tan as _),
             Builtin::Arctan => Some(libm::atan as _),
             Builtin::Log => Some(libm::log as _),
-            Builtin::Sign => Some((|x: f64| if x == 0.0 { 0.0 } else { x.signum() }) as _),
+            Builtin::Sign => Some(sign as _),
             _ => None,
         };
         if let Some(function) = double {

@@ -266,7 +266,7 @@ Writing `[Link]` in `Go` instead ends too, and gives nine ropes the first time. 
 ## make-arcsin
 kind: activity make
 about: [[crates/winter-graph/src/rewrite.rs#builtins]]
-up: 6bdedc43
+up: 6819a4b7
 
 **Give rules a new function, `Math::arcsin`.** It takes a number and gives one, as `Math::arctan` does.
 
@@ -281,7 +281,7 @@ Before you write, follow `Arctan` through the crate. How many places know of it,
 When it works, ask the tutor to review it. Then think about `Math::arcsin(2)`: what should a rule get?
 
 ### hints
-Search the copy for `Arctan`. One place gives it a name inside the engine, one says what it takes and gives, and one does the work.
+Search the copy for `Arctan`. One place gives it a name inside the engine, one says what it takes and gives, and one does the work. Those in `write.rs` are only for rules that are compiled, and it works without them.
 
 ### check
 ```
@@ -298,6 +298,8 @@ Three lines:
 3. `rewrite.rs`, in `builtin`: `Builtin::Arcsin => Some(libm::asin as _),`. `f64::asin` works too, but comes out a little differently on another system ([[crates/winter-graph/src/rewrite.rs#sums]]).
 
 The parser needs nothing: it takes any `Name::other(...)` for a call, and leaves the checker to know the name.
+
+A compiled rule that uses it is interpreted there. To have Rust for it as well, it needs its type and its text in `write.rs`, as `Arctan` has ([[crates/winter-graph/src/write.rs#expressions]]).
 
 Without the third it still compiles, and only fails when a rule uses it: `cannot work out Arcsin: something is null, deleted or out of range`. The `match` ends with a case for everything else, so the compiler cannot point at what is missing. That is why a new function should come with a line in `tests/fixtures/meaning.grg` ([[crates/winter-graph/tests/rules.rs#file]]).
 

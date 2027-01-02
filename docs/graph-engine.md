@@ -99,9 +99,17 @@ Times in milliseconds, with GrGen warmed up, on a Ryzen 5600X.
 Matching and changing structure are level or faster. **Arithmetic is slower**, by
 up to four times in rules that do little else, as GrGen compiles expressions to
 machine code while Winter walks a tree, at about 4 ns a step. Conditions in patterns
-are the exception: those over numbers and truths are turned into flat code. Doing the same
-for `eval` is the next thing to try. The table is from before that, and from before
-the shortcuts below.
+are the exception: those over numbers and truths are turned into flat code. The
+table is from before that, and from before the shortcuts below.
+
+**A program can be built with its rules**, which makes up for it. `program.write_rust(...)`
+in a `build.rs` writes Rust for the conditions, values and `eval`s of the rules it is
+given, and `program.with_compiled(...)` uses that as the program starts. The example
+`compiled` measures it: a rule with a distance as its condition took 1.1 ms in place of 3.6
+for all pairs of 120 plants, and one with many sums in its `eval` 0.38 in place of 0.72. The
+rules mean the same, and the rule files are still read: one that was changed since is
+interpreted until the next build. The notes on `crates/winter-graph/src/compiled.rs` say how
+to set it up.
 
 A game has hundreds of rules, and in any tick most have nothing to do. Two shortcuts
 keep those cheap:

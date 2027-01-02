@@ -59,7 +59,7 @@ Run `cargo run --release -p winter-graph --example storage` and compare. Then re
 ## step-checker
 kind: step
 visit: [[crates/winter-graph/src/check.rs#passes]]
-up: 98dd6a9a
+up: d9ebbacd
 
 **6. From tree to program.** The checker finds mistakes and, in the same go, turns names into numbers: each node of a pattern gets a *slot* ([[crates/winter-graph/src/code.rs#slot]]). From here on, the engine never looks up the name of a node or an attribute.
 

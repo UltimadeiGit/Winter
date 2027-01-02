@@ -2,6 +2,7 @@
 
 mod check;
 mod code;
+pub mod compiled;
 mod engine;
 mod flat;
 mod graph;
@@ -13,6 +14,7 @@ mod rewrite;
 mod stack;
 pub mod syntax;
 mod value;
+mod write;
 
 pub use code::Program;
 pub use engine::{Engine, Event, Firing, Match, OnStep, RuntimeError};

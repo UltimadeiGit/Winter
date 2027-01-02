@@ -1,0 +1,12 @@
+// A garden, whose rules do sums of every kind.
+enum Weather { dry, wet, frost }
+node class Plant {
+  x:double; y:double; height:double = 1; buds:int; weather:Weather = Weather::dry; asleep:boolean;
+  rings:array<int> = array<int>[]; heaviest:Plant;
+}
+node class Tree extends Plant { age:int = 3; }
+node class Hedge extends Tree;
+node class Gate { open:boolean; }
+directed edge class Root { strength:double = 0.5; }
+directed edge class Vine extends Root;
+undirected edge class Touch;

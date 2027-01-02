@@ -4,14 +4,14 @@ Notes on checked rules: what the checker makes and the engine runs.
 at: file
 kind: overview
 concepts: rule pattern
-hash: d217a52e6761
+hash: 17cd3e4ceffa
 
 The language between the two halves. [[crates/winter-graph/src/check.rs#file]] turns text into these types, [[crates/winter-graph/src/plan.rs#file]] and [[crates/winter-graph/src/engine.rs#file]] run them. Compare [[crates/winter-graph/src/syntax/ast.rs#file]], the same rules *before* checking. Here names have become numbers, types are settled, and every shorthand is spelled out.
 
 It is a good place to begin if you want to add something to the language: decide first what it should look like here.
 
 ## slot
-at: 7-20
+at: 11-24
 sym: pub(crate) type Slot
 kind: purpose
 concepts: rule
@@ -23,31 +23,33 @@ Two meanings of "slot" meet in this crate. Here it is where a **variable** is ke
 `ClassSet` is all classes an element may have, worked out in advance. The matcher only looks up a bit, however complicated `T\(A + B)` was.
 
 ## builtins
-at: 52-84
+at: 56-88
 sym: pub(crate) enum Builtin {
 kind: usage
 concepts: computation
 hash: 87bb129a568d
-up: 6a57258d
+up: f5b715b5
 
 Functions built into the language. `Way` says which edges: `countIncoming` is `Count(Way::In)`. For the steps to add one, see [[crates/winter-graph/src/rewrite.rs#builtins]].
 
 ## op
-at: 111-185
+at: 115-189
 sym: pub(crate) enum Op {
 kind: purpose invariant
 concepts: eval condition
-hash: d4215f588fd5
-up: 5c42b25d
+hash: 9654b8fd5640
+up: e054c99f
 
 An expression, as a tree. `CompareDoubles` and `DoubleArithmetic` say the same as `Compare` and `Arithmetic`, but promise that both sides are doubles, which is much faster.
 
 `Flat` is a condition with a faster way to the same answer ([[crates/winter-graph/src/flat.rs#file]]). It is only made for whole conditions of patterns, after checking ([[#program]]). An `Equal` is left alone, since the planner looks for one: it can say which element something is ([[crates/winter-graph/src/plan.rs#search]]).
 
+`Ready` is the same again, with Rust that the program was built with ([[crates/winter-graph/src/compiled.rs#ready]]).
+
 **`parts` must give everything an expression is worked out from.** `slots` and `is_quiet` go through it. The planner puts a condition where all of them are known ([[crates/winter-graph/src/plan.rs#settle]]). An `Op` whose `parts` forget one is tested too early, on a leftover or null. The match has no catch-all, so the compiler asks you about a new `Op`. It cannot see whether your answer is right. An `Op` that draws a random number or changes the graph must also be named in `is_quiet`, and there the compiler does *not* ask ([[#quiet]]).
 
 ## sequence
-at: 257-299
+at: 266-308
 sym: pub(crate) enum Sequence {
 kind: rationale
 concepts: sequence
@@ -57,7 +59,7 @@ up: 8048e181
 `A ;> B ;> C` is one `Each` with a list, and not nested pairs as it was parsed. A game's tick can be a long row of rules, and nested pairs went as deep into the stack as the list was long ([[crates/winter-graph/src/check.rs#sequences]]).
 
 ## element
-at: 306-352
+at: 315-361
 sym: pub(crate) struct Element {
 kind: purpose
 concepts: pattern isomorphic negative
@@ -73,7 +75,7 @@ A pattern, taken apart: `elements` to find, `links` that say which edge joins wh
 - `is_quiet` says whether a search for it may be cut short ([[#quiet]]).
 
 ## quiet
-at: 374-392
+at: 383-401
 sym: /// Fills in `is_quiet`
 kind: invariant rationale
 concepts: random search-plan negative
@@ -87,7 +89,7 @@ It leaves out nested patterns and `yield`s, as those only run once every element
 Three shortcuts rest on it: [[crates/winter-graph/src/engine.rs#matches]], [[crates/winter-graph/src/engine.rs#absence-panic]] and [[crates/winter-graph/src/plan.rs#rare]].
 
 ## parts
-at: 405-425
+at: 414-434
 sym: pub(crate) enum Part {
 kind: purpose
 concepts: alternative iterated subpattern
@@ -99,7 +101,7 @@ Nested patterns with results of their own. `site` is the number under which [[cr
 `slots` in `Repeated` is the range of variables that belongs to one repetition and is saved for each.
 
 ## rewrite
-at: 482-503
+at: 491-512
 sym: pub(crate) struct Rewrite {
 kind: purpose
 concepts: rule
@@ -111,21 +113,23 @@ A `modify`, sorted into lists by kind. The source order is gone, except within e
 `only_evaluates` is a promise that the rest is empty.
 
 ## rule
-at: 511-528
+at: 520-537
 sym: pub(crate) struct Rule {
 kind: purpose
 concepts: rule
-hash: e6b540e3b5c2
+hash: 6116f44b7502
 up: c87c5d29
 
 A rule and a subpattern are the same thing here. A `test` is a rule with `changes` false. The word `test` is not kept: the parser has seen to it that its `modify` is empty but for a `return`, and that those of nested patterns are too ([[crates/winter-graph/src/syntax/parser.rs#rule-item]]).
 
+`types` says what each variable holds, where that is known. `None` is no mistake: an element without a name has none.
+
 ## program
-at: 544-579
+at: 561-596
 sym: pub struct Program {
 kind: usage
 concepts: host-graph
-hash: 1b868a4f0ae9
+hash: 9d86423c2a63
 up: b2cacf9b
 
 A checked rule file. It never changes, so put it in an `Arc` and share it between threads and engines.

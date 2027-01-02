@@ -2,7 +2,11 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use crate::{Model, TypeId, Value, ValueType, flat::Flat};
+use crate::{
+    Model, TypeId, Value, ValueType,
+    compiled::{Body, Ready},
+    flat::Flat,
+};
 
 /// Where a variable or element is kept, counted from the start of the frame of
 /// the rule, subpattern, function or procedure it belongs to.
@@ -146,6 +150,8 @@ pub(crate) enum Op {
     Builtin(Builtin, Vec<Op>),
     /// A condition, and a faster way to the same answer.
     Flat(Box<(Flat, Op)>),
+    /// The same, with Rust that was written for it.
+    Ready(Box<Ready>),
 }
 
 impl Op {
@@ -172,7 +178,7 @@ impl Op {
 
     /// Calls `found` with everything this is worked out from, but not with what
     /// those are worked out from in turn.
-    fn parts(&self, found: &mut dyn FnMut(&Op)) {
+    pub(crate) fn parts(&self, found: &mut dyn FnMut(&Op)) {
         let mut each = |ops: &[&Op]| ops.iter().for_each(|op| found(op));
         match self {
             Op::Slot(_) | Op::Const(_) | Op::Global(_) | Op::CopyGraph(None) => {}
@@ -187,6 +193,7 @@ impl Op {
             | Op::TypeOf(a)
             | Op::CopyGraph(Some(a)) => each(&[a]),
             Op::Flat(both) => each(&[&both.1]),
+            Op::Ready(ready) => each(&[&ready.long]),
             Op::Index(a, b)
             | Op::And(a, b)
             | Op::Or(a, b)
@@ -252,6 +259,8 @@ pub(crate) enum Statement {
     Continue,
     Return(Vec<Op>),
     Execute(Sequence),
+    /// Statements that there is Rust for, with the name of their rule.
+    Ready(Arc<str>, Body, Vec<Statement>),
 }
 
 #[derive(Clone, Debug)]
@@ -513,6 +522,8 @@ pub(crate) struct Rule {
     pub name: Arc<str>,
     pub parameters: Vec<Parameter>,
     pub frame: usize,
+    /// What each slot of the frame holds, where that is known.
+    pub types: Vec<Option<ValueType>>,
     pub pattern: Pattern,
     pub rewrite: Rewrite,
     /// Whether applying it to one match could spoil another.
@@ -523,7 +534,13 @@ pub(crate) struct Rule {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Routine {
+    pub name: Arc<str>,
+    /// How many of the first slots are given to it.
+    pub parameters: usize,
+    pub returns: Vec<ValueType>,
     pub frame: usize,
+    /// As in a rule.
+    pub types: Vec<Option<ValueType>>,
     pub body: Vec<Statement>,
 }
 
@@ -552,6 +569,8 @@ pub struct Program {
     pub(crate) functions: Vec<Routine>,
     pub(crate) procedures: Vec<Routine>,
     pub(crate) globals: Vec<(Arc<str>, ValueType)>,
+    /// Whether whoever runs it compares compiled rules with interpreted ones.
+    pub(crate) twin: bool,
 }
 
 impl Statement {

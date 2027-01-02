@@ -99,7 +99,7 @@ sym: pub struct Graph {
 kind: purpose invariant
 concepts: paged-storage
 hash: 7336a62a5520
-up: f5c34488
+up: 8df44c29
 
 Everything a world is. Cloning copies this struct, which is lists of pointers ([[crates/winter-graph/src/paged.rs#file]]). What is in here goes with a snapshot, and what is not, does not. So the state of the random numbers and the global variables are part of the world, while an engine's recorded history is not.
 

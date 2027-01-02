@@ -73,6 +73,8 @@ struct Body<'a> {
     shared: &'a Shared,
     scopes: Vec<HashMap<Arc<str>, Variable>>,
     next: Slot,
+    /// What each slot holds, where that is known.
+    types: Vec<Option<ValueType>>,
     sites: u16,
     /// Subpatterns in use here, by the name given to them.
     uses: Vec<HashMap<Arc<str>, (u16, usize)>>,
@@ -159,12 +161,12 @@ impl Program {
         let subpatterns: Vec<Rule> = subpatterns.collect();
         let functions = source.functions.iter().enumerate().filter_map(|(i, f)| {
             let returns = &shared.function_signatures[i].returns;
-            shared.noted(shared.routine(&f.parameters, returns, &f.body))
+            shared.noted(shared.routine(&f.name, &f.parameters, returns, &f.body))
         });
         let functions: Vec<Routine> = functions.collect();
         let procedures = source.procedures.iter().enumerate().filter_map(|(i, p)| {
             let returns = &shared.procedure_signatures[i].returns;
-            shared.noted(shared.routine(&p.parameters, returns, &p.body))
+            shared.noted(shared.routine(&p.name, &p.parameters, returns, &p.body))
         });
         let procedures: Vec<Routine> = procedures.collect();
         shared.stop_if_wrong()?;
@@ -176,6 +178,7 @@ impl Program {
             globals,
             rule_names: shared.rules,
             model: shared.model,
+            twin: false,
         };
         program.prepare();
         Ok(program)
@@ -320,6 +323,7 @@ impl Shared {
             name: name.text.clone(),
             parameters,
             frame: body.next as usize,
+            types: body.types,
             pattern,
             rewrite,
             changes,
@@ -329,6 +333,7 @@ impl Shared {
 
     fn routine(
         &self,
+        name: &Name,
         parameters: &[ast::Parameter],
         returns: &[ValueType],
         source: &[ast::Statement],
@@ -338,7 +343,11 @@ impl Shared {
         body.parameters(parameters)?;
         let statements = body.block(source)?;
         Ok(Routine {
+            name: name.text.clone(),
+            parameters: parameters.len(),
+            returns: body.returns,
             frame: body.next as usize,
+            types: body.types,
             body: statements,
         })
     }
@@ -384,6 +393,7 @@ impl<'a> Body<'a> {
             shared,
             scopes: vec![HashMap::new()],
             next: 0,
+            types: Vec::new(),
             sites: 0,
             uses: vec![HashMap::new()],
             kept: HashMap::new(),
@@ -401,12 +411,16 @@ impl<'a> Body<'a> {
 
     fn slot(&mut self) -> Slot {
         self.next += 1;
+        self.types.push(None);
         self.next - 1
     }
 
     fn declare(&mut self, name: &Name, value_type: Type) -> Checked<Slot> {
         let slot = self.slot();
         self.levels.insert(slot, self.within.len());
+        if let Is(value_type) = &value_type {
+            self.types[slot as usize] = Some(value_type.clone());
+        }
         let scope = self.scopes.last_mut().expect("there is always a scope");
         match scope.insert(name.text.clone(), Variable { slot, value_type }) {
             None => Ok(slot),
