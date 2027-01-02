@@ -5,7 +5,7 @@ at: file
 kind: overview subgoals
 concepts: game-loop fixed-step yarn-conserved
 hash: d0e0e4874994
-up: 633a5fb6
+up: 445b05c6
 
 The game as the engine sees it: `Selvedge` implements [[winter:crates/winter-app/src/run.rs#game-trait|Game]]. It decides *where* and *when*. The rules decide *whether* ([[rules/selvedge.grg]]), and [[src/world.rs]] carries it out.
 

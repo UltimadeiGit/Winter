@@ -5,7 +5,7 @@ at: file
 kind: overview subgoals
 concepts: game-loop fixed-step proof
 hash: b152c474956e
-up: 633a5fb6
+up: 445b05c6
 
 `Bylaw` is the game as Winter sees it ([[winter:crates/winter-app/src/run.rs#game-trait]]). A tick is spent in one of two ways ([[#tick]]):
 - **walking**: move ([[#walk]]), press buttons ([[#act]]), and now and then let the world take a step ([[#step]]);

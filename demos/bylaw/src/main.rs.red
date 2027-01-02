@@ -24,7 +24,7 @@ sym: fn run()
 kind: usage runtime
 concepts: scripted-play fixed-step
 hash: 8cd1c3df3417
-up: 923dc966
+up: c0471179
 
 - `bylaw` opens a window ([[winter:crates/winter-app/src/run.rs#run-window]]).
 - `bylaw run SCRIPT FOLDER` plays a file of input without one and saves the pictures it asks for ([[winter:crates/winter-app/src/run.rs#run-script]]). It ends by printing [[src/game.rs#describe]]: where you are, whether you are free, and all five laws. For checking a change that line is often enough, and without `shot`s no GPU is needed.

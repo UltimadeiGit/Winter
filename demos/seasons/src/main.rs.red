@@ -34,7 +34,7 @@ sym: fn run()
 kind: usage
 concepts: scripted-play
 hash: 64ee191cf971
-up: 0e238cba
+up: 9d69642f
 
 - `seasons`: a window ([[winter:crates/winter-app/src/run.rs#run-window]]).
 - `seasons run SCRIPT FOLDER`: play a script, save its pictures, print one line about how things stand at the end ([[winter:crates/winter-app/src/run.rs#run-script]], [[src/game.rs#describe]]). See [[demo:a-year-from-one-spot]].

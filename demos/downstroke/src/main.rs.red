@@ -23,11 +23,11 @@ at: 46-92
 sym: /// Plays the game, and says
 kind: purpose usage
 hash: aaabf6dc06e8
-up: 633a5fb6
+up: 445b05c6
 
-A game wrapped round the game, for `--frames N`. It passes every call on and measures it, then prints when it's dropped, after the window has closed. Two numbers: how even the frames were, and how much of that was the game's own work.
+A game wrapped round the game, for `--frames N`. It passes on and measures every tick and view, then prints when it's dropped, after the window has closed. Two numbers: how even the frames were, and how much of that was the game's own work.
 
-It's a good example of how small the `Game` trait is ([[winter:crates/winter-app/src/run.rs#game-trait]]). The first 60 frames are left out, and with 60 or fewer it says nothing.
+It's a good example of how small the `Game` trait is ([[winter:crates/winter-app/src/run.rs#game-trait]]). What is optional in that trait, such as a changing title, isn't passed on, as this game has none of it. The first 60 frames are left out, and with 60 or fewer it says nothing.
 
 ## look
 at: 101-111

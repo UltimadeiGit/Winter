@@ -5,7 +5,7 @@ at: file
 kind: overview usage
 concepts: scripted-play
 hash: 6626bfea833c
-up: 9002f812
+up: 401583d0
 
 A thin program: read the arguments, make a `Selvedge`, and hand it to the engine, in a window ([[winter:crates/winter-app/src/run.rs#run-window]]) or with a script and no window ([[winter:crates/winter-app/src/run.rs#run-script]]). The game is in [[src/game.rs]].
 
