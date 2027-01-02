@@ -494,6 +494,7 @@ mod tests {
             pads: None,
             sony: None,
             known: Vec::new(),
+            fingers: Fingers::default(),
         };
         (bindings, input, devices)
     }

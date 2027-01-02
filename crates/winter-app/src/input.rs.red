@@ -4,7 +4,7 @@ Notes on input: actions, axes and motions, by name.
 at: file
 kind: overview
 concepts: scripted-play
-hash: b1aad39eef29
+hash: 4f7abac8868e
 up: 39b24af0
 
 Games never ask "is the E key down?". They ask "is `cast` pressed?" ([[#bindings]]). This file maps physical buttons, sticks and mice to those names each tick, and supports keyboard, mouse, mouse wheel and gamepads (including PlayStation controllers, in [[crates/winter-app/src/sony.rs]]).
@@ -161,7 +161,7 @@ Sticks of Sony pads arrive as they are, from [[crates/winter-app/src/sony.rs#rea
 at: 469-580
 sym: #[cfg(test)]
 kind: usage
-hash: 4d0a0a5d82ee
+hash: 17f5d2a5aedc
 
 These build a `Devices` by hand with `pads: None, sony: None`, or a `Sony` whose sticks are made up, so they need no hardware. Each name is a promise other code relies on. `devices_can_be_told_apart` is the one to read for how numbers are given out: Sony pads 7 and 3 become devices 1 and 2, by order of arrival ([[#desk]]). `the_wheel_turns_once_and_only_on_the_desk` checks that notches are scaled, added up, seen by one tick only, and not by a gamepad's own `Input`.
 
