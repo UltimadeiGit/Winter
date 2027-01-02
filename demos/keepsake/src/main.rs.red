@@ -5,7 +5,7 @@ at: file
 kind: overview
 concepts: game-loop scripted-play
 hash: e98d97d6f9ec
-up: 99b79ae1
+up: a0e1d0db
 
 Reads the arguments, makes a [[src/game.rs#keepsake-struct|Keepsake]] and hands it to one of the engine's two loops: a window ([[winter:crates/winter-app/src/run.rs#run-window]]) or a script. All else is in the other three modules: `world` (the graphs), `game` (you), and `draw` with `shapes` (the picture).
 

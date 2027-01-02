@@ -5,7 +5,7 @@ at: file
 kind: overview
 concepts: game-loop
 hash: 6378b94b3638
-up: 54305c1f
+up: c0887b95
 
 The entry point. It reads arguments, builds a [[winter:crates/winter-app/src/run.rs#config|Config]], makes the game ([[src/game.rs#new]]), and hands it to Winter. Winter owns the loop from then on: there is no `while running` in the game's own code ([[winter:concept:game-loop]]).
 
@@ -32,7 +32,7 @@ sym: let config = Config
 kind: usage
 concepts: fixed-step
 hash: 53648878cdbb
-up: 62d7179d
+up: 06c0029e
 
 Two ways to run the same game:
 - `redraw`: open a window with live input ([[winter:crates/winter-app/src/run.rs#run-window]]).

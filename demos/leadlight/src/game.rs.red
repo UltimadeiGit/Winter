@@ -5,7 +5,7 @@ at: file
 kind: overview subgoals
 concepts: window-graph winter:game-loop winter:fixed-step
 hash: 2884a3e0f0d0
-up: 633a5fb6
+up: 445b05c6
 
 `Leadlight` is the game as Winter sees it ([[winter:crates/winter-app/src/run.rs#game-trait]]). The parts, in the order you'd want to read them:
 1. **Each tick** ([[#tick]]): fly, act, and 30 times a second run the rules.

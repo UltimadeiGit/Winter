@@ -5,7 +5,7 @@ at: file
 kind: overview subgoals
 concepts: game-loop picture-copy ways
 hash: 93924861db6c
-up: 633a5fb6
+up: 445b05c6
 
 The game as Winter sees it: a value with `tick` and `view` ([[winter:crates/winter-app/src/run.rs#game-trait]]). It knows nothing of how things grow. It turns input into strokes, moves the traveller along ways, and shows the copy of the world that [[src/world.rs]] keeps.
 

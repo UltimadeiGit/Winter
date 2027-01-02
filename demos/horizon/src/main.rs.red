@@ -15,7 +15,7 @@ at: 46-57
 sym: fn run() -> Result
 kind: usage
 hash: 7813d3c0933a
-up: 2e5118c8
+up: 305acdbc
 
 Everything that doesn't begin with `--` is a word, and the words choose the mode.
 

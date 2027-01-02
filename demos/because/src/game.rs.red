@@ -221,7 +221,7 @@ sym: fn tick(&mut self, tick: &Tick) {
 kind: runtime
 concepts: game-loop fixed-step
 hash: fb12af5d17eb
-up: 633a5fb6
+up: 445b05c6
 
 The usual `tick` of a Winter game ([[winter:crates/winter-app/src/run.rs#game-trait]]). A few things hide in it:
 - **the button only skips after a moment**: 0.3 s in an opening, 0.15 s in a shot, 4 s at the end. Otherwise the press that pulled a thread would skip the first picture;

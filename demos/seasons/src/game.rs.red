@@ -5,7 +5,7 @@ at: file
 kind: overview subgoals
 concepts: game-loop two-clocks look-not-graph
 hash: 6f281bafd29c
-up: 1526cf47
+up: 0f249dff
 
 `Seasons` is the game as Winter sees it: it implements [[winter:crates/winter-app/src/run.rs#game-trait|Game]]. It owns your body, the camera and the latest [[src/look.rs#look-struct|Look]], and no graph. What it wants done to the world, it sends to [[src/flow.rs#file]].
 

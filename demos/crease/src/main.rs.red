@@ -44,9 +44,9 @@ at: 117-176
 sym: /// Plays a game for some frames
 kind: runtime pitfall
 hash: 5b5fc5b26a2b
-up: 17b24e20
+up: 6b2acd39
 
-A `Game` round the game: it passes everything on and holds a stopwatch. That is all it takes, since a game is just a value with three methods ([[winter:crates/winter-app/src/run.rs#game-trait]]).
+A `Game` round the game: it passes on what every game must have and holds a stopwatch. That is all it takes, since a game is just a value with three methods, and a few more that are optional ([[winter:crates/winter-app/src/run.rs#game-trait]]).
 
 It prints two rows: the time from frame to frame, and how much of that the game took by itself. The first 40 are left out.
 

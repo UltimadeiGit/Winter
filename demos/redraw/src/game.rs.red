@@ -5,7 +5,7 @@ at: file
 kind: overview subgoals
 concepts: game-loop fixed-step
 hash: 7f75b54b7fb7
-up: 633a5fb6
+up: 445b05c6
 
 This file is the game as Winter's app layer sees it: `Redraw` implements the engine's [[winter:crates/winter-app/src/run.rs#game-trait|Game]] trait, so the engine calls `tick` at a fixed rate and `view` once per frame ([[winter:concept:fixed-step]]).
 
@@ -23,7 +23,7 @@ at: 15-20
 sym: const GRAVITY
 kind: purpose pitfall
 hash: 480750b1e38c
-up: 3312989f
+up: a5dff818
 
 `TICK` is the period of the **rule** tick, about 11 a second, separate from the engine's 120 ticks a second ([[winter:crates/winter-app/src/run.rs#config]]). The wave in [[rules/redraw.grg#tick]] moves one ring per rule tick, so `TICK` sets how fast redraws spread.
 
