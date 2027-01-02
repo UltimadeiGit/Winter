@@ -4,9 +4,9 @@ Notes on running a game: the loop, in a window or from a script.
 at: file
 kind: overview
 concepts: game-loop fixed-step scripted-play
-hash: f160c7b68850
+hash: 9ff64d1504be
 
-Winter owns the game loop. A game implements [[#game-trait]] and hands itself to [[#run-window]] or [[#run-script]], which call its methods at the right times. Coming from Unity, this is the part of the engine you never see there; here it's under 400 readable lines.
+Winter owns the game loop. A game implements [[#game-trait]] and hands itself to [[#run-window]] or [[#run-script]], which call its methods at the right times. Coming from Unity, this is the part of the engine you never see there; here it's under 500 readable lines.
 
 The two runners share the trait and nothing else. [[#run-script]] is a plain `for` loop and the quickest way to see what a tick is. The window's loop is the same thing with a clock, real devices and a screen round it: [[#frame]] is its heart, and [[#events]] turns the system's messages into input.
 
@@ -122,7 +122,7 @@ concepts: game-loop
 
 The game only says what it wants, each frame, and never holds the window. [[#frame]] passes on changes alone: if the system refuses, or somebody leaves fullscreen by other means, it isn't asked again every frame.
 
-`Borderless` is a window as large as the screen. `Exclusive` sets the screen to a mode of its own, with the pixels it has now, so nothing is scaled, and at its highest rate. That can be another rate than before, so the pacer starts anew ([[#refresh]]). Wayland has no exclusive modes, and there it falls back to borderless. (That is from winit's documentation, and not tried.)
+`Borderless` is a window as large as the screen, which is kept in front of the taskbar of Windows ([[crates/winter-app/src/front.rs#file]]). `Exclusive` sets the screen to a mode of its own, with the pixels it has now, so nothing is scaled, and at its highest rate. That can be another rate than before, so the pacer starts anew ([[#refresh]]). Wayland has no exclusive modes, and there it falls back to borderless. (That is from winit's documentation, and not tried.)
 
 ## open
 at: 265-284
@@ -149,7 +149,7 @@ at: 303-350
 sym: /// Returns whether a frame was shown.
 kind: runtime subgoals rationale
 concepts: fixed-step blend
-hash: 3c778ca96033
+hash: 552a81af6772
 up: ef90398f
 
 One frame of play:
@@ -168,16 +168,16 @@ If the window can't take a frame, being hidden or mid-resize, nothing ticks. The
 A tick reads the devices afresh, so when two ticks fall in one frame, `pressed` is true in the first and not in the second.
 
 ## events
-at: 365-443
+at: 367-445
 sym: impl<G: Game> ApplicationHandler for App<G>
 kind: runtime pitfall
-hash: 7cdafe7bea34
+hash: 144b39225c4b
 up: 206f7536
 
 What the system says, and what becomes of it:
 - **A click** while the mouse is free captures it, and isn't also an action. The first click in a game never fires.
 - **Escape** frees the mouse, or closes the window if it was free. It's passed on to the game as well, so binding Escape to something means that it does both.
-- **Losing focus** lets go of everything held ([[crates/winter-app/src/input.rs#devices]]). Without that, a key let go while another window has focus would be stuck down.
+- **Losing focus** lets go of everything held ([[crates/winter-app/src/input.rs#devices]]). Without that, a key let go while another window has focus would be stuck down. A borderless window also goes behind what has the focus now, and in front of the taskbar as it comes back ([[crates/winter-app/src/front.rs#file]]).
 - **Keys** are `KeyCode`s, which name a *place* on the keyboard. `KeyW` is the key left of E on a French keyboard too, where it's marked Z. That suits WASD, but help text that says "press Q" may be wrong for some players.
 - **Mouse movement** comes from `device_event`, not `CursorMoved`: raw movement still arrives when the pointer is locked in place.
 - **The mouse wheel** comes from `WindowEvent::MouseWheel`, and counts whether or not the mouse is captured, since the system only sends it while the pointer is over the window anyway. winit's numbers are for *content*, which moves right and down when the wheel rolls left or away from you. So x is turned round and y kept, which gives "away from you" and "right" as positive, as [[crates/winter-app/src/input.rs#sources]] promises. Lines and pixels become notches here ([[#pixels-per-notch]]).

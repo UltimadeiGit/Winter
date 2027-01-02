@@ -17,7 +17,7 @@ use winit::{
 };
 use winter_render::{Camera, Gpu, Renderer, Scene, Settings, WindowTarget};
 
-use crate::{Bindings, Button, FixedStep, Input, Script, input::Devices, time::Pacer};
+use crate::{Bindings, Button, FixedStep, Input, Script, front, input::Devices, time::Pacer};
 
 pub type Error = Box<dyn std::error::Error>;
 
@@ -343,6 +343,8 @@ impl<G: Game> App<G> {
         if screen != open.screen {
             open.window.set_fullscreen(fullscreen(&open.window, screen));
             open.screen = screen;
+            let covers = screen == Screen::Borderless && open.window.has_focus();
+            front::cover(&open.window, covers);
             // It may show frames at another rate now, which the next frame asks for.
             self.pacer = Pacer::new(None);
         }
@@ -399,9 +401,16 @@ impl<G: Game> ApplicationHandler for App<G> {
                     open.target.resize(&open.gpu, size.into());
                 }
             }
-            WindowEvent::Focused(false) => {
-                self.devices.release_all();
-                self.capture_mouse(false);
+            WindowEvent::Focused(focused) => {
+                if let Some(open) = &self.open
+                    && open.screen == Screen::Borderless
+                {
+                    front::cover(&open.window, focused);
+                }
+                if !focused {
+                    self.devices.release_all();
+                    self.capture_mouse(false);
+                }
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let PhysicalKey::Code(key) = event.physical_key else {

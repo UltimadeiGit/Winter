@@ -1,5 +1,6 @@
 //! Runs a game: in a window with live input, or headless from a script.
 
+mod front;
 mod input;
 mod live;
 mod run;
