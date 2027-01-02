@@ -4,6 +4,7 @@
 use crate::{
     Graph, Value,
     code::{Arithmetic, Builtin, Compare, Op, Routine, Slot},
+    value::{least, most},
 };
 
 /// How many numbers there is room for while working. A power of two.
@@ -99,8 +100,8 @@ impl Flat {
                 Do::Equal(a, b) => truth(get(a) == get(b)),
                 Do::Not(a) => 1.0 - get(a),
                 Do::Negate(a) => -get(a),
-                Do::Min(a, b) => get(a).min(get(b)),
-                Do::Max(a, b) => get(a).max(get(b)),
+                Do::Min(a, b) => least(get(a), get(b)),
+                Do::Max(a, b) => most(get(a), get(b)),
                 Do::Sqrt(a) => get(a).sqrt(),
                 Do::Abs(a) => get(a).abs(),
                 Do::Copy(a) => get(a),

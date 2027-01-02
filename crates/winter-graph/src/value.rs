@@ -29,6 +29,19 @@ impl From<&str> for Value {
     }
 }
 
+/// The smaller of two numbers. The first if they are equal, so that it is the same for 0.0 and -0.0
+/// on every computer, and the other one if one is no number.
+#[inline(always)]
+pub fn least(a: f64, b: f64) -> f64 {
+    if b < a || a.is_nan() { b } else { a }
+}
+
+/// As [`least`], the larger.
+#[inline(always)]
+pub fn most(a: f64, b: f64) -> f64 {
+    if b > a || a.is_nan() { b } else { a }
+}
+
 macro_rules! from {
     ($($from:ty => $variant:ident),*) => {
         $(impl From<$from> for Value {

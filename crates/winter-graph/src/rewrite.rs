@@ -8,6 +8,7 @@ use crate::{
     engine::{Applied, Parts, found_at},
     graph::NONE,
     syntax::ast::{Apply, Join},
+    value::{least, most},
 };
 
 const NO_NODE: &str =
@@ -922,11 +923,11 @@ impl Engine {
                 Op::Negate(of) => return -self.double(program, graph, of),
                 Op::Builtin(Builtin::Min, of) => {
                     let a = self.double(program, graph, &of[0]);
-                    return a.min(self.double(program, graph, &of[1]));
+                    return least(a, self.double(program, graph, &of[1]));
                 }
                 Op::Builtin(Builtin::Max, of) => {
                     let a = self.double(program, graph, &of[0]);
-                    return a.max(self.double(program, graph, &of[1]));
+                    return most(a, self.double(program, graph, &of[1]));
                 }
                 Op::Call(function, arguments)
                     if let Some(value) = program.functions[*function].value() =>
@@ -1212,8 +1213,8 @@ impl Engine {
             }
             (Builtin::Min, &[Value::Int(a), Value::Int(b)]) => Value::Int(a.min(b)),
             (Builtin::Max, &[Value::Int(a), Value::Int(b)]) => Value::Int(a.max(b)),
-            (Builtin::Min, &[Value::Double(a), Value::Double(b)]) => Value::Double(a.min(b)),
-            (Builtin::Max, &[Value::Double(a), Value::Double(b)]) => Value::Double(a.max(b)),
+            (Builtin::Min, &[Value::Double(a), Value::Double(b)]) => Value::Double(least(a, b)),
+            (Builtin::Max, &[Value::Double(a), Value::Double(b)]) => Value::Double(most(a, b)),
             (Builtin::Abs, &[Value::Int(a)]) => Value::Int(a.wrapping_abs()),
             (Builtin::Abs, &[Value::Double(a)]) => Value::Double(a.abs()),
             (Builtin::Size, [Value::Array(items)]) => Value::Int(items.len() as i32),
